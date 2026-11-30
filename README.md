@@ -21,6 +21,12 @@ js/weather.js     Weather effects
 
 The simulation is kept separate from rendering: `game.js` contains only state and rules, and `render.js` draws it. It is vanilla JavaScript on a canvas, with no build step.
 
+## Why it is built this way
+
+- **Simulation apart from drawing:** because `game.js` has no DOM or canvas code, the rules can be tested directly and quickly (`tests/logic/`), and the renderer can change without touching the game.
+- **Canvas and vanilla JavaScript:** a tile-based city draws many small objects every frame; one canvas does that cheaply, and there is nothing to build before playing.
+- **Saves in the browser:** no accounts or backend are needed, so the game is static and free to host.
+
 ## Run locally
 
 ```bash
