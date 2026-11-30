@@ -321,3 +321,14 @@ body.photo #city { filter: contrast(1.07) saturate(1.12); }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .toast { animation: none; }
 }
+
+/* mobile refinements: no double-tap zoom on the board and controls, 16px form fields, safe-area insets, larger taps */
+#city, canvas, button, .bcard, .city { touch-action: manipulation; }
+html, body { height: 100dvh; }
+@media (max-width: 900px) {
+  .builder select, .builder input { font-size: 16px; min-height: 40px; }
+  .build { bottom: max(10px, env(safe-area-inset-bottom)); }
+  .speed button, .icon-btn, .tabs button { min-height: 40px; min-width: 40px; }
+  .inspector .x { min-width: 44px; min-height: 44px; }
+  .bcard:hover, .city:hover { transform: none; }
+}

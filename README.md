@@ -42,6 +42,10 @@ Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game 
 
 56 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
 
+## What changed in v12 (30 Nov 2026): mobile polish
+
+`viewport-fit=cover`, `100dvh`, no double-tap zoom on the city and buttons, and at 900px and below 16px rule-builder fields, a safe-area-aware build strip, 40px+ speed, icon and tab buttons and a 44px inspector close button.
+
 ## What's new in v11
 
 A polish release:
