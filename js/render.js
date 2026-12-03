@@ -164,7 +164,7 @@ function initTraffic() {
     if (kind === 'police' || kind === 'ambulance') m.model = kind === 'police' ? 0 : 2;
     taxis.push(m);
   }
-  const nB = Math.min(5, Math.floor(water.length / 12));
+  const nB = mapInfo().farm ? 0 : Math.min(5, Math.floor(water.length / 12));   // no boats in an Amish valley
   for (let i = 0; i < nB; i++) {
     const [x, y] = water[Math.floor(Math.random() * water.length)];
     boats.push(mover(x, y, isWater, 0.35 + Math.random() * 0.25, null, i));
@@ -2133,6 +2133,7 @@ function drawObjects() {
   if (mapInfo().farm) coveredBridges(items);
   // traffic and boats move with the game speed buttons (paused = everything stands still)
   const dt = frameDt * sim.speed;
+  const farmMap = mapInfo().farm;
   for (const t of taxis) {
     stepTraffic(t, dt);
     if (t.kind === 'tram') {
@@ -2143,6 +2144,7 @@ function drawObjects() {
       continue;
     }
     const { gx, gy } = moverPos(t, t.lane || 0.2);
+    if (farmMap && insideCoveredBridge(t, gx, gy)) continue;
     items.push({ d: gx + gy, gx, gy, occ: t.kind === 'bus' || t.kind === 'truck' || t.kind === 'fire' || t.kind === 'tank', fn: () => (VEHICLES[t.kind] || car)(gx, gy, t) });
   }
   for (const t of streetTrees) items.push({ d: t.gx + t.gy, gx: t.gx, gy: t.gy, fn: () => streetTree(t) });
@@ -4415,6 +4417,17 @@ function plowTeam(x, y, h) {
 }
 
 // ---------- covered bridges: every bridge in the valley is a red covered bridge ----------
+// A covered bridge is one object drawn at the middle of its tile, so a buggy or walker crossing it would be
+// painted over its front wall. Hide the mover while its middle is on the bridge, or while one end (horse or
+// cart) pokes into a bridge that is drawn before it. An end behind the bridge is already covered by it.
+const onBridge = (gx, gy) => terrain[Math.floor(gx) + Math.floor(gy) * GRID] === 4;
+function insideCoveredBridge(m, gx, gy) {
+  if (onBridge(gx, gy)) return true;
+  const dx = (m.nx - m.px) * 0.32, dy = (m.ny - m.py) * 0.32;
+  for (const [ex, ey] of [[gx + dx, gy + dy], [gx - dx, gy - dy]])
+    if (onBridge(ex, ey) && Math.floor(ex) + Math.floor(ey) + 1.02 < gx + gy) return true;
+  return false;
+}
 function coveredBridges(items) {
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
     if (terrain[x + y * GRID] !== 4) continue;
@@ -4856,20 +4869,22 @@ Object.assign(STYLES, {
     if (lit) { const q = onR(x, y, 0.62, 0.3); lamplight(q[0], q[1] - 8, true); }
   },
   // stone grist mill with a turning overshot water wheel
-  watermill(x, y, def, seed, lit) {
+  watermill(x, y, def, seed, lit, b) {
     const big = def.landmark;
+    // the wheel hangs in the water: on the right wall when the creek runs along that side, else on the left wall
+    const wr = !!b && b.x !== undefined && isWater(b.x + (b.size || 1), b.y) && isWater(b.x + (b.size || 1), b.y + (b.size || 1) - 1);
     const B = box(x, y, big ? 0.62 : 0.5, 0, big ? 14 : 22, '#b8a98f');
     ctx.fillStyle = 'rgba(80,70,60,0.28)'; for (let k = 0; k < 40; k++) { const side = k % 2 ? onR : onL, q = side(x, y, big ? 0.62 : 0.5, (hash(k * 7) % 90) / 100 + 0.04); ctx.fillRect(q[0], q[1] - 2 - (hash(k * 13) % (big ? 11 : 20)), 2.6, 1.1); }
     pitched(B, big ? 9 : 14, '#5d5853', '#8a6236');
     for (const z of big ? [2, 8] : [4, 13]) for (const u of [0.2, 0.6]) shade2(x, y, big ? 0.62 : 0.5, 0, u, 0.14, z, big ? 4 : 6, 'R');
-    // water wheel on the left wall
-    const c = onL(x, y, big ? 0.62 : 0.5, 0.5), wx = c[0] - 4, wy = c[1] - (big ? 7 : 12), r = big ? 6.5 : 10, a = tNow() * 0.8;
+    // water wheel on the wall that faces the water
+    const c = (wr ? onR : onL)(x, y, big ? 0.62 : 0.5, 0.5), wx = c[0] + (wr ? 4 : -4), wy = c[1] - (big ? 7 : 12), r = big ? 6.5 : 10, a = tNow() * 0.8;
     ctx.fillStyle = '#5aa0c8'; ctx.fillRect(wx - 2, wy - r - 4, 4, 4);
     ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(wx, wy, r * 0.5, r, 0, 0, 7); ctx.stroke();
     ctx.lineWidth = 0.8; ctx.beginPath(); for (let k = 0; k < 12; k++) { const b = a + k / 12 * Math.PI * 2; ctx.moveTo(wx, wy); ctx.lineTo(wx + Math.cos(b) * r * 0.5, wy + Math.sin(b) * r); } ctx.stroke();
     ctx.fillStyle = '#4a3020'; for (let k = 0; k < 12; k++) { const b = a + k / 12 * Math.PI * 2; ctx.fillRect(wx + Math.cos(b) * r * 0.5 - 1.2, wy + Math.sin(b) * r - 0.8, 2.4, 1.6); }
     if (!ghost && sim.speed && Math.random() < 0.3) particles.push({ x: wx + (Math.random() - 0.5) * 6, y: wy + r, vx: (Math.random() - 0.5) * 0.4, vy: -0.3, life: 0.5, col: 'rgba(220,235,245,0.8)', kind: 'puff', g: 0.02, r: 1 + Math.random() });
-    if (big) { const q = onR(x, y, 0.62, 0.8); folk(q[0] + 6, q[1] + 6, { item: 'basket', woman: true, k: seed }); folk(q[0] + 12, q[1] + 9, { beard: true, grey: true, hat: 'straw', k: seed + 1, item: 'milkcan' }); }
+    if (big) { const q = wr ? onL(x, y, 0.62, 0.2) : onR(x, y, 0.62, 0.8); if (wr) q[0] -= 18; folk(q[0] + 6, q[1] + 6, { item: 'basket', woman: true, k: seed }); folk(q[0] + 12, q[1] + 9, { beard: true, grey: true, hat: 'straw', k: seed + 1, item: 'milkcan' }); }
   },
   // the Pocket Park becomes a little orchard: apple trees in rows and a ladder against one
   orchard(x, y, def, seed) {

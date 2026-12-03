@@ -229,7 +229,7 @@ export const MAPS = {
     landmarks: [
       { type: 'vendu', x: 9, y: 9 },
       { type: 'schulhaus', x: 13, y: 13 },
-      { type: 'mill', x: 8, y: 13 },
+      { type: 'mill', x: 5, y: 15 },          // on the creek bank, its wheel in the water
       { type: 'grossscheier', x: 20, y: 13 },
       { type: 'schmitt', x: 13, y: 9 },
     ],
