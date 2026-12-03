@@ -4728,7 +4728,6 @@ Object.assign(STYLES, {
   farmhouse(x, y, def, seed, lit) {
     const big = def.pop >= 24 || def.style === 'lofts', f = big ? 0.5 : 0.42, h = big ? 22 : 18, white = ['#f6f4ee', '#f1efe6', '#eae6da'][seed % 3];
     const roof = ['#4f6b52', '#5b5f66', '#7a3b33'][seed % 3];
-    const W = box(x + 12, y + 5, 0.26, 0, 12, white); pitched(W, 7, roof, white);
     const B = box(x - 3, y - 2, f, 0, h, white);
     ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 0.4;
     for (let z = 2; z < h; z += 2) for (const side of [onR, onL]) { const a = side(x - 3, y - 2, f, 0), b = side(x - 3, y - 2, f, 1); ctx.beginPath(); ctx.moveTo(a[0], a[1] - z); ctx.lineTo(b[0], b[1] - z); ctx.stroke(); }   // clapboard
@@ -4737,6 +4736,8 @@ Object.assign(STYLES, {
     for (let r = 0; r < (big ? 2 : 2); r++) for (const u of [0.15, 0.55]) { shade2(x - 3, y - 2, f, 0, u, 0.2, 3 + r * 9, 6, 'R'); }
     for (const u of [0.25, 0.65]) shade2(x - 3, y - 2, f, 0, u, 0.18, 12, 6, 'L');
     if (lit) { const q = onR(x - 3, y - 2, f, 0.25); lamplight(q[0], q[1] - 6, true); }
+    // the low wing stands in front of the main block on the right, so it is drawn after it
+    const W = box(x + 12, y + 5, 0.26, 0, 12, white); pitched(W, 7, roof, white);
     // porch on the front with a bench
     const p0 = onL(x - 3, y - 2, f, 0.05), p1 = onL(x - 3, y - 2, f, 0.95);
     poly([[p0[0], p0[1] - 9], [p1[0], p1[1] - 9], [p1[0] + 4, p1[1] - 7], [p0[0] + 4, p0[1] - 7]], shade(roof, 0.1), 'rgba(40,40,40,0.4)', 0.4);
