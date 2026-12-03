@@ -6,6 +6,7 @@ import { loadWeather, initWeatherBadge } from './weather.js';
 import { MAPS, MAP_ORDER } from './maps.js';
 import * as UI from './ui.js';
 import { initTutorial, tickTutorial, startTutorial } from './tutorial.js';
+import { applyTheme, tr } from './amish.js';
 
 const cv = document.getElementById('city');
 let speed = 1, acc = 0, last = performance.now(), panelTimer = 0;
@@ -19,6 +20,7 @@ if ('ResizeObserver' in window) new ResizeObserver(setHudBottom).observe(hudEl);
 else window.addEventListener('resize', setHudBottom);
 
 if (!G.load()) G.newGame();
+applyTheme(G.S.map);   // Gnadedaal: Pennsylvania Dutch and the plain look, before anything is drawn
 initRender(cv);
 document.getElementById('s-city').textContent = MAPS[G.S.map].name;
 UI.initPanel();
@@ -65,7 +67,7 @@ G.on((type, d) => {
     case 'incident': UI.toast('🚨 Incident! Look for the red ! on the map', 'err'); break;
     case 'crafted': UI.toast(`🔧 Crafted ${RESOURCES[d].name}`, 'ok'); break;
     case 'ruleFired': UI.flashRule(d); break;
-    case 'reset': resetWorld(); loadWeather(G.S.map, MAPS[G.S.map].name); UI.renderBuildList(); UI.renderPanel(true); UI.showInspector(null); document.getElementById('s-city').textContent = MAPS[G.S.map].name; renderCities(); break;
+    case 'reset': applyTheme(G.S.map); resetWorld(); loadWeather(G.S.map, MAPS[G.S.map].name); UI.renderBuildList(); UI.renderPanel(true); UI.showInspector(null); document.getElementById('s-city').textContent = MAPS[G.S.map].name; renderCities(); break;
     case 'rules': case 'integration': UI.renderPanel(); break;
   }
 });
@@ -185,14 +187,14 @@ document.getElementById('m-close').onclick = () => { closeMenu(); initTutorial()
 document.getElementById('m-tut').onclick = () => { closeMenu(); startTutorial(); };
 if (!firstVisit) initTutorial();
 document.getElementById('m-save').onclick = () => { const ok = G.save(); UI.toast(ok ? '💾 Saved!' : 'Could not save in this browser', ok ? 'ok' : 'err'); };
-const CITY_ICONS = { antwerpen: '⚓', brussel: '⚛️', gent: '🏰', oasis: '🐐' };
+const CITY_ICONS = { antwerpen: '⚓', brussel: '⚛️', gent: '🏰', oasis: '🐐', amish: '🐴' };
 function renderCities() {
   const box = document.getElementById('cities');
   box.innerHTML = MAP_ORDER.map((id) => `<button class="city ${G.S.map === id ? 'current' : ''}" data-city="${id}"><div class="band" style="background:${MAPS[id].color}"></div><span class="ic">${CITY_ICONS[id]}</span><b>${MAPS[id].name}</b><small>${MAPS[id].tagline}</small></button>`).join('');
   box.querySelectorAll('.city').forEach((b) => b.onclick = () => {
     // only what the player built counts: landmarks and the starting houses (base) are part of every new city
     const started = G.buildingsList().some((x) => !BUILDINGS[x.type].landmark && !BUILDINGS[x.type].base) || G.S.day > 1;
-    if (started && !confirm(`Start a new city in ${MAPS[b.dataset.city].name}? Your current city will be lost.`)) return;
+    if (started && !confirm(tr(`Start a new city in ${MAPS[b.dataset.city].name}? Your current city will be lost.`))) return;
     G.wipe(b.dataset.city); closeMenu(); initTutorial();
   });
 }

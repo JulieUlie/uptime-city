@@ -111,11 +111,23 @@ function newState(mapId) {
     const nearC = Math.max(0, 1 - Math.hypot(x - (c[0] + 0.5) * k, y - (c[1] + 0.5) * k) / (13 * k));
     const nearM = Math.max(0, 1 - Math.hypot(x - GRID / 2, y - GRID / 2) / (GRID * 0.55));
     const near = Math.max(nearC, nearM);
-    const chance = onStreet ? 0.25 + 0.5 * near : 0.06 + 0.45 * near * near;
+    const farm = MAPS[mapId].farm;
+    // a farming valley is spread out: a farmhouse with its barn and corn crib here and there along the roads
+    const chance = farm ? (onStreet ? 0.1 + 0.25 * nearC : 0.025) : onStreet ? 0.25 + 0.5 * near : 0.06 + 0.45 * near * near;
     if (rnd() >= chance) continue;
     // districts: smooth noise decides what kind of neighbourhood this is, so similar buildings cluster
     const n = zoneNoise(x / (5 * k), y / (5 * k));
     let type = 'rowhouse';
+    if (farm) {
+      type = onStreet ? 'farmhouse' : n > 0.5 ? 'bankbarn' : 'corncrib';
+      s.tiles[i] = { type, id: s.nextId++, born: 0, incident: null };
+      // every farmhouse gets its barn (and sometimes a corn crib) on a free lot right behind it
+      if (type === 'farmhouse') for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
+        const xx = x + dx, yy = y + dy, j = xx + yy * GRID;
+        if (lot(xx, yy) && !s.tiles[j] && !road(xx, yy)) { s.tiles[j] = { type: rnd() < 0.75 ? 'bankbarn' : 'corncrib', id: s.nextId++, born: 0, incident: null }; break; }
+      }
+      continue;
+    }
     if (near > 0.65) type = n > 0.78 ? 'office' : 'rowhouse';                       // old town, a few offices
     else if (near > 0.3) type = n > 0.68 ? 'office' : n < 0.32 ? 'apt' : rnd() < 0.5 ? 'apt' : 'rowhouse';
     else type = n < 0.4 ? 'villa' : n > 0.66 ? 'industry' : 'apt';                 // outskirts

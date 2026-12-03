@@ -158,7 +158,7 @@ function initTraffic() {
   for (const [kind, n, sp, col] of fleet) for (let i = 0; i < n && roads.length; i++) {
     const [x, y] = spawnTile();
     const m = mover(x, y, isRoad, sp + Math.random() * 0.15, col || carColour());
-    m.kind = kind; m.lane = kind === 'tank' ? 0.5 : kind === 'bike' ? 0.37 : kind === 'goat' || kind === 'patrol' ? 0.43 : kind === 'cart' ? 0.32 : 0.2; m.seed = Math.random() * 7;
+    m.kind = kind; m.lane = kind === 'tank' ? 0.5 : kind === 'bike' || kind === 'scooter' ? 0.37 : kind === 'goat' || kind === 'patrol' || kind === 'plain' ? 0.43 : kind === 'cart' ? 0.32 : kind === 'buggy' || kind === 'wagon' ? 0.24 : 0.2; m.seed = Math.random() * 7;
     if (kind === 'bike') { m.variant = Math.floor(Math.random() * 3); if (m.variant === 1) m.sp += 0.2; }
     if (kind === 'taxi') { m.col = '#1e1f22'; m.model = 0; }
     if (kind === 'police' || kind === 'ambulance') m.model = kind === 'police' ? 0 : 2;
@@ -304,6 +304,7 @@ function initLamps() {
     const s2 = sides.find(([dx, dy]) => !road(x + dx, y + dy) && !(terrain[(x + dx) + (y + dy) * GRID] === 4));
     if (s2) streetLamps.push({ gx: x + s2[2], gy: y + s2[3], lx: x + 0.5, ly: y + 0.5 });
   }
+  if (mapInfo().farm) streetLamps = [];   // no electric street lights in an Amish valley
   // small street trees on the sidewalks in between
   streetTrees = [];
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
@@ -1077,8 +1078,8 @@ function stepMover(m, dt) {
 // frame: no pairwise checks. Deadlock: a vehicle that has waited a while picks another way out
 // (a U-turn included); in the very rare case that nothing frees up for 20 s it squeezes through.
 const slots = new Map();
-const FOOT = { patrol: 1, goat: 1 };          // people and animals on the pavement only queue among themselves
-const LONG = { bus: 1, truck: 1, fire: 1, tank: 1 };
+const FOOT = { patrol: 1, goat: 1, plain: 1 };          // people and animals on the pavement only queue among themselves
+const LONG = { bus: 1, truck: 1, fire: 1, tank: 1, wagon: 1, buggy: 1 };
 sim.traffic = { forced: 0, reroutes: 0 };
 // one vehicle at a time on any tile that is not a plain straight piece: crossings, T-junctions,
 // bends (the two lanes cross there) and dead ends (where vehicles turn around)
@@ -1458,16 +1459,17 @@ function drawGround(part) {
     const land = new Path2D();
     // desert maps: sand and dusty brown instead of grass, palm groves a dry olive green, sandy asphalt
     const desert = mapInfo().desert;
-    const LOT = desert ? ['#d9b77f', '#d2ad74', '#ddbd88', '#c9a066'] : ['#8fb46a', '#89ae64', '#94b970'];
+    const farm = mapInfo().farm;
+    const LOT = desert ? ['#d9b77f', '#d2ad74', '#ddbd88', '#c9a066'] : farm ? ['#86b45e', '#80ae58', '#8cba63'] : ['#8fb46a', '#89ae64', '#94b970'];
     const PARK = desert ? ['#a8a45e', '#9d9a55'] : ['#7fb25a', '#7aad55'];
-    const ROAD = desert ? '#8f8577' : '#7e818a';
+    const ROAD = desert ? '#8f8577' : farm ? '#77746d' : '#7e818a';
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
       const t = terrain[x + y * GRID], h = hash(x * 97 + y * 41);
       if (t === 0) {
         ctx.fillStyle = LOT[h % LOT.length]; ctx.fillRect(x, y, 1.01, 1.01);
         land.rect(x, y, 1, 1);
       } else if (t === 3) {
-        ctx.fillStyle = PARK[h % 2]; ctx.fillRect(x, y, 1.01, 1.01);
+        ctx.fillStyle = farm ? CROP_GROUND[cropAt(x, y)] : PARK[h % 2]; ctx.fillRect(x, y, 1.01, 1.01);
         land.rect(x, y, 1, 1);
       } else if (t === 5) {
         ctx.fillStyle = ['#b98a5c', '#b3845a', '#c09163'][h % 3]; ctx.fillRect(x, y, 1.01, 1.01);   // rocky ground under the mountains
@@ -1553,6 +1555,7 @@ function drawGround(part) {
 const FLOWERS = ['#e05a5a', '#f2c94c', '#f4b6c2', '#ffffff', '#c9b6e4', '#f29e4c'];
 // ---------- city parks: lawns, gravel paths, a pond, flower beds, benches and some trees ----------
 function parkKind(x, y) {
+  if (mapInfo().farm) return 'field';
   const h = hash(x * 7 + y * 131) % 10;
   return h < 3 ? 'tree' : h < 4 ? 'pond' : h < 5 ? 'flowers' : h < 7 ? 'bench' : 'lawn';
 }
@@ -1560,6 +1563,7 @@ function drawParks() {
   const park = (x, y) => inGrid(x, y) && isPark(x, y);
   const road = (x, y) => inGrid(x, y) && isRoad(x, y);
   plane(() => {
+    if (mapInfo().farm) { fieldRows(); return; }
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
       if (!park(x, y)) continue;
       // mown stripes
@@ -1637,7 +1641,7 @@ function parkFence() {
   const park = (x, y) => inGrid(x, y) && isPark(x, y);
   const road = (x, y) => inGrid(x, y) && isRoad(x, y);
   const H = 3.2;
-  ctx.strokeStyle = '#2b2d31'; ctx.lineWidth = 0.6;
+  ctx.strokeStyle = mapInfo().farm ? '#7a5a3a' : '#2b2d31'; ctx.lineWidth = mapInfo().farm ? 0.8 : 0.6;   // farms: wooden rail fences
   const run = (ax, ay, bx, by) => {
     const A = toScreen(ax, ay), B = toScreen(bx, by);
     ctx.beginPath(); ctx.moveTo(A.x, A.y - H); ctx.lineTo(B.x, B.y - H); ctx.moveTo(A.x, A.y - H * 0.45); ctx.lineTo(B.x, B.y - H * 0.45); ctx.stroke();
@@ -1670,7 +1674,8 @@ function parkBench(x, y) {
 // what an empty lot shows: about half paved (squares, lanes, car parks, courtyards), half green
 // 0/1 lawn, 2 footpath, 3 garden, 4 square, 5 brick lane, 6 meadow, 7 car park, 8 courtyard
 const LOT_KINDS = [0, 3, 2, 4, 5, 7, 8, 4, 1, 6];
-const lotKind = (h) => LOT_KINDS[h % LOT_KINDS.length];
+const FARM_LOTS = [0, 1, 3, 6, 6, 0, 3, 1];   // a farm valley: lawns, gardens and meadows, no car parks or squares
+const lotKind = (h) => (mapInfo().farm ? FARM_LOTS[h % FARM_LOTS.length] : LOT_KINDS[h % LOT_KINDS.length]);
 // little squares only appear against buildings, never on their own in a field
 function nextToBuilding(x, y) {
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const xx = x + dx, yy = y + dy; if (inGrid(xx, yy) && S.tiles[xx + yy * GRID]) return true; }
@@ -2123,7 +2128,9 @@ function drawObjects() {
     if (pk === 'tree' && h % 4 === 0) items.push({ d: x + y + 1.47, gx: x + 0.75, gy: y + 0.72, occ: true, fn: () => parkTree(x + 0.75, y + 0.72, h >> 3) });
     if (pk === 'pond' && h % 2) items.push({ d: x + y + 1.05, gx: x + 0.85, gy: y + 0.2, fn: () => parkTree(x + 0.85, y + 0.2, 4) });
     if (pk === 'bench') items.push({ d: x + y + 1, gx: x + 0.5, gy: y + 0.5, fn: () => parkBench(x, y) });
+    if (pk === 'field') fieldItems(items, x, y, h);
   }
+  if (mapInfo().farm) coveredBridges(items);
   // traffic and boats move with the game speed buttons (paused = everything stands still)
   const dt = frameDt * sim.speed;
   for (const t of taxis) {
@@ -2832,13 +2839,14 @@ function boat(pose, b) {
 
 // ---------- buildings ----------
 // draw fn with every height multiplied by TALL (footprint unchanged); fixes up night lights too
+let tallK = 1;   // how much the building being drawn is scaled up (people inside it keep their own size)
 function tall(p, fn, k = 1, T = TALL) {
   // k scales the whole building (footprint and height) for landmarks that span k x k tiles
   const n0 = lights.length;
   ctx.save();
   ctx.translate(p.x, p.y); ctx.scale(k, T * k); ctx.translate(-p.x, -p.y);
-  HH = HH0 / T;
-  try { fn(); } finally { HH = HH0; ctx.restore(); }
+  HH = HH0 / T; const k0 = tallK; tallK = k;
+  try { fn(); } finally { HH = HH0; tallK = k0; ctx.restore(); }
   const X = (x) => p.x + (x - p.x) * k, Y = (y) => p.y + (y - p.y) * T * k;
   for (let i = n0; i < lights.length; i++) {
     const L = lights[i];
@@ -2924,14 +2932,14 @@ function drawBuildingBody(b) {
   ctx.fillStyle = 'rgba(0,0,0,0.10)';
   ctx.beginPath(); ctx.ellipse(p.x, p.y + 1, HW * 0.55, HH * 0.55, 0, 0, 7); ctx.fill();
   if (ui.selected === b.i) poly([[p.x, p.y - HH * k], [p.x + HW * k, p.y], [p.x, p.y + HH * k], [p.x - HW * k, p.y]], 'rgba(255,255,255,0.5)', '#3b2f2a', 2);
-  const S2 = STYLES[def.style] || STYLES.gable;
+  const S2 = STYLES[styleOf(def)] || STYLES.gable;
   const beige = beigeFor(def);
-  if (SPRITE_STYLES[def.style] && k === 1 && pop === 1) {
+  if (SPRITE_STYLES[styleOf(def)] && k === 1 && pop === 1) {
     // static background buildings come from a pre-drawn picture (with their lit windows remembered)
     const sp = buildingSprite(def, seed % SPRITE_STYLES[def.style]);
     ctx.drawImage(sp.canvas, p.x - SPR_OX, p.y - SPR_OY, SPR_W, SPR_H);
     if (lit) for (const L of sp.lights) lights.push(L.glow ? { ...L, x: L.x + p.x, y: L.y + p.y } : Object.assign(L.map(([x, y]) => [x + p.x, y + p.y]), { fill: L.fill }));
-  } else { beigeOn = beige; try { tall(p, () => { S2(p.x, p.y, def, seed, lit, b); if (k > 1 && DETAIL[def.style]) DETAIL[def.style](p.x, p.y, def, seed, lit, b); }, k); } finally { beigeOn = false; } }
+  } else { beigeOn = beige; try { tall(p, () => { S2(p.x, p.y, def, seed, lit, b); if (k > 1 && DETAIL[styleOf(def)]) DETAIL[styleOf(def)](p.x, p.y, def, seed, lit, b); }, k); } finally { beigeOn = false; } }
   ctx.restore();
 }
 // status badges above a building (animated, always drawn live)
@@ -4180,7 +4188,7 @@ function drawHover() {
   if (ui.tool && ui.tool !== 'bulldoze' && ok) {
     ctx.globalAlpha = 0.55;
     const def = BUILDINGS[ui.tool];
-    tall(p, () => (STYLES[def.style] || STYLES.gable)(p.x, p.y, def, 7, false, { i: -1, id: 7 }));
+    tall(p, () => (STYLES[styleOf(def)] || STYLES.gable)(p.x, p.y, def, 7, false, { i: -1, id: 7 }));
     ctx.globalAlpha = 1;
     if (def.radius) {
       ctx.strokeStyle = 'rgba(63,182,168,0.9)'; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
@@ -4296,3 +4304,696 @@ function postFX(night) {
   ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
   ctx.restore();
 }
+
+// =====================================================================================================
+// ---------- Gnadedaal: the Amish farming valley ----------
+// Fields instead of parks, farmhouses and barns instead of a city, horse-and-buggy traffic, and people
+// in plain dress at work: quilting, hanging out the wash, raising a barn, ploughing, selling pies.
+// =====================================================================================================
+
+// On the farm map the buildable buildings are drawn as their Amish-country counterparts.
+const AMISH_STYLE = {
+  gable: 'farmhouse', brown: 'farmhouse', lofts: 'farmhouse', lamp: 'lantern', factory: 'workbarn', workshop: 'workbarn',
+  shop: 'stand', wind: 'windpump', warehouse: 'bankbarn', sky: 'silo', station: 'vendu', cathedral: 'meetinghouse',
+  plant: 'watermill', park: 'orchard',
+};
+function styleOf(def) { return (mapInfo().farm && AMISH_STYLE[def.style]) || def.style; }
+
+// ---------- fields ----------
+const CROPS = ['corn', 'wheat', 'hay', 'pasture', 'plowed', 'tobacco', 'corn', 'pasture'];
+const CROP_GROUND = { corn: '#7c9a4a', wheat: '#d8bf6a', hay: '#a9b765', pasture: '#7fb25a', plowed: '#8a6a4a', tobacco: '#6f9a4f' };
+// one crop per block of field, so a field reads as one field and neighbouring fields differ (a patchwork)
+function cropAt(x, y) { return CROPS[hash(((x / 5) | 0) * 13 + ((y / 5) | 0) * 29 + 7) % CROPS.length]; }
+function fieldRows() {
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    if (!(inGrid(x, y) && isPark(x, y))) continue;
+    const c = cropAt(x, y), along = (((x / 5) | 0) + ((y / 5) | 0)) % 2;   // rows run one way or the other per field
+    const row = (k, w, col) => { ctx.fillStyle = col; if (along) ctx.fillRect(x, y + k, 1, w); else ctx.fillRect(x + k, y, w, 1); };
+    if (c === 'corn') for (let k = 0.04; k < 1; k += 0.2) row(k, 0.09, '#557a30');
+    else if (c === 'tobacco') for (let k = 0.05; k < 1; k += 0.25) row(k, 0.13, '#4e7a34');
+    else if (c === 'wheat') for (let k = 0; k < 1; k += 0.12) row(k, 0.04, 'rgba(160,120,40,0.35)');
+    else if (c === 'hay') for (let k = 0; k < 1; k += 0.33) row(k, 0.12, 'rgba(225,215,140,0.55)');   // mown swaths drying
+    else if (c === 'plowed') for (let k = 0; k < 1; k += 0.1) row(k, 0.045, 'rgba(60,40,25,0.35)');
+    else { ctx.fillStyle = 'rgba(255,255,255,0.05)'; if ((x + y) % 2) ctx.fillRect(x, y, 1, 1); }
+  }
+}
+// things standing in the fields: corn stalks, wheat shocks, hay bales, tobacco, grazing cows and a plough team
+function fieldItems(items, x, y, h) {
+  const c = cropAt(x, y), add = (gx, gy, fn, occ) => items.push({ d: gx + gy, gx, gy, occ, fn });
+  if (c === 'corn') add(x + 0.5, y + 0.5, () => cornStalks(x, y, h), true);
+  else if (c === 'tobacco') add(x + 0.5, y + 0.5, () => tobaccoPlants(x, y, h));
+  else if (c === 'wheat' && h % 2) add(x + 0.5, y + 0.5, () => shocks(x, y, h));
+  else if (c === 'hay' && h % 3 === 0) add(x + 0.55, y + 0.5, () => haybales(x, y, h));
+  else if (c === 'pasture' && h % 3 === 0) { const g = grazePos(x, y, h); add(g.gx, g.gy, () => cow(x, y, h)); }
+  else if (c === 'plowed' && h % 5 === 0) { const p = plowPos(x, y, h); add(p.gx, p.gy, () => plowTeam(x, y, h), true); }
+}
+function cornStalks(x, y, h) {
+  const along = (((x / 5) | 0) + ((y / 5) | 0)) % 2, sway = Math.sin(time * (1.4 + (weather.wind || 0) / 14) + h) * (0.6 + (weather.wind || 0) / 14);
+  for (let r = 0; r < 5; r++) for (let k = 0; k < 3; k++) {
+    const u = 0.08 + r * 0.2, w = 0.2 + k * 0.3, p = along ? toScreen(x + w, y + u) : toScreen(x + u, y + w), H = 8 + ((h >> (r + k)) & 3);
+    ctx.strokeStyle = '#4f7a2a'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.quadraticCurveTo(p.x + sway * 0.4, p.y - H * 0.6, p.x + sway, p.y - H); ctx.stroke();
+    ctx.strokeStyle = '#6a9a3a'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(p.x, p.y - H * 0.45); ctx.lineTo(p.x - 2.2 + sway * 0.3, p.y - H * 0.35); ctx.moveTo(p.x, p.y - H * 0.6); ctx.lineTo(p.x + 2.2 + sway * 0.5, p.y - H * 0.55); ctx.stroke();
+    ctx.fillStyle = '#e8cf7a'; ctx.fillRect(p.x + sway - 0.4, p.y - H - 1.6, 0.8, 1.8);                                   // tassel
+  }
+}
+function tobaccoPlants(x, y, h) {
+  const along = (((x / 5) | 0) + ((y / 5) | 0)) % 2;
+  for (let r = 0; r < 4; r++) for (let k = 0; k < 3; k++) {
+    const u = 0.12 + r * 0.25, w = 0.2 + k * 0.3, p = along ? toScreen(x + w, y + u) : toScreen(x + u, y + w);
+    for (const [dx, dy, a] of [[-2, -2.2, -0.5], [2, -2.4, 0.5], [0, -4.2, 0]]) { ctx.fillStyle = a ? '#4d7f33' : '#5f9440'; ctx.beginPath(); ctx.ellipse(p.x + dx, p.y + dy, 2.2, 1.1, a, 0, 7); ctx.fill(); }
+  }
+}
+function shocks(x, y, h) {
+  // wheat sheaves stood together in shocks to dry, the old way
+  for (let k = 0; k < 3; k++) {
+    const p = toScreen(x + 0.22 + k * 0.28, y + 0.3 + ((h >> k) & 1) * 0.35);
+    poly([[p.x - 3.2, p.y], [p.x - 0.6, p.y - 8.5], [p.x + 0.6, p.y - 8.5], [p.x + 3.2, p.y]], '#d9b24f', 'rgba(110,80,30,0.5)', 0.5);
+    ctx.strokeStyle = 'rgba(120,85,30,0.6)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(p.x - 1.7, p.y - 4); ctx.lineTo(p.x + 1.7, p.y - 4); ctx.stroke();
+    ctx.strokeStyle = '#e8cf7a'; ctx.beginPath(); for (let j = -1; j <= 1; j++) { ctx.moveTo(p.x, p.y - 8.5); ctx.lineTo(p.x + j * 1.8, p.y - 10.5); } ctx.stroke();
+  }
+}
+function haybales(x, y, h) {
+  for (let k = 0; k < 2; k++) {
+    const p = toScreen(x + 0.3 + k * 0.4, y + 0.35 + ((h >> k) & 1) * 0.3);
+    box(p.x, p.y, 0.09, 0, 3.4, '#e3cf7a');
+    ctx.strokeStyle = 'rgba(120,90,40,0.6)'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(p.x - 2.4, p.y - 1); ctx.lineTo(p.x + 2.4, p.y - 2.2); ctx.stroke();
+  }
+}
+// a Holstein grazing: wanders slowly round its spot, head down most of the time
+function grazePos(x, y, h) { const a = time * 0.05 + h; return { gx: x + 0.5 + Math.cos(a) * 0.22, gy: y + 0.5 + Math.sin(a * 1.3) * 0.22 }; }
+function cow(x, y, h) {
+  const g = grazePos(x, y, h), p = toScreen(g.gx, g.gy), dir = Math.cos(time * 0.05 * 1.3 + h) > 0 ? 1 : -1, graze = Math.sin(time * 0.7 + h) > -0.3;
+  const brown = h % 4 === 0, body = brown ? '#8a5a3a' : '#f3f1ea', patch = brown ? '#f3f1ea' : '#1e1f22';
+  ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 0.5, 6, 2, 0, 0, 7); ctx.fill();
+  ctx.strokeStyle = shade(body, -0.35); ctx.lineWidth = 1;
+  for (const u of [-3.2, -2.2, 2.2, 3.2]) { ctx.beginPath(); ctx.moveTo(p.x + u * dir, p.y - 3.5); ctx.lineTo(p.x + u * dir, p.y); ctx.stroke(); }
+  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(p.x, p.y - 5, 4.8, 2.5, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = patch; ctx.beginPath(); ctx.ellipse(p.x - dir * 1.5, p.y - 5.6, 1.8, 1.3, 0.4, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(p.x + dir * 2, p.y - 4.4, 1.2, 1, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#e9b4b0'; ctx.beginPath(); ctx.ellipse(p.x - dir * 1.5, p.y - 2.7, 1, 0.6, 0, 0, 7); ctx.fill();          // udder
+  const hx = p.x + dir * 5.6, hy = p.y - (graze ? 1.6 : 6.4);
+  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(hx, hy, 1.9, 1.3, dir * (graze ? 0.9 : 0.2), 0, 7); ctx.fill();
+  ctx.fillStyle = '#d9a8a0'; ctx.beginPath(); ctx.ellipse(hx + dir * 1.3, hy + 0.5, 0.8, 0.6, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = patch; ctx.beginPath(); ctx.ellipse(hx - dir * 0.8, hy - 1.1, 0.7, 0.35, 0, 0, 7); ctx.fill();               // ear
+  ctx.strokeStyle = shade(body, -0.3); ctx.lineWidth = 0.5; const tl = Math.sin(time * 3 + h) * 1.2;
+  ctx.beginPath(); ctx.moveTo(p.x - dir * 4.6, p.y - 6); ctx.quadraticCurveTo(p.x - dir * 5.8, p.y - 4, p.x - dir * 5.4 + tl * 0.3, p.y - 2); ctx.stroke();
+}
+// two mules pulling a walking plough, the farmer behind holding the handles and the lines
+function plowPos(x, y, h) { const s = (time * 0.04 + (h % 97) / 97) % 2, u = s < 1 ? s : 2 - s; return { gx: x + 0.12 + u * 0.76, gy: y + 0.5, dir: s < 1 ? 1 : -1 }; }
+function plowTeam(x, y, h) {
+  const P = plowPos(x, y, h), p = toScreen(P.gx, P.gy), dir = P.dir, d = [HW / Math.hypot(HW, HH) * dir, HH / Math.hypot(HW, HH) * dir];
+  const at = (u, v = 0) => [p.x + d[0] * u - d[1] * v * 0.6, p.y + d[1] * u + d[0] * v * 0.3];
+  // fresh furrow behind
+  ctx.strokeStyle = 'rgba(60,40,25,0.55)'; ctx.lineWidth = 1.2; const f0 = at(-8), f1 = at(-22); ctx.beginPath(); ctx.moveTo(f0[0], f0[1]); ctx.lineTo(f1[0], f1[1]); ctx.stroke();
+  const ph = time * 7 + h;
+  for (const v of [-2, 2]) { const m = at(9, v); horse(m[0], m[1], { d, col: '#6b5040', mane: '#3a2a20', ph: ph + v, s: 0.8, mule: true }); }
+  const pl = at(-4); ctx.strokeStyle = '#3a2a20'; ctx.lineWidth = 0.7;
+  ctx.beginPath(); ctx.moveTo(pl[0], pl[1] - 1); ctx.lineTo(at(4)[0], at(4)[1] - 5); ctx.stroke();                              // traces to the team
+  ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(pl[0], pl[1]); ctx.lineTo(pl[0] - d[0] * 5, pl[1] - d[1] * 5 - 5); ctx.stroke();   // plough handles
+  ctx.fillStyle = '#5a5e66'; ctx.beginPath(); ctx.moveTo(pl[0] + d[0] * 2, pl[1] + d[1] * 2); ctx.lineTo(pl[0], pl[1] - 2); ctx.lineTo(pl[0] - d[0] * 1.5, pl[1] + 0.5); ctx.fill();
+  const fm = at(-10); folk(fm[0], fm[1], { pose: 'walk', ph, beard: true, shirt: '#9fc3e0', hat: 'straw', dir, reins: true });
+  if (!ghost && sim.speed && Math.random() < 0.08) particles.push({ x: pl[0], y: pl[1], vx: -d[0] * 0.2, vy: -0.15, life: 0.7, col: 'rgba(110,80,50,0.5)', kind: 'puff', g: 0, r: 1.2 });
+}
+
+// ---------- covered bridges: every bridge in the valley is a red covered bridge ----------
+function coveredBridges(items) {
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    if (terrain[x + y * GRID] !== 4) continue;
+    const alongX = isRoad(x + 1, y) || isRoad(x - 1, y);
+    items.push({ d: x + y + 1.02, gx: x + 0.5, gy: y + 0.5, occ: true, fn: () => coveredBridge(x, y, alongX) });
+  }
+}
+function coveredBridge(x, y, alongX) {
+  const pt = frameOf(x + 0.5, y + 0.5, { axis: alongX ? 'x' : 'y' }, 0.52, 0.34), red = '#a3392c', H = 10;
+  // far wall (seen from inside), then the near wall, the portal and the roof
+  poly([pt(-1, -1, 0), pt(1, -1, 0), pt(1, -1, H), pt(-1, -1, H)], shade(red, -0.3));
+  poly([pt(-1, 1, 0), pt(1, 1, 0), pt(1, 1, H), pt(-1, 1, H)], shade(red, -0.08));
+  ctx.strokeStyle = 'rgba(60,20,15,0.35)'; ctx.lineWidth = 0.4; ctx.beginPath();
+  for (let k = 1; k < 12; k++) { const a = pt(-1 + k / 6, 1, 0), b = pt(-1 + k / 6, 1, H); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+  ctx.stroke();
+  for (const u of [-0.5, 0, 0.5]) poly([pt(u - 0.1, 1.01, 5), pt(u + 0.1, 1.01, 5), pt(u + 0.1, 1.01, 7.5), pt(u - 0.1, 1.01, 7.5)], '#2a1e18', null);   // little windows
+  poly([pt(1, -1, 0), pt(1, 1, 0), pt(1, 1, H), pt(1, 0, H + 6), pt(1, -1, H)], red);                                             // portal gable
+  poly([pt(1, -0.7, 0), pt(1, 0.7, 0), pt(1, 0.7, H - 1.5), pt(1, 0, H + 1), pt(1, -0.7, H - 1.5)], '#1e1814', null);                // dark entrance
+  poly([pt(-1.06, -1.1, H), pt(1.06, -1.1, H), pt(1.06, 0, H + 6), pt(-1.06, 0, H + 6)], '#4a4642');
+  poly([pt(-1.06, 1.1, H), pt(1.06, 1.1, H), pt(1.06, 0, H + 6), pt(-1.06, 0, H + 6)], '#5d5853');
+  ctx.strokeStyle = '#f2ece0'; ctx.lineWidth = 0.6; ctx.beginPath(); const t0 = pt(1, -1, H), t1 = pt(1, 0, H + 6), t2 = pt(1, 1, H); ctx.moveTo(t0[0], t0[1]); ctx.lineTo(t1[0], t1[1]); ctx.lineTo(t2[0], t2[1]); ctx.stroke();
+}
+
+// ---------- people in plain dress ----------
+const PLAIN_SHIRT = ['#9fc3e0', '#c7b3dd', '#8fbf9a', '#f2f0ea', '#8a3b4e', '#5f86b8', '#b9d3c4'];
+const PLAIN_DRESS = ['#4b2e5a', '#2f3f6b', '#2f6b6a', '#3d6b3a', '#6b2a3a', '#5a3d7a', '#1f4f6f', '#7a3b6a'];
+const SKIN = ['#f0c9a4', '#e8b98f', '#f3d2b3', '#e2b088'];
+// One person, feet at (x, y). o: { woman, kid, pose: stand|walk|hammer|sew|hoe|hang|bat|run|sell|saw, ph, dir, shirt, dress,
+// hat: straw|black, bonnet, beard, item: basket|milkcan|pitchfork|pie|bucket|hammer|wheelbarrow, s }
+function folk(x, y, o = {}) {
+  const T = HH0 / HH, s = (o.s || 1) * (o.kid ? 0.7 : 1), dir = o.dir || 1, ph = o.ph || 0;
+  ctx.save(); ctx.translate(x, y); ctx.scale(s / tallK, s / T / tallK);   // inside a building drawing: undo the tall stretch and the multi-tile scale
+  const walk = o.pose === 'walk' || o.pose === 'run', step = walk ? Math.sin(ph * (o.pose === 'run' ? 1.6 : 1)) : 0, bob = walk ? Math.abs(Math.cos(ph)) * 0.35 : 0;
+  const hip = -5.6 - bob, sh = -9.8 - bob, head = -11.7 - bob, skin = SKIN[(o.k || 0) % SKIN.length];
+  ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.beginPath(); ctx.ellipse(0, 0.3, 2.6, 0.9, 0, 0, 7); ctx.fill();
+  const limb = (ax, ay, bx, by, col, w = 1.1) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke(); ctx.lineCap = 'butt'; };
+  const shirt = o.shirt || PLAIN_SHIRT[(o.k || 0) % PLAIN_SHIRT.length], dress = o.dress || PLAIN_DRESS[(o.k || 0) % PLAIN_DRESS.length];
+  // arms: where the hands are for each kind of work
+  const t = (o.pose && o.pose !== 'stand' && o.pose !== 'walk' ? tNow() : time) + ph, A = {
+    walk: [[-1.7 - step * 0.8, sh + 3.6], [1.7 + step * 0.8, sh + 3.6]],
+    run: [[-2.2 - step, sh + 2.5], [2.2 + step, sh + 2.5]],
+    stand: [[-1.9, sh + 3.8], [1.9, sh + 3.8]],
+    hammer: [[1.8 * dir, sh + 2.8], [2.6 * dir, sh - 1.5 + Math.max(0, Math.sin(t * 7)) * 4.5]],
+    sew: [[-1.2 + Math.sin(t * 5) * 0.5, sh + 3], [1.4 + Math.sin(t * 5 + 2) * 0.5, sh + 2.6]],
+    hoe: [[1.6 * dir, sh + 2 + Math.sin(t * 3) * 1.4], [2.4 * dir, sh + 3.6 + Math.sin(t * 3) * 1.4]],
+    hang: [[-1.4, sh - 2.5 - Math.max(0, Math.sin(t * 1.5)) * 1.2], [1.4, sh - 2.5 - Math.max(0, Math.sin(t * 1.5 + 1)) * 1.2]],
+    bat: [[1.2 * dir, sh + 1.6], [2 * dir, sh + 1.4]],
+    sell: [[-1.6, sh + 3.2], [2.2 * dir, sh + 2.2 + Math.sin(t * 2) * 0.5]],
+    saw: [[1.8 * dir + Math.sin(t * 8) * 1.2, sh + 3], [2.6 * dir + Math.sin(t * 8) * 1.2, sh + 3.4]],
+  }[o.pose || 'stand'] || [[-1.9, sh + 3.8], [1.9, sh + 3.8]];
+  if (o.woman) {
+    // ankle-length dress in one solid colour, cape and apron, white kapp (prayer covering) or a black bonnet outdoors
+    ctx.fillStyle = '#1e1f22'; ctx.fillRect(-1.3 + step, -0.7, 1.2, 0.7); ctx.fillRect(0.2 - step, -0.7, 1.2, 0.7);
+    poly([[-1.5, sh], [1.5, sh], [2.4 + step * 0.3, -0.6], [-2.4 + step * 0.3, -0.6]], dress, 'rgba(20,15,20,0.35)', 0.4);
+    poly([[-1.1, hip - 0.6], [1.1, hip - 0.6], [1.5, -1.3], [-1.5, -1.3]], o.kid ? shade(dress, -0.15) : '#1e1f22', null);   // apron
+    poly([[-1.7, sh], [1.7, sh], [0.9, sh + 2.6], [-0.9, sh + 2.6]], shade(dress, -0.1), null);                            // cape
+    limb(-1.5, sh + 0.5, A[0][0], A[0][1], dress); limb(1.5, sh + 0.5, A[1][0], A[1][1], dress);
+    ctx.fillStyle = skin; for (const a of A) { ctx.beginPath(); ctx.arc(a[0], a[1], 0.55, 0, 7); ctx.fill(); }
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(0, head, 1.4, 0, 7); ctx.fill();
+    if (o.bonnet) { ctx.fillStyle = '#16171a'; ctx.beginPath(); ctx.ellipse(-dir * 0.25, head - 0.3, 1.75, 1.85, 0, 0, 7); ctx.fill(); ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(dir * 0.35, head + 0.1, 1, 0, 7); ctx.fill(); }
+    else {
+      ctx.fillStyle = '#5a3d28'; ctx.beginPath(); ctx.arc(0, head - 0.2, 1.42, Math.PI * 1.05, Math.PI * 1.95); ctx.fill();   // hair parted in the middle
+      ctx.fillStyle = o.kid ? '#16171a' : '#f7f5ee'; ctx.beginPath(); ctx.ellipse(-dir * 0.45, head - 0.55, 1.25, 1.2, 0, 0, 7); ctx.fill();
+      if (!o.kid) { ctx.strokeStyle = '#f7f5ee'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(-0.6, head + 0.4); ctx.lineTo(-0.4, head + 1.8); ctx.stroke(); }   // kapp strings
+    }
+  } else {
+    // broadfall trousers, suspenders, solid shirt, straw hat (black felt for Sunday or travelling), beard without moustache
+    limb(-0.6, hip, -0.8 + step * 1.5, -0.8, '#1e1f22', 1.3); limb(0.6, hip, 0.8 - step * 1.5, -0.8, '#24252a', 1.3);
+    ctx.fillStyle = o.kid && !o.shoes ? skin : '#2a1e16'; ctx.fillRect(-1.5 + step * 1.5, -0.9, 1.4, 0.9); ctx.fillRect(0.1 - step * 1.5, -0.9, 1.4, 0.9);
+    ctx.fillStyle = shirt; ctx.fillRect(-1.6, sh, 3.2, hip - sh + 0.3);
+    ctx.fillStyle = '#1e1f22'; ctx.fillRect(-1.6, hip - 0.6, 3.2, 0.9);                                                      // trousers top
+    ctx.strokeStyle = '#1e1f22'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(-0.9, sh); ctx.lineTo(-0.7, hip); ctx.moveTo(0.9, sh); ctx.lineTo(0.7, hip); ctx.stroke();
+    if (o.vest) { ctx.fillStyle = '#1e1f22'; ctx.fillRect(-1.6, sh, 1.1, hip - sh); ctx.fillRect(0.5, sh, 1.1, hip - sh); }
+    limb(-1.5, sh + 0.5, A[0][0], A[0][1], shirt); limb(1.5, sh + 0.5, A[1][0], A[1][1], shirt);
+    ctx.fillStyle = skin; for (const a of A) { ctx.beginPath(); ctx.arc(a[0], a[1], 0.55, 0, 7); ctx.fill(); }
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(0, head, 1.4, 0, 7); ctx.fill();
+    if (o.beard) { ctx.fillStyle = o.grey ? '#b9b4aa' : '#6a4a30'; ctx.beginPath(); ctx.ellipse(dir * 0.3, head + 1.3, 1.1, 1.4, 0, 0, Math.PI); ctx.fill(); ctx.fillRect(dir * 0.3 - 1.1, head + 0.6, 2.2, 0.8); }
+    ctx.fillStyle = '#6a4a30'; ctx.beginPath(); ctx.arc(0, head - 0.1, 1.42, Math.PI, Math.PI * 2); ctx.fill();               // bowl cut
+    const hc = o.hat === 'black' ? '#16171a' : '#e2c779';
+    ctx.fillStyle = hc; ctx.beginPath(); ctx.ellipse(0, head - 1.1, 2.6, 0.75, 0, 0, 7); ctx.fill();                              // wide brim
+    ctx.fillRect(-1.3, head - 2.9, 2.6, 1.9);
+    ctx.fillStyle = '#1e1f22'; ctx.fillRect(-1.3, head - 1.7, 2.6, 0.5);                                                       // hat band
+  }
+  // what they carry
+  const hand = A[1], it = o.item;
+  if (it === 'basket') { ctx.fillStyle = '#b5874e'; ctx.fillRect(hand[0] - 1.2, hand[1] - 0.2, 2.6, 1.8); ctx.strokeStyle = '#8a6236'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.arc(hand[0] + 0.1, hand[1] - 0.2, 1.1, Math.PI, 0); ctx.stroke(); ctx.fillStyle = '#f3e9d2'; ctx.fillRect(hand[0] - 1, hand[1] - 0.5, 2.2, 0.5); }
+  else if (it === 'pie') { ctx.fillStyle = '#c98a4a'; ctx.beginPath(); ctx.ellipse(hand[0] + dir, hand[1] - 0.3, 1.7, 0.6, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#7a4a2a'; ctx.fillRect(hand[0] + dir - 0.8, hand[1] - 0.7, 1.6, 0.3); }
+  else if (it === 'milkcan') { ctx.fillStyle = '#c8ccd0'; ctx.fillRect(hand[0] - 0.9, hand[1], 1.8, 2.8); ctx.fillStyle = '#9aa0a6'; ctx.fillRect(hand[0] - 0.5, hand[1] - 0.6, 1, 0.6); }
+  else if (it === 'bucket') { ctx.fillStyle = '#8a9096'; ctx.fillRect(hand[0] - 0.8, hand[1] + 0.2, 1.6, 1.6); }
+  else if (it === 'pitchfork') { ctx.strokeStyle = '#8a6236'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(hand[0], hand[1] + 4); ctx.lineTo(hand[0] + dir * 1.5, hand[1] - 9); ctx.stroke(); ctx.strokeStyle = '#5a5e66'; ctx.beginPath(); for (let k = -1; k <= 1; k++) { ctx.moveTo(hand[0] + dir * 1.5 + k * 0.5, hand[1] - 9); ctx.lineTo(hand[0] + dir * 1.6 + k * 0.6, hand[1] - 11); } ctx.stroke(); }
+  else if (it === 'hammer' || o.pose === 'hammer') { ctx.strokeStyle = '#8a6236'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(hand[0], hand[1]); ctx.lineTo(hand[0] + dir * 1.8, hand[1] - 1.2); ctx.stroke(); ctx.fillStyle = '#4a4d52'; ctx.fillRect(hand[0] + dir * 1.8 - 0.5, hand[1] - 2, 1, 1.6); }
+  else if (o.pose === 'hoe') { ctx.strokeStyle = '#8a6236'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(hand[0] - dir * 2, hand[1] - 4); ctx.lineTo(hand[0] + dir * 3, hand[1] + 5); ctx.stroke(); ctx.fillStyle = '#5a5e66'; ctx.fillRect(hand[0] + dir * 3 - 0.8, hand[1] + 4.6, 1.6, 0.8); }
+  else if (o.pose === 'bat') { const a = Math.sin(time * 2.5 + ph) * 1.2; ctx.strokeStyle = '#c9a26a'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(hand[0], hand[1]); ctx.lineTo(hand[0] - dir * Math.cos(a) * 5, hand[1] - Math.sin(a) * 3 - 2); ctx.stroke(); }
+  else if (o.pose === 'saw') { ctx.fillStyle = '#9aa0a6'; ctx.beginPath(); ctx.moveTo(hand[0], hand[1]); ctx.lineTo(hand[0] + dir * 5, hand[1] + 2.2); ctx.lineTo(hand[0] + dir * 5, hand[1] + 0.8); ctx.fill(); }
+  if (o.reins) { ctx.strokeStyle = '#2a1e16'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(hand[0], hand[1]); ctx.lineTo(hand[0] + dir * 9, hand[1] - 2); ctx.stroke(); }
+  ctx.restore();
+}
+
+// ---------- horses ----------
+// A horse seen from the side in the board's perspective. d = unit screen vector it faces; legs stay upright.
+// o: { d, col, mane, ph (gait phase), moving, s, mule, blond }
+function horse(x, y, o) {
+  const s = o.s || 1, [dx, dy] = o.d, col = o.col, ph = o.ph || 0, mov = o.moving !== false;
+  const at = (u, z, v = 0) => [x + (dx * u - dy * v * 0.5) * s, y + (dy * u + dx * v * 0.5) * s - z * s];
+  const ang = Math.atan2(dy, dx), flip = dx < 0 ? Math.PI : 0;
+  ctx.save(); ctx.translate(x, y); ctx.scale(1 / tallK, HH / HH0 / tallK); ctx.translate(-x, -y);   // life-size inside building drawings
+  ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.beginPath(); ctx.ellipse(x, y + 0.6, 7.5 * s, 2.2 * s, ang * 0.4, 0, 7); ctx.fill();
+  const leg = (u, pair, near) => {
+    const sw = mov ? Math.sin(ph + pair * Math.PI) : 0, lift = mov ? Math.max(0, Math.cos(ph + pair * Math.PI)) * 1.6 : 0;
+    const top = at(u, 6, near ? 0.8 : -0.8), knee = at(u + sw * 0.8, 3 + lift * 0.6, near ? 0.8 : -0.8), foot = at(u + sw * 1.8, lift, near ? 0.8 : -0.8);
+    ctx.strokeStyle = near ? col : shade(col, -0.3); ctx.lineWidth = 1.25 * s; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(top[0], top[1]); ctx.lineTo(knee[0], knee[1]); ctx.lineTo(foot[0], foot[1]); ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.fillStyle = '#1e1a16'; ctx.fillRect(foot[0] - 0.7 * s, foot[1] - 0.6 * s, 1.4 * s, 0.7 * s);
+  };
+  // far legs first, then body, then near legs (diagonal pairs move together: a trot)
+  leg(-4.2, 1, false); leg(4, 0, false);
+  const tl = at(-6.2, 8), sw = Math.sin(time * 3 + ph * 0.3) * 1.2;
+  ctx.strokeStyle = o.mane || shade(col, -0.45); ctx.lineWidth = 1.2 * s; ctx.beginPath(); ctx.moveTo(tl[0], tl[1]); ctx.quadraticCurveTo(tl[0] - dx * 2 * s, tl[1] + 2 * s, tl[0] - dx * 1.4 * s + sw * s, tl[1] + 5.5 * s); ctx.stroke();
+  const b = at(0, 7.3);
+  ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(b[0], b[1], 6.3 * s, 2.9 * s, ang + flip - (dx < 0 ? Math.PI : 0), 0, 7); ctx.fill();
+  ctx.fillStyle = shade(col, 0.12); ctx.beginPath(); ctx.ellipse(b[0], b[1] - 1 * s, 4.6 * s, 1.2 * s, ang, 0, 7); ctx.fill();     // sheen on the back
+  // neck and head
+  const n0 = at(3.6, 9.2), n1 = at(5.4, 6.4), h0 = at(7.6, 12.6), h1 = at(8.2, 10.4);
+  poly([n0, h0, h1, n1], col, null);
+  const hd = at(9.2, 11.2), nod = mov ? Math.sin(ph) * 0.15 : 0;
+  ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(hd[0], hd[1], (o.mule ? 2.6 : 2.8) * s, 1.25 * s, ang + (dx > 0 ? 0.65 : -0.65) + nod, 0, 7); ctx.fill();
+  const mz = at(10.8, 9.9); ctx.fillStyle = shade(col, -0.35); ctx.beginPath(); ctx.ellipse(mz[0], mz[1], 0.9 * s, 0.75 * s, 0, 0, 7); ctx.fill();
+  const ear = at(7.9, o.mule ? 15.2 : 14); ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(ear[0], ear[1], 0.45 * s, (o.mule ? 1.8 : 1.1) * s, dx > 0 ? 0.3 : -0.3, 0, 7); ctx.fill();
+  // mane (blond on the big Belgian draft horses)
+  ctx.strokeStyle = o.mane || shade(col, -0.45); ctx.lineWidth = 1 * s; const m0 = at(3.4, 9.8), m1 = at(7.6, 13.2); ctx.beginPath(); ctx.moveTo(m0[0], m0[1]); ctx.lineTo(m1[0], m1[1]); ctx.stroke();
+  // harness: collar, belly band, blinker and the bridle
+  ctx.strokeStyle = '#141416'; ctx.lineWidth = 0.9 * s; const c0 = at(4.4, 10), c1 = at(5.6, 6.2); ctx.beginPath(); ctx.moveTo(c0[0], c0[1]); ctx.lineTo(c1[0], c1[1]); ctx.stroke();
+  ctx.lineWidth = 0.6 * s; const g0 = at(1, 10.1), g1 = at(1.4, 4.6); ctx.beginPath(); ctx.moveTo(g0[0], g0[1]); ctx.lineTo(g1[0], g1[1]); ctx.stroke();
+  const bl = at(8.9, 12); ctx.fillStyle = '#141416'; ctx.beginPath(); ctx.arc(bl[0], bl[1], 0.75 * s, 0, 7); ctx.fill();
+  leg(-3, 0, true); leg(5, 1, true);
+  ctx.restore();
+}
+
+// ---------- vehicles ----------
+const unit = (pt) => { const a = pt(0, 0, 0), b = pt(1, 0, 0), l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; return [(b[0] - a[0]) / l, (b[1] - a[1]) / l]; };
+function spokedWheel(c, r, fwd, col = '#2a2420', n = 10) {
+  ctx.strokeStyle = col; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.arc(c[0], c[1], r, 0, 7); ctx.stroke();
+  ctx.lineWidth = 0.3; ctx.beginPath();
+  for (let k = 0; k < n; k++) { const a = k / n * Math.PI * 2 + time * 3.2 * fwd; ctx.moveTo(c[0], c[1]); ctx.lineTo(c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r); }
+  ctx.stroke(); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(c[0], c[1], 0.6, 0, 7); ctx.fill();
+}
+const HORSE_COLS = ['#6b3f22', '#2e2420', '#8a4b25', '#4a3020', '#5b3a26'];
+Object.assign(VEHICLES, {
+  // the Lancaster grey-top buggy: grey canvas body on a black frame, big thin spoked wheels, the orange slow-moving
+  // triangle at the back, battery lamps and amber flashers at night, and a trotting horse in black harness
+  buggy(gx, gy, t) {
+    const fwd = t.dir > 0 ? 1 : -1, pt = frameOf(gx, gy, t, 0.5, 0.17), p = toScreen(gx, gy), d0 = unit(pt), d = [d0[0] * fwd, d0[1] * fwd];
+    const a = fwd > 0 ? -1 : 0.12, b = fwd > 0 ? -0.12 : 1, front = fwd > 0 ? b : a, rear = fwd > 0 ? a : b;
+    const trot = time * 9 * (t.v ?? 1) + t.seed * 3, moving = (t.v ?? 1) > 0.15;
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.ellipse(p.x - d[0] * 4, p.y + 1, 13, 4.4, 0, 0, 7); ctx.fill();
+    // far-side wheels
+    for (const [u, r] of [[rear + fwd * 0.18, 3.9], [front - fwd * 0.16, 3.3]]) spokedWheel(pt(u, -1.1, r), r, fwd, '#3a3330');
+    // body: black lower box, grey canvas top, a little lighter roof with a rounded edge
+    vbox(pt, a, b, 3, 5.6, '#232326');
+    vbox(pt, a, b, 5.6, 11.4, '#8c8d8a');
+    poly([pt(a - 0.02, -1.05, 11.4), pt(b + 0.02, -1.05, 11.4), pt(b + 0.02, 1.05, 11.4), pt(a - 0.02, 1.05, 11.4)], '#a4a5a1', 'rgba(40,40,40,0.5)', 0.4);
+    // open sliding door on the near side with the driver (black hat, beard) and sometimes his wife in her bonnet
+    const du0 = front - fwd * 0.42, du1 = front - fwd * 0.08;
+    poly([pt(du0, 1.01, 5.8), pt(du1, 1.01, 5.8), pt(du1, 1.01, 10.6), pt(du0, 1.01, 10.6)], '#1d1a17', null);
+    const seat = pt((du0 + du1) / 2, 1, 6);
+    ctx.save(); ctx.beginPath(); const q = [pt(du0, 1.01, 5.8), pt(du1, 1.01, 5.8), pt(du1, 1.01, 10.6), pt(du0, 1.01, 10.6)]; ctx.moveTo(q[0][0], q[0][1]); q.slice(1).forEach((v) => ctx.lineTo(v[0], v[1])); ctx.clip();
+    if (t.seed % 2 > 1) { ctx.fillStyle = '#4b2e5a'; ctx.fillRect(seat[0] - fwd * 1.8 - 1, seat[1] - 2.8, 2, 3); ctx.fillStyle = '#16171a'; ctx.beginPath(); ctx.arc(seat[0] - fwd * 1.8, seat[1] - 3.6, 1.15, 0, 7); ctx.fill(); }
+    ctx.fillStyle = PLAIN_SHIRT[Math.floor(t.seed) % PLAIN_SHIRT.length]; ctx.fillRect(seat[0] + fwd * 0.6 - 1.1, seat[1] - 3, 2.2, 3.2);
+    ctx.fillStyle = '#f0c9a4'; ctx.beginPath(); ctx.arc(seat[0] + fwd * 0.6, seat[1] - 4, 1.05, 0, 7); ctx.fill();
+    ctx.fillStyle = '#6a4a30'; ctx.beginPath(); ctx.ellipse(seat[0] + fwd * 0.9, seat[1] - 3, 0.8, 1, 0, 0, Math.PI); ctx.fill();
+    ctx.fillStyle = '#16171a'; ctx.beginPath(); ctx.ellipse(seat[0] + fwd * 0.6, seat[1] - 4.9, 1.9, 0.5, 0, 0, 7); ctx.fill(); ctx.fillRect(seat[0] + fwd * 0.6 - 0.9, seat[1] - 6.2, 1.8, 1.3);
+    ctx.restore();
+    // small rear side window and the canvas seams
+    poly([pt(rear + fwd * 0.12, 1.01, 8), pt(rear + fwd * 0.3, 1.01, 8), pt(rear + fwd * 0.3, 1.01, 10), pt(rear + fwd * 0.12, 1.01, 10)], '#3a3a3c', null);
+    ctx.strokeStyle = 'rgba(40,40,40,0.35)'; ctx.lineWidth = 0.3; const s0 = pt(du0 - fwd * 0.05, 1.01, 5.6), s1 = pt(du0 - fwd * 0.05, 1.01, 11.4); ctx.beginPath(); ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s1[0], s1[1]); ctx.stroke();
+    // back: slow-moving-vehicle triangle and red reflectors (only when the back faces us)
+    if (fwd < 0) {
+      const c = pt(b + 0.01, 0, 7.6);
+      ctx.fillStyle = '#c8202f'; ctx.beginPath(); ctx.moveTo(c[0], c[1] - 3.1); ctx.lineTo(c[0] + 2.8, c[1] + 1.8); ctx.lineTo(c[0] - 2.8, c[1] + 1.8); ctx.fill();
+      ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.moveTo(c[0], c[1] - 1.7); ctx.lineTo(c[0] + 1.6, c[1] + 1.1); ctx.lineTo(c[0] - 1.6, c[1] + 1.1); ctx.fill();
+      for (const v of [-0.8, 0.8]) { const r = pt(b + 0.01, v, 4.4); ctx.fillStyle = '#d42a2a'; ctx.beginPath(); ctx.arc(r[0], r[1], 0.6, 0, 7); ctx.fill(); }
+    } else {
+      // front: the dash with the windshield
+      poly([pt(b + 0.01, -0.8, 6.4), pt(b + 0.01, 0.8, 6.4), pt(b + 0.01, 0.8, 10.4), pt(b + 0.01, -0.8, 10.4)], '#56606a', null);
+    }
+    // near-side wheels: big at the back, smaller at the front, thin steel rims
+    for (const [u, r] of [[rear + fwd * 0.18, 3.9], [front - fwd * 0.16, 3.3]]) spokedWheel(pt(u, 1.1, r), r, fwd);
+    // shafts out to the horse, then the horse
+    const hx = pt(fwd * 0.5, 0, 0);
+    ctx.strokeStyle = '#2a2420'; ctx.lineWidth = 0.5;
+    for (const v of [-0.55, 0.55]) { const s2 = pt(front, v, 4.4), e = pt(fwd * 0.62, v * 0.9, 6.2); ctx.beginPath(); ctx.moveTo(s2[0], s2[1]); ctx.lineTo(e[0], e[1]); ctx.stroke(); }
+    horse(hx[0], hx[1], { d, col: HORSE_COLS[Math.floor(t.seed * 7) % HORSE_COLS.length], ph: trot, moving, s: 0.85 });
+    // reins from the driver to the bit
+    const rn = pt(fwd * 0.95, 0.1, 9.2); ctx.strokeStyle = '#2a1e16'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(seat[0] + fwd * 1.4, seat[1] - 2); ctx.quadraticCurveTo((seat[0] + rn[0]) / 2, (seat[1] + rn[1]) / 2 + 1.5, rn[0], rn[1]); ctx.stroke();
+    if (night()) {
+      for (const v of [-0.95, 0.95]) { const l = pt(front, v, 10); glow(l, 7, LIGHT.head, 0.5); ctx.fillStyle = '#fff6d8'; ctx.fillRect(l[0] - 0.6, l[1] - 0.6, 1.2, 1.2); }
+      if (Math.floor(time * 2.5 + t.seed) % 2) for (const v of [-0.95, 0.95]) glow(pt(rear, v, 11), 6, LIGHT.amber, 0.75);
+    }
+  },
+  // a flat hay wagon with steel wheels, piled with hay, a farmer and his boy up front, two blond-maned Belgian draft horses
+  wagon(gx, gy, t) {
+    const fwd = t.dir > 0 ? 1 : -1, pt = frameOf(gx, gy, t, 0.5, 0.24), p = toScreen(gx, gy), d0 = unit(pt), d = [d0[0] * fwd, d0[1] * fwd];
+    const a = fwd > 0 ? -1 : 0.05, b = fwd > 0 ? -0.05 : 1, front = fwd > 0 ? b : a, rear = fwd > 0 ? a : b, trot = time * 6 * (t.v ?? 1) + t.seed * 3;
+    ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.ellipse(p.x - d[0] * 4, p.y + 1, 15, 5, 0, 0, 7); ctx.fill();
+    for (const u of [rear + fwd * 0.15, front - fwd * 0.15]) spokedWheel(pt(u, -1.05, 2.6), 2.6, fwd, '#4a4540', 8);
+    vbox(pt, a, b, 2.6, 4, '#8a6236');
+    // the load of hay: a loaf-shaped pile on the bed, lumpy on top, with loose strands hanging over the sides
+    const hA = fwd > 0 ? a + 0.06 : a + 0.3, hB = fwd > 0 ? b - 0.3 : b - 0.06;
+    vbox(pt, hA, hB, 4, 9, '#d9c46a');
+    for (let k = 0; k <= 4; k++) { const u = hA + (hB - hA) * k / 4, q = pt(u, 0.2, 9.3); ctx.fillStyle = k % 2 ? '#e6d27e' : '#dcc770'; ctx.beginPath(); ctx.ellipse(q[0], q[1], 4.2, 2.4, 0, 0, 7); ctx.fill(); }
+    ctx.strokeStyle = '#b9a34e'; ctx.lineWidth = 0.35; ctx.beginPath();
+    for (let k = 0; k < 10; k++) { const u = hA + (hB - hA) * (k + 0.5) / 10, q = pt(u, 1.02, 4.5 + (k % 3)); ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0] + (k % 2 ? 0.8 : -0.6), q[1] + 2.2); }
+    ctx.stroke();
+    const fp = pt(front - fwd * 0.12, 0.2, 4);
+    folk(fp[0] - fwd * 3, fp[1] + 1, { s: 0.85, kid: true, shirt: '#8fbf9a', hat: 'straw', dir: fwd, pose: 'stand' });
+    folk(fp[0], fp[1], { s: 0.9, beard: true, hat: 'straw', shirt: '#c7b3dd', dir: fwd, pose: 'stand', reins: true });
+    for (const u of [rear + fwd * 0.15, front - fwd * 0.15]) spokedWheel(pt(u, 1.05, 2.6), 2.6, fwd, '#2a2420', 8);
+    ctx.strokeStyle = '#2a2420'; ctx.lineWidth = 0.6; const tg0 = pt(front, 0, 3), tg1 = pt(fwd * 0.45, 0, 5); ctx.beginPath(); ctx.moveTo(tg0[0], tg0[1]); ctx.lineTo(tg1[0], tg1[1]); ctx.stroke();
+    for (const v of [-0.5, 0.5]) { const h2 = pt(fwd * 0.55, v, 0); horse(h2[0], h2[1], { d, col: '#a8642e', mane: '#ead8a8', ph: trot + v * 2, moving: (t.v ?? 1) > 0.15, s: 0.95 }); }
+  },
+  // an Amish kick scooter (no pedals: bicycles are not allowed in Lancaster), ridden by a girl in her bonnet or a boy
+  scooter(gx, gy, t) {
+    const fwd = t.dir > 0 ? 1 : -1, pt = frameOf(gx, gy, t, 0.3, 0.1), kick = Math.sin(time * 5 + t.seed), girl = Math.floor(t.seed) % 2 === 0;
+    const r0 = pt(-fwd * 0.75, 0, 2.2), f0 = pt(fwd * 0.75, 0, 2.6);
+    spokedWheel(r0, 2.2, fwd, '#2a2420', 8); spokedWheel(f0, 2.6, fwd, '#2a2420', 8);
+    ctx.strokeStyle = '#2b4a6a'; ctx.lineWidth = 1; const dk0 = pt(-fwd * 0.55, 0, 2.6), dk1 = pt(fwd * 0.45, 0, 2.6), hb = pt(fwd * 0.7, 0, 11);
+    ctx.beginPath(); ctx.moveTo(r0[0], r0[1]); ctx.lineTo(dk0[0], dk0[1]); ctx.lineTo(dk1[0], dk1[1]); ctx.lineTo(f0[0], f0[1]); ctx.moveTo(f0[0], f0[1]); ctx.lineTo(hb[0], hb[1]); ctx.stroke();
+    ctx.strokeStyle = '#1e1f22'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(hb[0] - 1.6, hb[1] + 0.4); ctx.lineTo(hb[0] + 1.6, hb[1] - 0.4); ctx.stroke();
+    const st = pt(0, 0, 3.2);
+    folk(st[0], st[1], { woman: girl, kid: true, s: 1.25, bonnet: girl, hat: 'straw', dress: PLAIN_DRESS[Math.floor(t.seed * 5) % PLAIN_DRESS.length], shirt: '#9fc3e0', dir: fwd, pose: 'stand', ph: kick, k: Math.floor(t.seed) });
+    // the pushing foot
+    const ft = pt(-fwd * (0.3 + kick * 0.5), 0.6, Math.max(0, -kick) * 2); ctx.fillStyle = '#1e1f22'; ctx.fillRect(ft[0] - 0.8, ft[1] - 0.6, 1.6, 0.7);
+  },
+  // people on foot doing their errands: a couple to church, a woman and her girl with a basket of eggs,
+  // a farmer with a pitchfork and his boy, a girl with a shoofly pie, a man carrying a milk can
+  plain(gx, gy, t) {
+    const pt = frameOf(gx, gy, t, 0.22, 0.12), fwd = t.dir > 0 ? 1 : -1, v = Math.floor(t.seed * 3) % 5, ph = time * 6 * (t.v ?? 1) + t.seed;
+    const walk = (t.v ?? 1) > 0.1 ? 'walk' : 'stand', k = Math.floor(t.seed * 11);
+    const pair = [
+      [{ beard: true, hat: 'black', vest: true, shirt: '#f2f0ea' }, { woman: true, bonnet: true }],
+      [{ woman: true, item: 'basket' }, { woman: true, kid: true }],
+      [{ beard: true, hat: 'straw', item: 'pitchfork' }, { kid: true, hat: 'straw', item: 'bucket' }],
+      [{ woman: true, kid: true, item: 'pie' }, { woman: true, kid: true, bonnet: true }],
+      [{ beard: true, grey: true, hat: 'straw', item: 'milkcan' }, null],
+    ][v];
+    pair.forEach((o, i) => { if (!o) return; const q = pt(i ? -0.7 : 0.7, 0, 0); folk(q[0], q[1], { ...o, pose: walk, ph: ph + i * 1.7, dir: fwd, k: k + i }); });
+  },
+});
+
+// ---------- buildings ----------
+// a pitched roof over a box: ridge along the long (left-top / bottom-right) direction, gable end facing right
+function pitched(B, rh, roof, wall, over = 0) {
+  const mL = [(B.t[0] + B.l[0]) / 2, (B.t[1] + B.l[1]) / 2 - rh], mR = [(B.r[0] + B.b[0]) / 2, (B.r[1] + B.b[1]) / 2 - rh];
+  poly([B.t, B.r, mR, mL], shade(roof, -0.12));
+  poly([[B.l[0] - over, B.l[1] + over * 0.3], [B.b[0], B.b[1] + over * 0.6], [mR[0], mR[1] + 0.5], [mL[0] - over, mL[1]]], roof);
+  poly([B.r, B.b, mR], wall);
+  return { mL, mR };
+}
+// a round silo: concrete staves or blue glass-lined steel, with a dome
+function silo(cx, cy, r, h, col, dome = true) {
+  const ry = r * HH / HW;
+  const g = ctx.createLinearGradient(cx - r, 0, cx + r, 0); g.addColorStop(0, shade(col, -0.28)); g.addColorStop(0.42, shade(col, 0.12)); g.addColorStop(1, shade(col, -0.14));
+  ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - r, cy); ctx.lineTo(cx - r, cy - h); ctx.ellipse(cx, cy - h, r, ry, 0, Math.PI, Math.PI * 2); ctx.lineTo(cx + r, cy); ctx.ellipse(cx, cy, r, ry, 0, 0, Math.PI); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 0.4;
+  for (let z = 6; z < h - 2; z += 6) { ctx.beginPath(); ctx.ellipse(cx, cy - z, r, ry, 0, 0, Math.PI); ctx.stroke(); }
+  if (dome) { ctx.fillStyle = shade(col, 0.05); ctx.beginPath(); ctx.ellipse(cx, cy - h, r, r * 0.8, 0, Math.PI, Math.PI * 2); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.2)'; ctx.stroke(); }
+  else { ctx.fillStyle = shade(col, 0.2); ctx.beginPath(); ctx.ellipse(cx, cy - h, r, ry, 0, 0, 7); ctx.fill(); }
+}
+function hexSign(x, y, r) {
+  // a painted barn star (hex sign) on the gable
+  ctx.fillStyle = '#f2ece0'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.fillStyle = '#2f5fa8'; ctx.beginPath(); ctx.arc(x, y, r * 0.82, 0, 7); ctx.fill();
+  ctx.fillStyle = '#f2c94c'; ctx.beginPath();
+  for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2, rr = k % 2 ? r * 0.3 : r * 0.75; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); }
+  ctx.fill(); ctx.fillStyle = '#c8202f'; ctx.beginPath(); ctx.arc(x, y, r * 0.22, 0, 7); ctx.fill();
+}
+function xDoor(B0, B1, z0, z1) {
+  // a big white-trimmed barn door with the X brace
+  poly([[B0[0], B0[1] - z0], [B1[0], B1[1] - z0], [B1[0], B1[1] - z1], [B0[0], B0[1] - z1]], '#8e2e24', '#f2ece0', 0.8);
+  ctx.strokeStyle = '#f2ece0'; ctx.lineWidth = 0.6; ctx.beginPath();
+  ctx.moveTo(B0[0], B0[1] - z0); ctx.lineTo(B1[0], B1[1] - z1); ctx.moveTo(B1[0], B1[1] - z0); ctx.lineTo(B0[0], B0[1] - z1); ctx.stroke();
+}
+function shade2(x, y, f, z, u, w, v, h, side) {
+  // a farmhouse window: white frame, dark green roller blind half down, warm lamp light at night
+  const P = side === 'R' ? onR : onL, a = P(x, y, f, u), b = P(x, y, f, u + w);
+  poly([[a[0], a[1] - z - v], [b[0], b[1] - z - v], [b[0], b[1] - z - v - h], [a[0], a[1] - z - v - h]], '#2c4a3c', '#f6f2e6', 0.7);
+  poly([[a[0], a[1] - z - v - h * 0.45], [b[0], b[1] - z - v - h * 0.45], [b[0], b[1] - z - v - h], [a[0], a[1] - z - v - h]], '#2f5a3e', null);
+}
+const lamplight = (x, y, lit) => { if (lit) lights.push({ glow: true, x, y, r: 6, col: '255,190,110', a: 0.55 }); };
+function martinHouse(x, y) {
+  ctx.strokeStyle = '#e9e4d8'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 26); ctx.stroke();
+  box(x, y - 26, 0.08, 0, 4, '#f4f2ec'); poly([[x - 3, y - 30.5], [x, y - 33], [x + 3, y - 30.5]], '#c8202f', null);
+}
+
+Object.assign(STYLES, {
+  // white clapboard farmhouse with a green metal roof, the Grossdaadi Haus (grandparents' wing) beside it,
+  // a front porch, a martin house on a pole and a wash line now and then. Bigger for the Brownstone and Smart Lofts.
+  farmhouse(x, y, def, seed, lit) {
+    const big = def.pop >= 24 || def.style === 'lofts', f = big ? 0.5 : 0.42, h = big ? 22 : 18, white = ['#f6f4ee', '#f1efe6', '#eae6da'][seed % 3];
+    const roof = ['#4f6b52', '#5b5f66', '#7a3b33'][seed % 3];
+    const W = box(x + 12, y + 5, 0.26, 0, 12, white); pitched(W, 7, roof, white);
+    const B = box(x - 3, y - 2, f, 0, h, white);
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 0.4;
+    for (let z = 2; z < h; z += 2) for (const side of [onR, onL]) { const a = side(x - 3, y - 2, f, 0), b = side(x - 3, y - 2, f, 1); ctx.beginPath(); ctx.moveTo(a[0], a[1] - z); ctx.lineTo(b[0], b[1] - z); ctx.stroke(); }   // clapboard
+    box(x - 10, y - 8, 0.06, h, 8, '#9a5a44');                                                                           // chimney
+    pitched(B, big ? 14 : 12, roof, white);
+    for (let r = 0; r < (big ? 2 : 2); r++) for (const u of [0.15, 0.55]) { shade2(x - 3, y - 2, f, 0, u, 0.2, 3 + r * 9, 6, 'R'); }
+    for (const u of [0.25, 0.65]) shade2(x - 3, y - 2, f, 0, u, 0.18, 12, 6, 'L');
+    if (lit) { const q = onR(x - 3, y - 2, f, 0.25); lamplight(q[0], q[1] - 6, true); }
+    // porch on the front with a bench
+    const p0 = onL(x - 3, y - 2, f, 0.05), p1 = onL(x - 3, y - 2, f, 0.95);
+    poly([[p0[0], p0[1] - 9], [p1[0], p1[1] - 9], [p1[0] + 4, p1[1] - 7], [p0[0] + 4, p0[1] - 7]], shade(roof, 0.1), 'rgba(40,40,40,0.4)', 0.4);
+    ctx.strokeStyle = '#f6f2e6'; ctx.lineWidth = 0.8; ctx.beginPath(); for (const u of [0, 0.5, 1]) { const q = lerp([p0[0] + 4, p0[1]], [p1[0] + 4, p1[1]], u); ctx.moveTo(q[0], q[1] + 2); ctx.lineTo(q[0], q[1] - 7); } ctx.stroke();
+    if (seed % 3 === 0) martinHouse(x + 20, y - 4);
+    if (big) { const q = onL(x - 3, y - 2, f, 0.5); folk(q[0] + 6, q[1] + 3, { woman: true, pose: 'sell', k: seed, dir: -1 }); }
+  },
+  // red bank barn: fieldstone lower storey, red board walls, forebay, X doors, cupola, and silos.
+  // The big one (a landmark, or the Data Hub on this map) gets two silos and a hex sign.
+  bankbarn(x, y, def, seed, lit) {
+    const big = def.big || def.landmark || def.style === 'warehouse', red = ['#a8372b', '#9a3027', '#b0402f'][seed % 3];
+    const L = def.landmark, f = big ? 0.64 : 0.5, cx = x - 2, cy = y - 1, SB = L ? 4.5 : 7, WH = L ? 9 : big ? 17 : 13, RH = L ? 9 : big ? 18 : 14;
+    if (big || seed % 2) silo(cx + (big ? 22 : 12), cy - (big ? 6 : 9), big ? (L ? 4 : 5.5) : 4, big ? (L ? 24 : 40) : 26, big ? '#4f78a8' : '#cfc8b8');   // behind the barn, on its own lot
+    if (big) silo(cx + 26, cy + 2, L ? 3.4 : 4.6, L ? 20 : 34, '#cfc8b8');
+    box(cx, cy, f, 0, SB, '#a69a86');                                                                                      // stone base
+    ctx.fillStyle = 'rgba(80,70,60,0.35)'; for (let k = 0; k < 18; k++) { const q = onR(cx, cy, f, (k % 9) / 9 + 0.04); ctx.fillRect(q[0], q[1] - 1.5 - (k > 8 ? SB * 0.45 : 0), 2.4, 1); }
+    const B = box(cx, cy, f, SB, WH, red);
+    ctx.strokeStyle = 'rgba(60,20,15,0.25)'; ctx.lineWidth = 0.4;
+    for (let k = 1; k < 20; k++) for (const side of [onR, onL]) { const q = side(cx, cy, f, k / 20); ctx.beginPath(); ctx.moveTo(q[0], q[1] - SB); ctx.lineTo(q[0], q[1] - SB - WH); ctx.stroke(); }
+    const { mL, mR } = pitched(B, RH, '#55575c', red);
+    xDoor(onL(cx, cy, f, 0.35), onL(cx, cy, f, 0.62), SB + 1, SB + WH - 1);
+    xDoor(onR(cx, cy, f, 0.15), onR(cx, cy, f, 0.35), 0.5, SB - 0.5);
+    // white trim on the corners and the gable
+    ctx.strokeStyle = '#f2ece0'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(B.b[0], B.b[1]); ctx.lineTo(B.bb[0], B.bb[1]); ctx.moveTo(B.r[0], B.r[1]); ctx.lineTo(mR[0], mR[1]); ctx.lineTo(B.b[0], B.b[1]); ctx.stroke();
+    if (big) hexSign((B.r[0] + B.b[0] + mR[0]) / 3, (B.r[1] + B.b[1] + mR[1]) / 3 + 1, L ? 2.2 : 3.4);
+    // cupola vent on the ridge
+    const rc = lerp(mL, mR, 0.5); box(rc[0], rc[1] + 2, 0.06, 0, 5, '#f2ece0'); poly([[rc[0] - 3, rc[1] - 3], [rc[0], rc[1] - 7], [rc[0] + 3, rc[1] - 3]], '#55575c', null);
+    if (seed % 4 === 0 || def.landmark) { const q = onR(cx, cy, f, 0.75); folk(q[0] + 4, q[1] + 5, { item: 'pitchfork', beard: true, hat: 'straw', k: seed, pose: 'stand' }); }
+  },
+  corncrib(x, y, def, seed) {
+    // a narrow slatted crib, wider at the top, the yellow ears showing through
+    const B = box(x, y, 0.3, 2, 12, '#d8b24a');
+    ctx.strokeStyle = '#8a6236'; ctx.lineWidth = 0.8;
+    for (let k = 0; k <= 8; k++) for (const side of [onR, onL]) { const q = side(x, y, 0.3, k / 8); ctx.beginPath(); ctx.moveTo(q[0], q[1] - 2); ctx.lineTo(q[0], q[1] - 14); ctx.stroke(); }
+    pitched(B, 6, '#6b6e73', '#8a6236');
+    ctx.fillStyle = '#5a4430'; for (const u of [0.1, 0.9]) for (const side of [onR, onL]) { const q = side(x, y, 0.3, u); ctx.fillRect(q[0] - 0.6, q[1] - 2, 1.2, 2); }
+  },
+  // shops (Frituur, Deli) become roadside stands: shoofly pie, apple butter, eggs and flowers, an honesty box
+  stand(x, y, def, seed) {
+    const pie = def.style === 'shop' ? def.awning : null;
+    box(x, y + 2, 0.36, 0, 6, '#9a7046');
+    for (let k = 0; k < 5; k++) { const q = onR(x, y + 2, 0.36, 0.1 + k * 0.18); ctx.fillStyle = k % 2 ? '#c98a4a' : '#7a3b4a'; ctx.beginPath(); ctx.ellipse(q[0], q[1] - 6.8, 1.6, 0.7, 0, 0, 7); ctx.fill(); }
+    for (let k = 0; k < 4; k++) { const q = onL(x, y + 2, 0.36, 0.15 + k * 0.2); ctx.fillStyle = ['#a3392c', '#e8b46a', '#f4f2ec', '#6b2a3a'][k]; ctx.fillRect(q[0] - 0.8, q[1] - 9, 1.6, 2.4); }
+    // little shingled roof on posts
+    ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 0.9; ctx.beginPath();
+    for (const q of [[x - HW * 0.36, y + 2], [x + HW * 0.36, y + 2], [x, y + 2 + HH * 0.36]]) { ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0], q[1] - 16); } ctx.stroke();
+    const R = box(x, y + 2, 0.42, 16, 1, pie || '#5d5853'); pitched(R, 5, pie ? shade(pie, -0.1) : '#5d5853', '#9a7046');
+    // hand-lettered sign
+    const s0 = onR(x, y + 2, 0.5, 0.95); poly([[s0[0], s0[1] - 4], [s0[0] + 8, s0[1] - 8], [s0[0] + 8, s0[1] - 12], [s0[0], s0[1] - 8]], '#f4f2ec', '#6b4a2a', 0.5);
+    ctx.fillStyle = '#a3392c'; ctx.fillRect(s0[0] + 1.5, s0[1] - 8.8, 4.6, 0.8); ctx.fillRect(s0[0] + 1.5, s0[1] - 7.3, 3.4, 0.6);
+    const q = onL(x, y + 2, 0.36, 0.5); folk(q[0] - 3, q[1] + 6, { woman: true, pose: 'sell', k: seed, dir: 1 });
+    if (seed % 2) folk(q[0] - 9, q[1] + 8, { woman: true, kid: true, k: seed + 1, dir: 1, item: 'pie' });
+  },
+  // Aermotor-style windmill pumping water into a trough for the cows
+  windpump(x, y, def, seed) {
+    const H = 34, top = [x, y - H];
+    ctx.strokeStyle = '#7a7d82'; ctx.lineWidth = 0.7; ctx.beginPath();
+    for (const [dx, dy] of [[-6, 2], [6, 2], [-3, -2], [3, 4]]) { ctx.moveTo(x + dx, y + dy); ctx.lineTo(top[0] + dx * 0.12, top[1]); }
+    for (let k = 1; k < 5; k++) { const z = k / 5, w = 6 * (1 - z * 0.88); ctx.moveTo(x - w, y + 2 - H * z); ctx.lineTo(x + w, y + 2 - H * z); }
+    ctx.stroke();
+    const a = (tNow() * (1.2 + (weather.wind || 0) / 12) + seed) % (Math.PI * 2);
+    ctx.fillStyle = '#cfd3d6'; ctx.strokeStyle = '#8a8e93'; ctx.lineWidth = 0.3;
+    for (let k = 0; k < 16; k++) { const b = a + k / 16 * Math.PI * 2; ctx.beginPath(); ctx.moveTo(top[0] + Math.cos(b) * 2, top[1] + Math.sin(b) * 2); ctx.lineTo(top[0] + Math.cos(b) * 9, top[1] + Math.sin(b) * 9); ctx.lineTo(top[0] + Math.cos(b + 0.16) * 9, top[1] + Math.sin(b + 0.16) * 9); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+    ctx.fillStyle = '#5a5e66'; ctx.beginPath(); ctx.arc(top[0], top[1], 1.6, 0, 7); ctx.fill();
+    poly([[top[0] + 1, top[1]], [top[0] + 12, top[1] - 1.5], [top[0] + 14, top[1] - 5], [top[0] + 11, top[1] + 2]], '#c8202f', null);   // tail vane
+    box(x + 10, y + 4, 0.16, 0, 3, '#8a9096');                                                                           // trough
+    ctx.fillStyle = '#5aa0c8'; ctx.beginPath(); ctx.ellipse(x + 10, y + 1, 4, 1.4, 0, 0, 7); ctx.fill();
+  },
+  // the 5G Lamppost on this map: a tall wooden post with a hanging kerosene lantern (the "lantern light" still carries the signal)
+  lantern(x, y, def, seed, lit) {
+    ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x, y - 30); ctx.lineTo(x + 7, y - 30); ctx.stroke();
+    ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(x + 6, y - 30); ctx.lineTo(x + 6, y - 26); ctx.stroke();
+    const lx = x + 6, ly = y - 23;
+    ctx.fillStyle = '#1e1f22'; ctx.fillRect(lx - 1.8, ly - 3.6, 3.6, 0.8); ctx.fillRect(lx - 1.6, ly + 2, 3.2, 0.8);
+    ctx.fillStyle = nightFactor(hourNow()) > 0.2 ? '#ffd27a' : '#f2ece0'; ctx.fillRect(lx - 1.3, ly - 2.8, 2.6, 4.8);
+    ctx.strokeStyle = '#1e1f22'; ctx.lineWidth = 0.3; ctx.strokeRect(lx - 1.3, ly - 2.8, 2.6, 4.8);
+    if (nightFactor(hourNow()) > 0.2) lights.push({ glow: true, x: lx, y: ly, r: 16, col: '255,196,110', a: 0.7 });
+    // hitching post at the foot
+    ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 8, y + 2); ctx.lineTo(x - 8, y - 5); ctx.lineTo(x + 2, y - 3); ctx.lineTo(x + 2, y + 4); ctx.stroke();
+  },
+  // the factories and the Maker Workshop: smaller working barns, each with its own trade out front
+  workbarn(x, y, def, seed, lit) {
+    const res = Object.keys(def.produce || {})[0], col = res === 'copper' ? '#8a6a4a' : res === 'polymer' ? '#f1efe6' : res === 'silicon' ? '#b0402f' : '#9a3027';
+    const B = box(x - 2, y - 2, 0.46, 0, 15, col);
+    ctx.strokeStyle = 'rgba(0,0,0,0.15)'; ctx.lineWidth = 0.4; for (let k = 1; k < 14; k++) for (const side of [onR, onL]) { const q = side(x - 2, y - 2, 0.46, k / 14); ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0], q[1] - 15); ctx.stroke(); }
+    pitched(B, 11, '#55575c', col);
+    xDoor(onL(x - 2, y - 2, 0.46, 0.3), onL(x - 2, y - 2, 0.46, 0.65), 0.5, 11);
+    if (res === 'silicon') { silo(x + 16, y - 2, 4.2, 24, '#c9ccd0', false); silo(x + 20, y + 4, 3.6, 20, '#c9ccd0', false); }      // grain bins
+    else if (res === 'copper') { for (let k = 0; k < 5; k++) { ctx.fillStyle = k % 2 ? '#8a6236' : '#a77a46'; ctx.beginPath(); ctx.ellipse(x + 14 + (k % 3) * 3, y + 6 - Math.floor(k / 3) * 3, 1.6, 1.6, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#e8cf9a'; ctx.beginPath(); ctx.arc(x + 14 + (k % 3) * 3, y + 6 - Math.floor(k / 3) * 3, 0.8, 0, 7); ctx.fill(); } const q = onR(x - 2, y - 2, 0.46, 0.8); folk(q[0] + 4, q[1] + 6, { pose: 'saw', hat: 'straw', beard: true, k: seed }); }   // sawmill
+    else if (res === 'polymer') { for (let k = 0; k < 4; k++) { ctx.fillStyle = '#c8ccd0'; ctx.fillRect(x + 12 + k * 3, y + 3, 2, 4); ctx.fillStyle = '#9aa0a6'; ctx.fillRect(x + 12.5 + k * 3, y + 2.3, 1, 0.8); } const q = onR(x - 2, y - 2, 0.46, 0.7); folk(q[0] + 6, q[1] + 6, { woman: true, item: 'bucket', k: seed }); }   // dairy with milk cans
+    else { for (let k = 0; k < 4; k++) box(x + 14, y + 5 - k * 1.5, 0.12, k * 1.5, 1.4, '#c9a26a'); const q = onR(x - 2, y - 2, 0.46, 0.8); folk(q[0] + 4, q[1] + 6, { pose: 'hammer', hat: 'straw', beard: true, k: seed, dir: 1 }); }   // carpentry
+    if (lit) { const q = onR(x - 2, y - 2, 0.46, 0.4); lamplight(q[0], q[1] - 6, true); }
+  },
+  // the Skyscraper becomes a pair of tall silos with a feed mill shed
+  silo(x, y, def, seed) {
+    pitched(box(x - 6, y + 2, 0.32, 0, 12, '#a8372b'), 7, '#55575c', '#a8372b');
+    silo(x + 6, y - 6, 6.5, 62, '#3f6f9f'); silo(x + 14, y + 2, 6, 54, '#cfc8b8');
+    ctx.strokeStyle = '#7a7d82'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x + 6, y - 72); ctx.lineTo(x - 4, y - 14); ctx.stroke();   // filling pipe
+  },
+  // the Vendu (auction barn): a long white barn with open doors, the auctioneer's stand and buggies hitched outside
+  vendu(x, y, def, seed, lit) {
+    const f = 0.72, H = 11, B = box(x, y, f, 0, H, '#efece4');
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 0.4; for (let k = 1; k < 30; k++) for (const side of [onR, onL]) { const q = side(x, y, f, k / 30); ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0], q[1] - H); ctx.stroke(); }
+    const { mR } = pitched(B, 10, '#55575c', '#efece4');
+    for (const u of [0.18, 0.55]) { const a = onL(x, y, f, u), b = onL(x, y, f, u + 0.2); poly([a, b, [b[0], b[1] - 8], [a[0], a[1] - 8]], '#2a221c', '#8e2e24', 0.8); }
+    // a small upright board on the gable: VENDU (auction)
+    const g = [(B.r[0] + B.b[0] + mR[0]) / 3, (B.r[1] + B.b[1] + mR[1]) / 3 + 1];
+    ctx.save(); ctx.translate(g[0], g[1]); ctx.scale(1 / tallK, HH / HH0 / tallK);
+    ctx.fillStyle = '#2f3f6b'; ctx.fillRect(-9, -3, 18, 6); ctx.strokeStyle = '#f2ece0'; ctx.lineWidth = 0.6; ctx.strokeRect(-9, -3, 18, 6);
+    ctx.font = '700 4.2px Fredoka, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = '#f2ece0'; ctx.fillText('VENDU', 0, 0.3);
+    ctx.restore();
+    // hitching rail with two horses, and a crowd at the door
+    const r0 = onL(x, y, 0.95, 0.1), r1 = onL(x, y, 0.95, 0.32); ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(r0[0], r0[1] - 3); ctx.lineTo(r1[0], r1[1] - 3); ctx.moveTo(r0[0], r0[1]); ctx.lineTo(r0[0], r0[1] - 3); ctx.moveTo(r1[0], r1[1]); ctx.lineTo(r1[0], r1[1] - 3); ctx.stroke();
+    const dl = [-HW / Math.hypot(HW, HH0), HH0 / Math.hypot(HW, HH0)];
+    horse(r0[0] + 2, r0[1] + 5, { d: dl, col: '#2e2420', moving: false, s: 0.85 });
+    horse(r1[0] + 2, r1[1] + 5, { d: dl, col: '#6b3f22', moving: false, s: 0.85 });
+    const dq = onL(x, y, f, 0.62);
+    for (let k = 0; k < 5; k++) folk(dq[0] - 2 + k * 2.2, dq[1] + 3 + (k % 2), { woman: k % 2 === 1, bonnet: k === 3, beard: k % 2 === 0, hat: k ? 'black' : 'straw', k: seed + k, pose: k === 2 ? 'sell' : 'stand', dir: k % 2 ? 1 : -1 });
+    if (lit) lamplight(dq[0], dq[1] - 6, true);
+  },
+  // the Cathedral on this map: a plain white meetinghouse (Amish worship at home; this is the community hall)
+  meetinghouse(x, y, def, seed, lit) {
+    const B = box(x, y, 0.62, 0, 18, '#f4f2ec');
+    pitched(B, 14, '#3f4248', '#f4f2ec');
+    for (const u of [0.12, 0.38, 0.62]) shade2(x, y, 0.62, 0, u, 0.16, 4, 9, 'R');
+    for (const u of [0.2, 0.6]) shade2(x, y, 0.62, 0, u, 0.15, 4, 9, 'L');
+    const d0 = onL(x, y, 0.62, 0.42), d1 = onL(x, y, 0.62, 0.58); poly([d0, d1, [d1[0], d1[1] - 10], [d0[0], d0[1] - 10]], '#5a3a28', '#f6f2e6', 0.6);
+    // the bench wagon parked beside it (it carries the church benches from farm to farm)
+    box(x + 22, y + 6, 0.22, 2, 8, '#55575c'); spokedWheel([x + 18, y + 10], 2.2, 1); spokedWheel([x + 27, y + 7], 2.2, 1);
+    if (lit) { const q = onR(x, y, 0.62, 0.3); lamplight(q[0], q[1] - 8, true); }
+  },
+  // stone grist mill with a turning overshot water wheel
+  watermill(x, y, def, seed, lit) {
+    const big = def.landmark;
+    const B = box(x, y, big ? 0.62 : 0.5, 0, big ? 14 : 22, '#b8a98f');
+    ctx.fillStyle = 'rgba(80,70,60,0.28)'; for (let k = 0; k < 40; k++) { const side = k % 2 ? onR : onL, q = side(x, y, big ? 0.62 : 0.5, (hash(k * 7) % 90) / 100 + 0.04); ctx.fillRect(q[0], q[1] - 2 - (hash(k * 13) % (big ? 11 : 20)), 2.6, 1.1); }
+    pitched(B, big ? 9 : 14, '#5d5853', '#8a6236');
+    for (const z of big ? [2, 8] : [4, 13]) for (const u of [0.2, 0.6]) shade2(x, y, big ? 0.62 : 0.5, 0, u, 0.14, z, big ? 4 : 6, 'R');
+    // water wheel on the left wall
+    const c = onL(x, y, big ? 0.62 : 0.5, 0.5), wx = c[0] - 4, wy = c[1] - (big ? 7 : 12), r = big ? 6.5 : 10, a = tNow() * 0.8;
+    ctx.fillStyle = '#5aa0c8'; ctx.fillRect(wx - 2, wy - r - 4, 4, 4);
+    ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.ellipse(wx, wy, r * 0.5, r, 0, 0, 7); ctx.stroke();
+    ctx.lineWidth = 0.8; ctx.beginPath(); for (let k = 0; k < 12; k++) { const b = a + k / 12 * Math.PI * 2; ctx.moveTo(wx, wy); ctx.lineTo(wx + Math.cos(b) * r * 0.5, wy + Math.sin(b) * r); } ctx.stroke();
+    ctx.fillStyle = '#4a3020'; for (let k = 0; k < 12; k++) { const b = a + k / 12 * Math.PI * 2; ctx.fillRect(wx + Math.cos(b) * r * 0.5 - 1.2, wy + Math.sin(b) * r - 0.8, 2.4, 1.6); }
+    if (!ghost && sim.speed && Math.random() < 0.3) particles.push({ x: wx + (Math.random() - 0.5) * 6, y: wy + r, vx: (Math.random() - 0.5) * 0.4, vy: -0.3, life: 0.5, col: 'rgba(220,235,245,0.8)', kind: 'puff', g: 0.02, r: 1 + Math.random() });
+    if (big) { const q = onR(x, y, 0.62, 0.8); folk(q[0] + 6, q[1] + 6, { item: 'basket', woman: true, k: seed }); folk(q[0] + 12, q[1] + 9, { beard: true, grey: true, hat: 'straw', k: seed + 1, item: 'milkcan' }); }
+  },
+  // the Pocket Park becomes a little orchard: apple trees in rows and a ladder against one
+  orchard(x, y, def, seed) {
+    poly([[x, y - HH * 0.85], [x + HW * 0.85, y], [x, y + HH * 0.85], [x - HW * 0.85, y]], '#86b45e', null);
+    for (const [dx, dy] of [[-12, -2], [0, -7], [12, -2], [-4, 4], [8, 4]]) {
+      ctx.fillStyle = '#6b4a2b'; ctx.fillRect(x + dx - 1, y + dy - 7, 2, 7);
+      ctx.fillStyle = '#4f8a3c'; ctx.beginPath(); ctx.arc(x + dx, y + dy - 10, 5, 0, 7); ctx.fill();
+      ctx.fillStyle = '#c8202f'; for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.arc(x + dx + Math.cos(k * 1.3 + seed) * 3, y + dy - 10 + Math.sin(k * 1.3 + seed) * 3, 0.7, 0, 7); ctx.fill(); }
+    }
+    ctx.strokeStyle = '#a77a46'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x + 2, y - 1); ctx.lineTo(x + 0.5, y - 12); ctx.moveTo(x + 4, y - 1); ctx.lineTo(x + 2.5, y - 12); for (let k = 1; k < 5; k++) { ctx.moveTo(x + 2 - k * 0.3, y - 1 - k * 2.2); ctx.lineTo(x + 4 - k * 0.3, y - 1 - k * 2.2); } ctx.stroke();
+    folk(x - 6, y + 8, { kid: true, woman: true, item: 'basket', k: seed });
+  },
+  // one-room schoolhouse with a bell, two outhouses, and the children playing softball at recess
+  schoolhouse(x, y, def, seed, lit) {
+    const B = box(x - 4, y - 4, 0.44, 0, 15, '#f4f2ec');
+    const { mL, mR } = pitched(B, 11, '#3f4248', '#f4f2ec');
+    for (const u of [0.15, 0.45, 0.75]) shade2(x - 4, y - 4, 0.44, 0, u, 0.14, 4, 7, 'L');
+    const d0 = onR(x - 4, y - 4, 0.44, 0.35), d1 = onR(x - 4, y - 4, 0.44, 0.6); poly([d0, d1, [d1[0], d1[1] - 9], [d0[0], d0[1] - 9]], '#2f3f6b', '#f6f2e6', 0.6);
+    const bt = lerp(mL, mR, 0.85); box(bt[0], bt[1] + 2, 0.06, 0, 6, '#f4f2ec'); poly([[bt[0] - 3, bt[1] - 4], [bt[0], bt[1] - 9], [bt[0] + 3, bt[1] - 4]], '#3f4248', null);
+    ctx.fillStyle = '#c9a227'; ctx.beginPath(); ctx.arc(bt[0], bt[1] - 1.4, 1.1, 0, 7); ctx.fill();
+    for (const ox of [16, 21]) { const O = box(x + ox, y - 10 + ox * 0.2, 0.07, 0, 6, '#8a6a4a'); poly([[O.l[0], O.l[1]], [O.t[0], O.t[1] - 2], [O.r[0], O.r[1]]], '#55575c', null); }
+    // softball at recess: a batter, a pitcher, and kids running the bases
+    const t = tNow();
+    folk(x + 4, y + 14, { kid: true, pose: 'bat', hat: 'straw', k: seed, dir: -1, ph: 0 });
+    folk(x + 16, y + 6, { kid: true, woman: true, pose: 'stand', k: seed + 2 });
+    const run = (t * 0.25 + 0.3) % 1, bx = x - 14 + run * 22, by = y + 10 - Math.sin(run * Math.PI) * 6;
+    folk(bx, by, { kid: true, pose: 'run', ph: t * 9, hat: 'straw', k: seed + 3, dir: 1 });
+    folk(x - 6, y + 18, { kid: true, woman: true, pose: 'run', ph: t * 8 + 1, k: seed + 4, dir: -1 });
+    const ball = (t * 0.6) % 1; ctx.fillStyle = '#f4f2ec'; ctx.beginPath(); ctx.arc(x + 16 - ball * 12, y + 3 + ball * 6 - Math.sin(ball * Math.PI) * 6, 0.8, 0, 7); ctx.fill();
+  },
+  // the smithy: open door with a glowing forge, the smith at the anvil and a horse waiting for new shoes
+  smithy(x, y, def, seed, lit) {
+    const B = box(x - 3, y - 3, 0.44, 0, 13, '#8a7a66');
+    pitched(B, 9, '#4a4642', '#6b4a2a');
+    box(x - 9, y - 7, 0.06, 13, 10, '#6e6258');
+    if (!ghost && sim.speed && Math.random() < 0.25) particles.push({ x: x - 9, y: y - 30, vx: 0.1, vy: -0.5, life: 1.2, col: 'rgba(110,105,100,0.45)', kind: 'puff', g: -0.003, r: 2 + Math.random() * 2 });
+    const d0 = onR(x - 3, y - 3, 0.44, 0.25), d1 = onR(x - 3, y - 3, 0.44, 0.7); poly([d0, d1, [d1[0], d1[1] - 10], [d0[0], d0[1] - 10]], '#1e1814', null);
+    const fl = 0.6 + Math.sin(tNow() * 11) * 0.25 + Math.sin(tNow() * 17) * 0.15; ctx.fillStyle = `rgba(255,${120 + fl * 60 | 0},40,${0.6 + fl * 0.3})`; ctx.beginPath(); ctx.ellipse((d0[0] + d1[0]) / 2, (d0[1] + d1[1]) / 2 - 4, 3, 2, 0, 0, 7); ctx.fill();
+    lights.push({ glow: true, x: (d0[0] + d1[0]) / 2, y: (d0[1] + d1[1]) / 2 - 4, r: 10, col: '255,140,50', a: 0.4 * fl });
+    ctx.fillStyle = '#2f3237'; ctx.fillRect(x + 8, y + 4, 4, 1.6); ctx.fillRect(x + 9, y + 5.6, 2, 2);
+    folk(x + 6, y + 9, { pose: 'hammer', beard: true, shirt: '#f2f0ea', vest: true, k: seed, dir: 1 });
+    if (Math.max(0, Math.sin(tNow() * 7)) < 0.05 && !ghost && sim.speed) particles.push({ x: x + 10, y: y + 4, vx: (Math.random() - 0.5) * 1.2, vy: -0.8, life: 0.35, col: '#ffcf6a', kind: 'dot', g: 0.06 });
+    const dl = [HW / Math.hypot(HW, HH), -HH / Math.hypot(HW, HH)];
+    horse(x - 14, y + 12, { d: dl, col: '#a8642e', mane: '#ead8a8', moving: false, s: 0.85 });
+  },
+  // a quilting frolic: women round the frame on the lawn, a Center Diamond quilt in plain colours
+  quilting(x, y, def, seed) {
+    const T = HH0 / HH, q = (u, v) => [x + (u - v) * 14, y + (u + v) * 14 * HH / HW];
+    const t0 = q(-1, -0.6), t1 = q(1, -0.6), t2 = q(1, 0.6), t3 = q(-1, 0.6), lift = 5;
+    // folk behind the frame first
+    folk(q(-0.3, -1)[0], q(-0.3, -1)[1], { woman: true, pose: 'sew', k: seed, ph: 1 });
+    folk(q(0.5, -1)[0], q(0.5, -1)[1], { woman: true, pose: 'sew', k: seed + 1, ph: 2, dress: '#2f3f6b' });
+    ctx.strokeStyle = '#8a6236'; ctx.lineWidth = 1; ctx.beginPath(); for (const c of [t0, t1, t2, t3]) { ctx.moveTo(c[0], c[1]); ctx.lineTo(c[0], c[1] - lift); } ctx.stroke();
+    const L = (c) => [c[0], c[1] - lift];
+    poly([L(t0), L(t1), L(t2), L(t3)], '#2f3f6b', '#6b4a2a', 1);
+    const m = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], A = L(t0), Bq = L(t1), C = L(t2), D2 = L(t3);
+    const inner = (k) => [m(A, C, k), m(Bq, D2, k), m(C, A, k), m(D2, Bq, k)];
+    poly(inner(0.12), '#6b2a3a', null);
+    const c = m(A, C, 0.5), r = [(Bq[0] - A[0]) * 0.3, (Bq[1] - A[1]) * 0.3], s2 = [(D2[0] - A[0]) * 0.3, (D2[1] - A[1]) * 0.3];
+    poly([[c[0] - r[0], c[1] - r[1]], [c[0] - s2[0], c[1] - s2[1]], [c[0] + r[0], c[1] + r[1]], [c[0] + s2[0], c[1] + s2[1]]], '#5a3d7a', null);   // the center diamond
+    poly([[c[0] - r[0] * 0.5, c[1] - r[1] * 0.5], [c[0] - s2[0] * 0.5, c[1] - s2[1] * 0.5], [c[0] + r[0] * 0.5, c[1] + r[1] * 0.5], [c[0] + s2[0] * 0.5, c[1] + s2[1] * 0.5]], '#3d6b3a', null);
+    ctx.strokeStyle = 'rgba(255,255,255,0.18)'; ctx.lineWidth = 0.3; ctx.setLineDash([0.8, 0.8]); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(C[0], C[1]); ctx.moveTo(Bq[0], Bq[1]); ctx.lineTo(D2[0], D2[1]); ctx.stroke(); ctx.setLineDash([]);
+    folk(q(-0.4, 1)[0], q(-0.4, 1)[1], { woman: true, pose: 'sew', k: seed + 2, ph: 3 });
+    folk(q(0.4, 1)[0], q(0.4, 1)[1], { woman: true, pose: 'sew', k: seed + 3, ph: 4, dress: '#2f6b6a' });
+    folk(q(1.3, 0)[0], q(1.3, 0)[1], { woman: true, kid: true, k: seed + 4, item: 'pie' });
+  },
+  // Monday wash day: a long line on pulleys with shirts, dresses and black trousers flapping in the wind
+  laundry(x, y, def, seed) {
+    const a = [x - 18, y - 4], b = [x + 16, y - 14], H = 16, wind = 1 + (weather.wind || 0) / 15, t = tNow();
+    ctx.strokeStyle = '#6b4a2a'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(a[0], a[1] - H); ctx.moveTo(b[0], b[1]); ctx.lineTo(b[0], b[1] - H - 6); ctx.stroke();
+    ctx.strokeStyle = '#e9e4d8'; ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(a[0], a[1] - H); ctx.quadraticCurveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - H + 3, b[0], b[1] - H - 6); ctx.stroke();
+    const cols = ['#4b2e5a', '#9fc3e0', '#1e1f22', '#2f6b6a', '#c7b3dd', '#6b2a3a', '#1e1f22', '#3d6b3a', '#f2f0ea'];
+    for (let k = 0; k < 9; k++) {
+      const u = 0.07 + k * 0.105, px = a[0] + (b[0] - a[0]) * u, py = a[1] + (b[1] - a[1]) * u - H - 3 * u + 2 * Math.sin(u * Math.PI) - (6 * u) + 3 * u, fl = Math.sin(t * 4 * wind + k) * 1.2 * wind;
+      const col = cols[(k + seed) % cols.length], kind = (k + seed) % 3;
+      if (kind === 0) poly([[px - 2, py], [px + 2, py], [px + 2.6 + fl, py + 7], [px - 2.6 + fl, py + 7]], col, 'rgba(0,0,0,0.25)', 0.3);        // dress
+      else if (kind === 1) { poly([[px - 2, py], [px + 2, py], [px + 2 + fl * 0.6, py + 4], [px - 2 + fl * 0.6, py + 4]], col, 'rgba(0,0,0,0.25)', 0.3); poly([[px - 2, py], [px - 3.5 + fl, py + 2], [px - 3 + fl, py + 3], [px - 2, py + 1.6]], col, null); }   // shirt
+      else { poly([[px - 1.8, py], [px + 1.8, py], [px + 1.6 + fl, py + 6], [px + 0.3 + fl, py + 6], [px, py + 2], [px - 0.3 + fl, py + 6], [px - 1.6 + fl, py + 6]], '#1e1f22', null); }   // trousers
+    }
+    folk(a[0] + 8, a[1] + 10, { woman: true, pose: 'hang', k: seed });
+    ctx.fillStyle = '#b5874e'; ctx.beginPath(); ctx.ellipse(a[0] + 14, a[1] + 11, 3, 1.4, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#f2f0ea'; ctx.beginPath(); ctx.ellipse(a[0] + 14, a[1] + 10, 2.2, 0.9, 0, 0, 7); ctx.fill();
+  },
+  // barn raising: the neighbours put up a whole timber frame in a day; the women set out food on long tables
+  barnraising(x, y, def, seed) {
+    const f = 0.5, z = 11, t = tNow();
+    const P = (side, u) => side(x, y, f, u);
+    // lumber stacks and the long table first (behind)
+    for (let k = 0; k < 3; k++) box(x - 20, y + 3 - k * 0.8, 0.12, k * 0.8, 0.7, '#d2b07a');
+    box(x + 17, y + 4, 0.12, 1.6, 0.6, '#f2f0ea');
+    for (let k = 0; k < 3; k++) folk(x + 14 + k * 3, y + 9 - k * 1.5, { woman: true, pose: 'sell', k: seed + 10 + k, dir: -1 });
+    // the frame: posts, plates, rafters (half of them up), all fresh timber
+    ctx.strokeStyle = '#c9a26a'; ctx.lineWidth = 0.8; ctx.beginPath();
+    const ru = [0, 0.25, 0.5, 0.75, 1];
+    for (const u of ru) for (const side of [onR, onL]) { const q = P(side, u); ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0], q[1] - z); }
+    for (const side of [onR, onL]) { const a = P(side, 0), b = P(side, 1); ctx.moveTo(a[0], a[1] - z); ctx.lineTo(b[0], b[1] - z); ctx.moveTo(a[0], a[1] - z * 0.5); ctx.lineTo(b[0], b[1] - z * 0.5); }
+    const tl = [x, y - HH * f], rr = [x + HW * f, y], ll = [x - HW * f, y], bb = [x, y + HH * f];
+    for (let k = 0; k <= 3; k++) { const u = k / 6, a = lerp(ll, tl, u), b = lerp(bb, rr, u), m2 = lerp(a, b, 0.5); ctx.moveTo(a[0], a[1] - z); ctx.lineTo(m2[0], m2[1] - z - 8); ctx.lineTo(b[0], b[1] - z); }
+    ctx.stroke();
+    // braces
+    ctx.lineWidth = 0.45; ctx.beginPath(); for (const u of [0, 0.5]) { const a = P(onL, u), b = P(onL, u + 0.25); ctx.moveTo(a[0], a[1] - z * 0.5); ctx.lineTo(b[0], b[1] - z); } ctx.stroke();
+    // men at work: up on the plates and on the ground
+    for (let k = 0; k < 4; k++) { const q = P(onL, 0.15 + k * 0.22); folk(q[0], q[1] - z, { pose: 'hammer', ph: k * 1.3, hat: 'straw', beard: k % 2 === 0, k: seed + k, dir: k % 2 ? 1 : -1, shirt: PLAIN_SHIRT[(seed + k) % PLAIN_SHIRT.length] }); }
+    for (let k = 0; k < 3; k++) { const q = P(onR, 0.2 + k * 0.3); folk(q[0] + 2, q[1] - z, { pose: 'hammer', ph: k * 2.1 + 0.5, hat: 'straw', beard: true, k: seed + 5 + k }); }
+    for (let k = 0; k < 4; k++) { const q = P(onL, 0.1 + k * 0.26); folk(q[0] - 2, q[1] + 5, { pose: k === 1 ? 'saw' : k === 3 ? 'stand' : 'hammer', item: k === 3 ? 'pitchfork' : null, kid: k === 2, ph: k, hat: 'straw', beard: k === 0, k: seed + 20 + k, dir: 1 }); }
+    // a beam being lifted on pike poles
+    const lift = (Math.sin(t * 0.6) + 1) / 2, b0 = P(onR, 0.55), b1 = P(onR, 0.95);
+    ctx.strokeStyle = '#d2b07a'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(b0[0] + 3, b0[1] + 3 - lift * 5); ctx.lineTo(b1[0] + 3, b1[1] + 3 - lift * 5); ctx.stroke();
+  },
+  haystack(x, y, def, seed) {
+    poly([[x - 11, y + 2], [x - 6, y - 14], [x, y - 19], [x + 6, y - 14], [x + 11, y + 2]], '#d6c06a', 'rgba(120,90,40,0.5)', 0.5);
+    ctx.strokeStyle = 'rgba(150,120,50,0.5)'; ctx.lineWidth = 0.4; ctx.beginPath(); for (let k = 0; k < 9; k++) { ctx.moveTo(x - 9 + k * 2.2, y + 1); ctx.lineTo(x - 4 + k * 1.1, y - 15 + Math.abs(k - 4)); } ctx.stroke();
+    ctx.strokeStyle = '#8a6236'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(x, y - 19); ctx.lineTo(x, y - 23); ctx.stroke();
+    folk(x + 12, y + 5, { item: 'pitchfork', hat: 'straw', kid: seed % 2 === 0, beard: seed % 2 === 1, k: seed, dir: -1 });
+  },
+  // the kitchen garden: rows of potatoes, beans and cabbages, the mother and children hoeing
+  garden(x, y, def, seed) {
+    poly([[x, y - HH * 0.8], [x + HW * 0.8, y], [x, y + HH * 0.8], [x - HW * 0.8, y]], '#7a5a3a', null);
+    for (let r = 0; r < 5; r++) for (let k = 0; k < 6; k++) {
+      const u = -0.65 + k * 0.26, v = -0.6 + r * 0.3, px = x + (u - v) * HW * 0.6, py = y + (u + v) * HH * 0.6;
+      ctx.fillStyle = r % 2 ? '#6aa84f' : '#4f8a3c'; ctx.beginPath(); ctx.arc(px, py - 1.2, r === 2 ? 2 : 1.3, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = '#e87aa8'; for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.arc(x - 18 + k * 2, y - 1 + k, 0.9, 0, 7); ctx.fill(); }   // a border of flowers
+    folk(x - 4, y + 2, { woman: true, pose: 'hoe', k: seed, dir: 1 });
+    folk(x + 8, y - 3, { woman: true, kid: true, pose: 'hoe', k: seed + 1, ph: 1, dir: -1 });
+    folk(x + 2, y + 8, { kid: true, hat: 'straw', item: 'bucket', k: seed + 2 });
+  },
+});

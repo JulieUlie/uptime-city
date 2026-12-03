@@ -332,3 +332,29 @@ html, body { height: 100dvh; }
   .inspector .x { min-width: 44px; min-height: 44px; }
   .bcard:hover, .city:hover { transform: none; }
 }
+
+/* ---------- Gnadedaal (the Amish map): plain colours, quilt patterns and stitched edges ---------- */
+body.amish {
+  --ink: #2a2a2e; --paper: #f4efe2; --paper-2: #e7dfcb; --muted: #5f5a50;
+  --blue: #3d4f7a; --yellow: #c9a227; --green: #3d6b3a; --red: #8a2b3c; --red-ink: #7a2434; --green-ink: #2f5a2e;
+  background: #e6dfcc;
+}
+/* hand-stitched seam just inside every card and panel */
+body.amish .card, body.amish .hud, body.amish .build, body.amish .panel, body.amish .console, body.amish .inspector, body.amish .tutorial, body.amish .toast {
+  outline: 1.5px dashed rgba(42, 42, 46, .32); outline-offset: -6px;
+}
+/* quilt patches on the coloured bands (Center Diamond and Bars quilts in plum, navy, teal and wine) */
+body.amish .card-band, body.amish .tutorial .tut-band {
+  background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.13) 0 5px, transparent 5px 10px), linear-gradient(90deg, #4b2e5a, #2f3f6b 35%, #2f6b6a 65%, #6b2a3a) !important;
+  color: #fff;
+}
+body.amish .bcard .band { background-image: repeating-linear-gradient(90deg, rgba(0,0,0,.18) 0 6px, transparent 6px 12px); }
+body.amish .stat { background: #fbf8ef; }
+body.amish .stat.money { background: #e6ecd9; }
+body.amish .btn { background: #fbf8ef; }
+body.amish .btn.primary { background: #3d4f7a; color: #fff; }
+body.amish .btn.warn { background: #7a2434; color: #fff; }
+body.amish .tabs button.on { box-shadow: inset 0 -4px 0 #4b2e5a; }
+body.amish .bcard.on { background: #efe6c8; box-shadow: inset 0 0 0 2px #c9a227; }
+body.amish .bcard.new::after { content: 'NEI'; background: #4b2e5a; }
+body.amish .city.current { box-shadow: inset 0 0 0 3px #3d4f7a; }

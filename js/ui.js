@@ -7,7 +7,7 @@ import { ui } from './render.js';
 
 const $ = (s) => document.querySelector(s);
 const fmt = (n) => (n < 0 ? '−' : '') + CUR + Math.abs(Math.round(n)).toLocaleString('en-US');
-const ICONS = { hetsteen: '🏰', stadhuisA: '🏛️', cathedralA: '⛪', mas: '🟥', centraal: '🚉', kmska: '🖼️', atomium: '⚛️', grandplace: '✨', manneken: '⛲', stmichel: '⛪', royalpalace: '👑', justice: '⚖️', midi: '🚆', nord: '🚆', berlaymont: '🇪🇺', arcade: '🏛️', gravensteen: '🏰', korenlei: '🏘️', graslei: '🏘️', stniklaas: '⛪', belfort: '🔔', stbaafs: '⛪', stpieters: '🚉', qasr: '🏰', souk: '🧺', minaret: '🗼', kasbah: '🕌', caravan: '🚌', lighthouse: '🗼', mountA: '⛰️', mountB: '⛰️', mountC: '⛰️', gable: '🏠', brown: '🏘️', solar: '🔆', lamp: '📶', quarry: '💎', copper: '🟠', frituur: '🍟', deli: '🥯', polymer: '🧪', fab: '🛠️', wind: '🌬️', dc: '🗄️', sky: '🏙️', smart: '🏢', station: '🚉', cathedral: '⛪', plant: '🏭', park: '🌳' };
+export const ICONS = { hetsteen: '🏰', stadhuisA: '🏛️', cathedralA: '⛪', mas: '🟥', centraal: '🚉', kmska: '🖼️', atomium: '⚛️', grandplace: '✨', manneken: '⛲', stmichel: '⛪', royalpalace: '👑', justice: '⚖️', midi: '🚆', nord: '🚆', berlaymont: '🇪🇺', arcade: '🏛️', gravensteen: '🏰', korenlei: '🏘️', graslei: '🏘️', stniklaas: '⛪', belfort: '🔔', stbaafs: '⛪', stpieters: '🚉', qasr: '🏰', souk: '🧺', minaret: '🗼', kasbah: '🕌', caravan: '🚌', lighthouse: '🗼', mountA: '⛰️', mountB: '⛰️', mountC: '⛰️', gable: '🏠', brown: '🏘️', solar: '🔆', lamp: '📶', quarry: '💎', copper: '🟠', frituur: '🍟', deli: '🥯', polymer: '🧪', fab: '🛠️', wind: '🌬️', dc: '🗄️', sky: '🏙️', smart: '🏢', station: '🚉', cathedral: '⛪', plant: '🏭', park: '🌳' };
 const seen = new Set();
 let tab = 'finance';
 

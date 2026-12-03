@@ -191,8 +191,51 @@ export const MAPS = {
       { type: 'lighthouse', x: 4, y: 7 },
     ],
   },
+
+  // A made-up Amish farming valley (not a real place), in the style of Lancaster County, Pennsylvania.
+  // While this map is played the whole game speaks Pennsylvania Dutch (see js/amish.js).
+  amish: {
+    name: 'Gnadedaal',
+    tagline: 'Fields, barns & buggies',
+    color: '#3d4f7a',
+    fictional: true,
+    farm: true,                  // fields instead of parks, farmhouses instead of a city, buggies instead of cars
+    lang: 'pdc',                 // Pennsylvania Dutch
+    weatherAt: [40.04, -76.31],  // borrows the live weather of Lancaster County
+    streets: ['Haaptschtrooss', 'Millweg', 'Scheierweg', 'Schulhauslaen', 'Grickweg', 'Bauerelaen', 'Gmeeweg', 'Hiwwelweg',
+      'Obschtgaarde', 'Brickeweg', 'Gaulweg', 'Weezefeld', 'Welschkannlaen', 'Sunnebarrick', 'Hinkelhof', 'Debbichweg'],
+    corners: ['DIE\nGRICK', 'FELDER', 'START\n➜', 'DIE\nMILL'],
+    center: [12, 11],            // the crossroads village with the auction barn and the school
+    // horse and buggy traffic, hay wagons, kick scooters and people on foot; one milk truck from the dairy
+    fleet: [['buggy', 12, 0.42, '#2a2a2c'], ['wagon', 3, 0.3, null], ['scooter', 4, 0.5, null], ['plain', 14, 0.22, null], ['milk', 1, 0.6, '#f1efe8']],
+    props: [['quilting', 10, 8], ['laundry', 15, 12], ['laundry', 5, 3], ['laundry', 21, 16], ['laundry', 9, 20], ['barnraising', 7, 17],
+      ['stand', 11, 12], ['stand', 18, 10], ['windpump', 10, 5], ['windpump', 18, 15], ['windpump', 3, 18], ['haystack', 16, 18], ['haystack', 22, 12],
+      ['garden', 13, 14], ['garden', 6, 10], ['garden', 20, 5], ['haystack', 2, 11]],
+    ops: [
+      // fields first, so the creek and the roads cut through them afterwards
+      ['park', 8, 0, 11, 3], ['park', 14, 0, 17, 2], ['park', 21, 0, 23, 3],
+      ['park', 0, 6, 3, 9], ['park', 14, 6, 17, 8], ['park', 21, 6, 23, 9],
+      ['park', 0, 13, 3, 16], ['park', 15, 13, 17, 16], ['park', 21, 18, 23, 23],
+      ['park', 0, 20, 5, 23], ['park', 13, 20, 17, 23],
+      ['water', [3, 0], [4, 5], [7, 9], [6, 14], [9, 19], [8, 23]],   // the creek (die Grick)
+      ['waterRect', 18, 17, 19, 18],                                    // farm pond
+      ['road', [0, 11], [23, 11]],                                      // Haaptschtrooss
+      ['road', [12, 0], [12, 23]],                                      // Millweg
+      ['road', [19, 0], [19, 23]],
+      ['road', [5, 4], [23, 4]],
+      ['road', [0, 18], [19, 18]],
+      ['road', [5, 4], [5, 11]],
+    ],
+    landmarks: [
+      { type: 'vendu', x: 9, y: 9 },
+      { type: 'schulhaus', x: 13, y: 13 },
+      { type: 'mill', x: 8, y: 13 },
+      { type: 'grossscheier', x: 20, y: 13 },
+      { type: 'schmitt', x: 13, y: 9 },
+    ],
+  },
 };
-export const MAP_ORDER = ['antwerpen', 'brussel', 'gent', 'oasis'];
+export const MAP_ORDER = ['antwerpen', 'brussel', 'gent', 'oasis', 'amish'];
 
 // Terrain codes
 export const T_LOT = 0, T_ROAD = 1, T_WATER = 2, T_PARK = 3, T_BRIDGE = 4, T_MOUNT = 5;
@@ -221,7 +264,7 @@ export function landmarksOf(id, N) {
   return blockCache[id + N];
 }
 // sizes: how many tiles a side each landmark covers, roughly to real-world scale
-export const LANDMARK_SIZE = { cathedralA: 2, centraal: 2, kmska: 2, atomium: 2, grandplace: 2, stmichel: 2, royalpalace: 2, justice: 2, midi: 2, berlaymont: 2, gravensteen: 2, stbaafs: 2, stpieters: 2, arcade: 2, hetsteen: 1, qasr: 2, souk: 2, kasbah: 2, caravan: 2, mountA: 4, mountB: 3, mountC: 3 };
+export const LANDMARK_SIZE = { cathedralA: 2, centraal: 2, kmska: 2, atomium: 2, grandplace: 2, stmichel: 2, royalpalace: 2, justice: 2, midi: 2, berlaymont: 2, gravensteen: 2, stbaafs: 2, stpieters: 2, arcade: 2, hetsteen: 1, qasr: 2, souk: 2, kasbah: 2, caravan: 2, mountA: 4, mountB: 3, mountC: 3, vendu: 2, mill: 2, grossscheier: 2 };
 function placeBlocks(id, N, t) {
   const sc = scaleTo(N), used = new Set(), out = [];
   const free = (x, y) => x >= 0 && y >= 0 && x < N && y < N && !used.has(x + y * N) && (t[x + y * N] === T_LOT || t[x + y * N] === T_PARK);

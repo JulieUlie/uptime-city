@@ -41,7 +41,7 @@ test.describe('A new city', () => {
     expect(s.day).toBe(1);
   });
 
-  for (const city of ['antwerpen', 'brussel', 'gent', 'oasis']) {
+  for (const city of ['antwerpen', 'brussel', 'gent', 'oasis', 'amish']) {
     test(`${city}: the board has lots to build on and streets`, async ({ game }) => {
       const info = await game(`G.newGame('${city}'); let lots = 0, roads = 0; for (let i = 0; i < N * N; i++) { const x = i % N, y = (i / N) | 0; if (G.isLot(x, y)) lots++; if (G.isRoad(x, y)) roads++; } return { lots, roads, map: G.S.map };`);
       expect(info.map).toBe(city);

@@ -12,7 +12,7 @@ const hud = (page: Page, id: string) => page.locator(`#s-${id}`);
 /** The game is ready once its build list is drawn (the last step of start-up). */
 async function ready(page: Page) {
   await expect(page.locator('#build-list .bcard').first()).toBeVisible();
-  await expect(page.locator('#cities .city')).toHaveCount(4);
+  await expect(page.locator('#cities .city')).toHaveCount(5);
 }
 const closeMenu = (page: Page) => page.locator('#menu').evaluate((m: HTMLElement) => { m.hidden = true; });
 
@@ -28,14 +28,14 @@ const test = base.extend<{ city: Page }>({
 });
 
 test.describe('First visit', () => {
-  test("opens the Mayor's office with the four cities to pick from @mobile", async ({ page }) => {
+  test("opens the Mayor's office with the five cities to pick from @mobile", async ({ page }) => {
     await fakeWeather(page);
     await page.goto('/');
     await ready(page);
 
     await expect(menu(page)).toBeVisible();
     await expect(menu(page).getByRole('heading', { name: 'Uptime City' })).toBeVisible();
-    await expect(page.locator('#cities .city')).toHaveCount(4);
+    await expect(page.locator('#cities .city')).toHaveCount(5);
     await expect(page.locator('#cities')).toContainText('Antwerpen');
     await expect(page.locator('#cities')).toContainText('Oasis Bay');
   });

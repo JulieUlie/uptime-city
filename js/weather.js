@@ -5,6 +5,7 @@ export const COORDS = {
   brussel: [50.8503, 4.3517],
   gent: [51.0543, 3.7174],
   oasis: [30.92, -6.89],   // Oasis Bay is made up: it borrows the weather of a sunny desert spot
+  amish: [40.04, -76.31],  // Gnadedaal is made up: it borrows the weather of Lancaster County, Pennsylvania
 };
 
 // kind: clear | cloudy | fog | drizzle | rain | snow | storm

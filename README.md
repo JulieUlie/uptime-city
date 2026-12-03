@@ -1,6 +1,6 @@
 # Uptime City
 
-A cosy, board-game-style city builder set in Antwerp, Brussels, Ghent and Oasis Bay. Build, craft, connect IoT integrations and automate your city.
+A cosy, board-game-style city builder set in Antwerp, Brussels, Ghent, Oasis Bay and Gnadedaal. Build, craft, connect IoT integrations and automate your city.
 
 **Live:** https://uptimecity.julietous.workers.dev
 
@@ -17,6 +17,7 @@ js/config.js      Buildings, costs and balancing
 js/ui.js          Panels and HUD
 js/tutorial.js    First-run tutorial
 js/weather.js     Weather effects
+js/amish.js       Gnadedaal: Pennsylvania Dutch text and the plain look
 ```
 
 The simulation is kept separate from rendering: `game.js` contains only state and rules, and `render.js` draws it. It is vanilla JavaScript on a canvas, with no build step.
@@ -41,6 +42,15 @@ Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game 
 - `tests/ui/`: the first-visit menu and city picker, the HUD and live weather (also offline), time and pause, the build list, tools, panels, keyboard shortcuts, saving across a reload, and axe scans.
 
 56 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
+
+## Gnadedaal, the Amish valley
+
+A made-up farming valley in the style of Lancaster County. While it is played, the whole game speaks Pennsylvania Dutch (menu, HUD, buttons, panels, toasts, the log, the tutorial, tooltips and screen-reader labels) and takes a plain look: quilt-patterned bands and stitched edges. Pick another city and everything goes back to English.
+
+- **Traffic:** grey-top buggies with trotting horses, the orange slow-moving triangle and amber flashers at night; hay wagons behind two Belgian draft horses; kick scooters; people on foot in plain dress (bonnets, kapps, straw hats, suspenders).
+- **People at work:** a quilting frolic, a barn raising, wash day, ploughing with mules, hoeing the garden, roadside pie stands, softball at the one-room school, the blacksmith at the anvil.
+- **Land:** patchwork fields (corn, wheat shocks, hay, tobacco, ploughed land, pasture with cows) behind rail fences, red covered bridges over the creek, farmhouses with a Grossdaadi Haus, bank barns with silos, no street lights.
+- **Buildings:** what you build is drawn as its farm counterpart (a lantern post for the 5G Lamppost, a sawmill, a dairy, silos, an auction barn, a water mill) and the resources become wheat, wood, milk, flour, butter, quilts and buggies.
 
 ## What changed in v12 (30 Nov 2026): mobile polish
 

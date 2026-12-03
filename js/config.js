@@ -110,7 +110,28 @@ Object.assign(BUILDINGS, {
   mountB:      LM('Twin Peaks', 'mountain', 2, 'Rocky peaks where the goats go climbing.', { desert: true }),
   mountC:      LM('Dune Rock', 'mountain', 2, 'A lonely rock outcrop south of town.', { desert: true }),
   lighthouse:  LM('Harbour Light', 'tower', 3, 'A striped lighthouse guiding the fishing boats home.', { desert: true }),
+  // Gnadedaal (a made-up Amish valley). Only ever seen on that map, so they are named in Pennsylvania Dutch.
+  vendu:        LM('Die Vendu-Scheier', 'vendu', 8, 'Die grossi Scheier wu jede Samschdaag Geil, Debbich un Kuche verschteegert werre.'),
+  schulhaus:    LM('Es Schulhaus', 'schoolhouse', 6, 'Ee Schtubb, acht Glasse un ee Schulmeeschdern. In der Pause schpiele die Kinner Balle.'),
+  mill:         LM('Die Mill an der Grick', 'watermill', 6, 'Es Wasserraad dreht sich un mahlt es Weezemehl fer es ganze Daal.'),
+  grossscheier: LM('Die Grossi Scheier', 'bankbarn', 5, 'Die eldscht Scheier im Daal, mit zwee Silos un eme Hexeschtann am Giwwel.', { big: true }),
+  schmitt:      LM('Die Schmitt', 'smithy', 4, 'Do kriegge die Geil neie Eise un die Buggys neie Reeder.'),
 });
+// the farm that was already there in Gnadedaal (like the old town in the cities)
+const FARM = (name, style, desc) => ({ name, kind: 'fun', style, cost: 0, upkeep: 0, power: 0, happy: 0, color: '#c9b79c', group: '#8b5a2b', unlock: 1e9, base: true, desc });
+Object.assign(BUILDINGS, {
+  farmhouse: FARM('Bauerehaus', 'farmhouse', 'En weiss Bauerehaus mit griene Rolllaade un eme Grossdaadi-Haus hinne draa. Reiss es ab fer der Blatz frei zu mache.'),
+  bankbarn:  FARM('Scheier', 'bankbarn', 'En rodi Scheier fer Hoi, Kieh un Geil. Reiss sie ab fer der Blatz frei zu mache.'),
+  corncrib:  FARM('Welschkannkischt', 'corncrib', 'En Lattekischt voll Welschkann zum Dreckle. Reiss sie ab fer der Blatz frei zu mache.'),
+  p_quilting:    FARM('Debbich-Frolic', 'quilting', 'Die Weibsleit hocke um der Raahme un neehe zamme an eme Debbich.'),
+  p_laundry:     FARM('Weschlein', 'laundry', 'Mundaag is Weschdaag: Hemmer, Kleeder un Schatze hengge in der Sunn.'),
+  p_barnraising: FARM('Scheier-Uffschtelling', 'barnraising', 'Die ganze Nochberschaft schafft zamme un schtellt in eem Daag en neie Scheier uff.', ),
+  p_stand:       FARM('Schtand an der Schtrooss', 'stand', 'Schoofly-Boi, Eppelbudder, Oier un Blumme. Bezaahl in der Kischt.'),
+  p_windpump:    FARM('Windraad', 'windpump', 'Es Windraad pumbt es Wasser fer die Kieh.'),
+  p_haystack:    FARM('Hoischtock', 'haystack', 'Hoi fer der Winder, uffgeschichtt mit der Gawwel.'),
+  p_garden:      FARM('Gaarde', 'garden', 'Grummbiere, Bohne un Grautkebb. Die Kinner helfe beim Hacke.'),
+});
+BUILDINGS.p_barnraising.size = 2;
 
 // Realism rules for buildable types:
 //   per1k     how many may stand per 1000 buildable lots (bigger map = more allowed); max = hard cap instead

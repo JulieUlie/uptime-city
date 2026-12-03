@@ -1,5 +1,6 @@
 // Guided tutorial: small goal card that advances when the player does the thing.
 import * as G from './game.js';
+import { isAmish, TUTORIAL } from './amish.js';
 
 const KEY = 'uptime-city-tutorial';
 const c = (t) => G.D.counts[t] || 0;
@@ -33,7 +34,8 @@ function finish() { put('done'); clearHl(); el?.remove(); el = null; }
 function render() {
   clearHl();
   if (step >= STEPS.length) return finish();
-  const s = STEPS[step];
+  // in Gnadedaal the cards speak Pennsylvania Dutch (same steps, same checks)
+  const s = { ...STEPS[step], ...(isAmish() ? TUTORIAL[step] : {}) };
   if (!el) { el = document.createElement('div'); el.className = 'tutorial'; document.body.appendChild(el); }
   el.innerHTML = `<div class="tut-band">Tutorial · ${step + 1}/${STEPS.length}</div>
     <b>${s.title}</b><p>${s.text}</p>
