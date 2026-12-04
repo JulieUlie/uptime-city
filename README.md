@@ -57,6 +57,7 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **Trains where they belong:** NMBS double-deckers behind an HLE 18 loco run through Antwerpen, Brussel and Gent (not in the desert town or the Amish valley). They stop at the stations, reverse at the end of the line, and wait at level crossings with St Andrew's crosses, blinking lights and booms that stop the traffic. Overhead wires, a tunnel portal under Brussels and a rail bridge over the Gent water.
 - **Historic stations:** Antwerpen-Centraal with its glass train hall, Brussel-Noord as the 1846 palace on the Rogierplein, Brussel-Zuid as Auguste Payen built it in 1869, and Gent-Sint-Pieters with its 1913 clock tower.
 - **Rivers and canals bend:** half tiles cut the corners, so water curves instead of stepping.
+- **3D road vehicles:** cars, taxis, police cars, ambulances, fire engines, lorries and buses are real little 3D models, built the same way as the gunship. Their faces are lit by their normals and painted back to front. They have wheel arches, turning rims, glass with pillars, mirrors, light bars, chequer bands, roller-shutter lockers and a turntable ladder on the fire engine.
 - **Renamed maps and their own lettering:** Gnadedaal is now Friedensdaal (Fraktur headings and board labels, old woodtype serif in the HUD) and Oasis Bay is now Nahr al-Tamr (Reem Kufi).
 - **More detail in nature:** ground shadows, shaded leaf clusters and trunks on every tree, leaflets on the palms and gullies on the mountains.
 

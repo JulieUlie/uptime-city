@@ -2315,54 +2315,326 @@ function tree(gx, gy, seed) {
   ctx.fillStyle = '#7cc46a'; ctx.beginPath(); ctx.arc(p.x + sway - 2, p.y - 18 * s, 4 * s, 0, 7); ctx.fill();
 }
 
-// three car models: 0 = saloon, 1 = hatchback, 2 = SUV
-const CAR_MODEL = [
-  { hl: 0.32, f: 0.16, body: 4.2, c0: -0.45, c1: 0.35, roof: 7.2 },
-  { hl: 0.26, f: 0.16, body: 4.6, c0: -0.85, c1: 0.3, roof: 7.8 },
-  { hl: 0.34, f: 0.18, body: 5.6, c0: -0.85, c1: 0.45, roof: 9.4 },
-];
-function car(gx, gy, t) {
-  if (t.model == null) t.model = Math.floor(Math.random() * 3);
-  const M = CAR_MODEL[t.model], fwd = t.dir > 0 ? 1 : -1;
-  const pt = frameOf(gx, gy, t, M.hl, M.f);
-  const p = toScreen(gx, gy);
-  ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 1, 9.5, 4.2, 0, 0, 7); ctx.fill();
-  // wheels: tyre, rim and hubcap, slightly tucked into wheel arches
-  for (const u of [-0.62, 0.62]) {
-    const w = pt(u, 1.02, 1.25);
-    ctx.fillStyle = '#18191b'; ctx.beginPath(); ctx.ellipse(w[0], w[1], 1.75, 1.35, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#9ea3a8'; ctx.beginPath(); ctx.ellipse(w[0], w[1], 0.9, 0.7, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#5d6168'; ctx.beginPath(); ctx.ellipse(w[0], w[1], 0.35, 0.28, 0, 0, 7); ctx.fill();
-  }
-  vbox(pt, -1, 1, 0.8, M.body, t.col);
-  // bumpers, door seams, handles and a side skirt
-  poly([pt(-1.02, -1, 0.8), pt(-1.02, 1, 0.8), pt(-1.02, 1, 1.9), pt(-1.02, -1, 1.9)], '#3a3d42', null);
-  poly([pt(1.02, -1, 0.8), pt(1.02, 1, 0.8), pt(1.02, 1, 1.9), pt(1.02, -1, 1.9)], '#3a3d42', null);
-  ctx.strokeStyle = shade(t.col, -0.35); ctx.lineWidth = 0.35;
-  for (const u of [-0.1, 0.45 * -fwd]) { const a = pt(u, 1.01, 1.2), c = pt(u, 1.01, M.body - 0.2); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); }
-  for (const u of [0.15, -0.35]) { const h = pt(u * -fwd, 1.02, M.body - 1.1); ctx.fillStyle = shade(t.col, -0.3); ctx.fillRect(h[0] - 0.5, h[1] - 0.2, 1, 0.4); }
-  // cabin with tinted glass and dark pillars
-  const c0 = fwd > 0 ? M.c0 : -M.c1, c1 = fwd > 0 ? M.c1 : -M.c0;
-  vbox(pt, c0, c1, M.body, M.roof, '#7fa6bb');
-  ctx.strokeStyle = shade(t.col, -0.2); ctx.lineWidth = 0.6;
-  for (const u of [c0, (c0 + c1) / 2, c1]) { const a = pt(u, 1, M.body), c = pt(u, 1, M.roof); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); }
-  poly([pt(c0, -0.8, M.roof), pt(c1, -0.8, M.roof), pt(c1, 0.8, M.roof), pt(c0, 0.8, M.roof)], t.col);
-  // glare streak on the side window
-  const g0 = pt(c0 + 0.12, 1.01, M.roof - 0.6), g1 = pt(c0 + 0.3, 1.01, M.body + 0.4);
-  ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(g0[0], g0[1]); ctx.lineTo(g1[0], g1[1]); ctx.stroke();
-  // wing mirror
-  const mr = pt(fwd * (fwd > 0 ? c1 : -c0) * 0 + (fwd > 0 ? c1 : c0), 1.15, M.body + 0.5); ctx.fillStyle = shade(t.col, -0.2); ctx.fillRect(mr[0] - 0.6, mr[1] - 0.5, 1.2, 1);
-  if (t.model === 2) { ctx.strokeStyle = '#3a3d42'; ctx.lineWidth = 0.6; for (const v of [-0.6, 0.6]) { const a = pt(c0 + 0.05, v, M.roof + 0.8), b2 = pt(c1 - 0.05, v, M.roof + 0.8); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b2[0], b2[1]); ctx.stroke(); } }
-  // head and tail lights on the corners
-  for (const v of [-0.65, 0.65]) {
-    const hl = pt(fwd * 1.01, v, M.body * 0.62), tl = pt(-fwd * 1.01, v, M.body * 0.62);
-    ctx.fillStyle = '#fff6d8'; ctx.fillRect(hl[0] - 0.7, hl[1] - 0.45, 1.4, 0.9);
-    ctx.fillStyle = '#c0392b'; ctx.fillRect(tl[0] - 0.6, tl[1] - 0.4, 1.2, 0.8);
-  }
-  exhaust(pt, -fwd * 1.05, 0.6, 1.2, t, 0.06);
-  const head = pt(fwd, 0, M.body * 0.6);
-  if (night()) { glow(head, 13, LIGHT.head, 0.65); glow(pt(-fwd, 0, M.body * 0.6), 6, LIGHT.tail, 0.8); }
+// ---------- high-detail road vehicles: a small 3D model per vehicle, built like the gunship ----------
+// Model space in screen pixels: x forward (nose), y across (+y = the flank the camera sees), z up.
+// Faces carry an outward normal; back faces are culled, the rest are lit by that normal and painted back to front.
+// Layers keep things honest where a plain depth sort would not: 0 wheels and underbody, 1 body shell, 2 trim and details.
+function rig(gx, gy, t) {
+  const K = Math.hypot(HW, HH), fw = t.dir > 0 ? 1 : -1, base = frameOf(gx, gy, t, 1, 1);
+  const P = (x, y, z) => base(fw * x / K, y / K, z);
+  const VU = 0.61, VV = 0.61, VZ = 0.5;              // towards the camera, in frame space
+  const items = [];
+  const nrm = (n) => { const m = Math.hypot(n[0], n[1], n[2]) || 1; return [fw * n[0] / m, n[1] / m, n[2] / m]; };
+  const depth = (pts) => pts.reduce((s, p) => s + VU * fw * p[0] + VV * p[1] + VZ * p[2], 0) / pts.length;
+  const R = {
+    fw, P, K,
+    // one flat face; col is a hex colour, lit by its normal unless flat is set
+    face(pts, n, col, o = {}) {
+      const N = nrm(n), facing = N[0] * VU + N[1] * VV + N[2] * VZ;
+      if (!o.two && facing <= 0.001) return;
+      const k = o.flat ? 0 : 0.13 * N[2] - 0.17 * Math.abs(N[1]) - 0.06 * Math.abs(N[0]) + (o.lift || 0);
+      const fill = o.rgba || shade(col, Math.max(-0.6, Math.min(0.5, k)));
+      items.push({ L: o.layer ?? 1, d: depth(pts) + (o.bias || 0), draw() {
+        const S = pts.map((p) => P(p[0], p[1], p[2]));
+        ctx.beginPath(); ctx.moveTo(S[0][0], S[0][1]); for (let i = 1; i < S.length; i++) ctx.lineTo(S[i][0], S[i][1]); ctx.closePath();
+        ctx.fillStyle = fill; ctx.fill();
+        if (o.edge !== false) { ctx.strokeStyle = o.edge || 'rgba(30,26,22,0.38)'; ctx.lineWidth = 0.22; ctx.lineJoin = 'round'; ctx.stroke(); }
+      } });
+    },
+    box(x0, x1, y0, y1, z0, z1, col, o = {}) {
+      const f = (pts, n) => R.face(pts, n, col, o);
+      f([[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], [0, 1, 0]);
+      f([[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]], [0, -1, 0]);
+      f([[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], [1, 0, 0]);
+      f([[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], [-1, 0, 0]);
+      f([[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]], [0, 0, 1]);
+    },
+    // a side profile [[x, z], ...] pushed out from y0 to y1; edgeCol(i) may recolour single edges (glass, roof)
+    extrude(prof, y0, y1, col, o = {}) {
+      let a2 = 0; for (let i = 0; i < prof.length; i++) { const p = prof[i], q = prof[(i + 1) % prof.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
+      const ccw = a2 > 0;
+      R.face(prof.map(([x, z]) => [x, y1, z]), [0, 1, 0], o.side || col, o);
+      R.face(prof.map(([x, z]) => [x, y0, z]), [0, -1, 0], o.side || col, o);
+      for (let i = 0; i < prof.length; i++) {
+        const p = prof[i], q = prof[(i + 1) % prof.length], dx = q[0] - p[0], dz = q[1] - p[1];
+        const n = ccw ? [dz, 0, -dx] : [-dz, 0, dx];
+        const c = (o.edgeCol && o.edgeCol(i)) || col;
+        R.face([[p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]]], n, c, o);
+      }
+    },
+    // a decal lying on a face: rect on the +y flank (side), the front/back end (end), or the top
+    side(x0, x1, z0, z1, y, col, o = {}) { R.face([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], [0, 1, 0], col, { layer: 2, ...o }); },
+    end(x, y0, y1, z0, z1, col, o = {}) { R.face([[x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]], [Math.sign(x) || 1, 0, 0], col, { layer: 2, ...o }); },
+    top(x0, x1, y0, y1, z, col, o = {}) { R.face([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [0, 0, 1], col, { layer: 2, ...o }); },
+    line(a, b, col, w, o = {}) {
+      if (lod) return;                                       // far zoom: thin trim lines are sub-pixel anyway
+      items.push({ L: o.layer ?? 2, d: depth([a, b]) + (o.bias || 0), draw() {
+        const A = P(...a), B = P(...b); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.lineCap = 'butt';
+      } });
+    },
+    // a wheel on its axle across y: tread band, tyre wall, rim with spokes and a hub nut; turns with the vehicle's speed
+    wheel(x, y, r, w, o = {}) {
+      const s = 10, out = y > 0 ? y + w / 2 : y - w / 2, inn = y > 0 ? y - w / 2 : y + w / 2, spin = (time * (sim.speed ? 6 : 0) + (t.seed || 0)) * -1;
+      for (let k = 0; k < s; k++) {
+        const a0 = (k / s) * Math.PI * 2, a1 = ((k + 1) / s) * Math.PI * 2, am = (a0 + a1) / 2;
+        R.face([[x + r * Math.cos(a0), inn, r + r * Math.sin(a0)], [x + r * Math.cos(a1), inn, r + r * Math.sin(a1)], [x + r * Math.cos(a1), out, r + r * Math.sin(a1)], [x + r * Math.cos(a0), out, r + r * Math.sin(a0)]], [Math.cos(am), 0, Math.sin(am)], '#1d1e21', { layer: 0, edge: 'rgba(0,0,0,0.5)' });
+      }
+      if (y < 0) return;                                     // the far wheels only show their tread under the body
+      const ring = (rr) => Array.from({ length: 14 }, (_, k) => { const a = (k / 14) * Math.PI * 2; return [x + rr * Math.cos(a), out, r + rr * Math.sin(a)]; });
+      R.face(ring(r), [0, 1, 0], '#232428', { layer: 0, bias: 0.01 });
+      R.face(ring(r * 0.62), [0, 1, 0], o.rim || '#b8bcc2', { layer: 0, bias: 0.02, lift: 0.15 });
+      for (let k = 0; k < 5; k++) { const a = spin + (k / 5) * Math.PI * 2; R.line([x, out, r], [x + r * 0.58 * Math.cos(a), out, r + r * 0.58 * Math.sin(a)], 'rgba(70,72,78,0.85)', 0.28, { layer: 0, bias: 0.03 }); }
+      R.face(ring(r * 0.2), [0, 1, 0], '#55585e', { layer: 0, bias: 0.04 });
+    },
+    // flat lamp lens with an optional night glow
+    lamp(x, y, z, w, h, col, glowCol, r, a) {
+      const sx = Math.sign(x) || 1;
+      R.face([[x, y - w / 2, z - h / 2], [x, y + w / 2, z - h / 2], [x, y + w / 2, z + h / 2], [x, y - w / 2, z + h / 2]], [sx, 0, 0], col, { layer: 2, flat: true, bias: 0.05 });
+      if (glowCol && night()) glow(P(x, y, z), r, glowCol, a);
+    },
+    shadow(len, wid) {
+      const c = P(0, 0, 0), a = P(len, 0, 0), b = P(0, wid, 0);
+      ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath();
+      ctx.moveTo(c[0] + (a[0] - c[0]) + (b[0] - c[0]), c[1] + (a[1] - c[1]) + (b[1] - c[1]) + 1);
+      ctx.lineTo(c[0] + (a[0] - c[0]) - (b[0] - c[0]), c[1] + (a[1] - c[1]) - (b[1] - c[1]) + 1);
+      ctx.lineTo(c[0] - (a[0] - c[0]) - (b[0] - c[0]), c[1] - (a[1] - c[1]) - (b[1] - c[1]) + 1);
+      ctx.lineTo(c[0] - (a[0] - c[0]) + (b[0] - c[0]), c[1] - (a[1] - c[1]) + (b[1] - c[1]) + 1);
+      ctx.closePath(); ctx.fill();
+    },
+    draw() { items.sort((p, q) => p.L - q.L || p.d - q.d); for (const it of items) it.draw(); },
+  };
+  return R;
 }
+// a profile with round wheel arches cut into its bottom edge (x runs rear → front along the sill at height zb)
+function archedSill(xr, xf, zb, arches) {
+  const pts = [[xr, zb]];
+  for (const [ax, ar, cz] of arches.slice().sort((a, b) => a[0] - b[0])) {
+    for (let k = 0; k <= 8; k++) { const a = Math.PI - (k / 8) * Math.PI; pts.push([ax + ar * Math.cos(a), Math.max(zb, cz + ar * Math.sin(a))]); }
+  }
+  pts.push([xf, zb]);
+  return pts;
+}
+// emergency light bar: housing, chrome base and two lenses that alternate
+function lightBar(R, x, z, half, cols, len = 2) {
+  const on = Math.floor(time * 6) % 2;
+  R.box(x - len / 2, x + len / 2, -half, half, z, z + 0.6, '#2a2c30', { layer: 2 });
+  cols.forEach((c, k) => {
+    const y0 = k ? 0.2 : -half + 0.2, y1 = k ? half - 0.2 : -0.2, lit = k === on;
+    R.box(x - len / 2 + 0.15, x + len / 2 - 0.15, y0, y1, z + 0.6, z + 1.6, lit ? c : shade(c, -0.55), { layer: 2, flat: lit, edge: 'rgba(0,0,0,0.3)' });
+    if (lit) { const q = R.P(x, (y0 + y1) / 2, z + 1.1); lights.push({ glow: true, x: q[0], y: q[1], r: 9, col: c === '#2f6fff' ? '80,130,255' : c === '#ff9a1f' ? '255,165,30' : '255,60,50', a: 0.8 }); }
+  });
+}
+
+// three car models: 0 = saloon, 1 = hatchback, 2 = SUV. Lengths, widths and heights in screen pixels.
+const CAR_MODEL = [
+  { hl: 0.32, f: 0.16, L: 11.5, W: 5.6, wr: 1.75, wx: 7.2, sill: 4.6, hood: 4.9, roof: 7.3, ws: [4.6, 1.3], rw: [-5, -8], tail: 4.7 },
+  { hl: 0.26, f: 0.16, L: 9.4, W: 5.6, wr: 1.7, wx: 5.9, sill: 4.8, hood: 5.0, roof: 7.9, ws: [4.4, 1.4], rw: [-6.6, -9.0], tail: 6.2 },
+  { hl: 0.34, f: 0.18, L: 12.2, W: 6.3, wr: 2.1, wx: 7.8, sill: 5.6, hood: 6.0, roof: 9.5, ws: [6.0, 3.4], rw: [-9.6, -11.6], tail: 8.0 },
+];
+function car(gx, gy, t, extra) {
+  if (t.model == null) t.model = Math.floor(Math.random() * 3);
+  const M = CAR_MODEL[t.model], col = t.col && t.col[0] === '#' ? t.col : '#5b8def', R = rig(gx, gy, t), L = M.L, W = M.W, dk = shade(col, -0.45);
+  R.shadow(L + 0.5, W + 0.6);
+  // wheels in their arches
+  for (const x of [-M.wx, M.wx]) for (const y of [-W + 1, W - 1]) R.wheel(x, y, M.wr, 1.6);
+  // lower body: bumpers rounded off front and back, arches cut out of the sill
+  const zb = 1.1;
+  const body = [...archedSill(-L, L, zb, [[-M.wx, M.wr + 0.45, M.wr], [M.wx, M.wr + 0.45, M.wr]]),
+    [L + 0.2, 2.6], [L - 0.2, M.hood - 0.3], [M.ws[0], M.hood], [M.rw[0], M.sill + 0.2], [M.rw[1] + 0.8, M.tail], [-L + 0.2, M.tail - 0.4], [-L - 0.2, 2.6]];
+  R.extrude(body, -W, W, col, { edgeCol: (i) => (i < 20 ? '#2b2c30' : null) });
+  // greenhouse: windscreen, roof, rear screen; glass flanks, pillars painted over
+  const g0 = W - 0.7, cab = [[M.ws[0], M.hood], [M.ws[1], M.roof], [M.rw[0] + 0.6, M.roof], [M.rw[1] + 0.8, M.tail], [M.rw[0], M.sill + 0.2]];
+  R.extrude(cab, -g0, g0, col, { side: '#6f93a8', edgeCol: (i) => (i === 0 || i === 2 ? '#7fa2b6' : i === 1 ? col : null) });
+  const pil = shade(col, -0.25), zr = M.roof, zs = M.hood;
+  R.line([M.ws[0] - 0.2, g0 + 0.02, zs], [M.ws[1], g0 + 0.02, zr], pil, 0.6);                           // A pillar
+  const bx = (M.ws[1] + M.rw[0]) / 2; R.line([bx + 0.3, g0 + 0.02, zs + 0.1], [bx, g0 + 0.02, zr], '#1f2226', 0.8);   // B pillar
+  R.line([M.rw[0] + 0.6, g0 + 0.02, zr], [M.rw[1] + 0.8, g0 + 0.02, M.tail], pil, 0.7);                 // C pillar
+  R.line([M.ws[0] - 1, g0 + 0.03, zr - 0.5], [M.ws[0] - 2.6, g0 + 0.03, zs + 0.6], 'rgba(255,255,255,0.45)', 0.35);   // glare
+  R.line([M.ws[0], g0 + 0.02, zs + 0.05], [M.rw[0], g0 + 0.02, zs + 0.05], '#1f2226', 0.35);              // window seal
+  // doors: shut lines, handles, a side moulding
+  for (const x of [bx + 0.3, M.ws[0] - 0.4, M.rw[0] + 0.5]) R.line([x, W + 0.02, zb + 0.6], [x, W + 0.02, zs - 0.1], shade(col, -0.35), 0.25);
+  for (const x of [bx + 2.4, M.rw[0] + 2.0]) R.side(x - 0.6, x + 0.6, zs - 1.0, zs - 0.6, W + 0.03, shade(col, -0.35));
+  R.side(-L + 1.5, L - 1.5, 2.1, 2.4, W + 0.03, shade(col, -0.3), { flat: true });
+  // mirror on the near side
+  R.box(M.ws[0] - 0.6, M.ws[0] + 0.3, W, W + 1.1, zs + 0.2, zs + 1.0, col, { layer: 2 });
+  R.side(M.ws[0] - 0.5, M.ws[0] + 0.2, zs + 0.3, zs + 0.9, W + 1.11, '#8fb4c8', { flat: true });
+  // front: grille, badge, headlights, number plate; back: tail lights, plate, exhaust tip
+  R.end(L + 0.05, -W * 0.45, W * 0.45, 1.8, 3.2, '#1f2125', { flat: true });
+  for (let k = 0; k < 3; k++) R.line([L + 0.1, -W * 0.42, 2.1 + k * 0.4], [L + 0.1, W * 0.42, 2.1 + k * 0.4], 'rgba(160,165,172,0.7)', 0.18);
+  R.end(L + 0.12, -0.9, 0.9, 1.1, 1.7, '#f4f2e8', { flat: true });
+  for (const y of [-W + 1.3, W - 1.3]) R.lamp(L + 0.1, y, 3.2, 1.7, 0.8, '#fff6d8');
+  for (const y of [-W + 1.2, W - 1.2]) R.lamp(-L - 0.1, y, M.tail - 1.1, 1.6, 0.9, '#c0392b');
+  R.end(-L - 0.12, -1, 1, 2.0, 2.7, '#f4f2e8', { flat: true });
+  R.box(-L - 0.6, -L, W - 2.2, W - 1.6, 1.2, 1.6, '#8a8d92', { layer: 2 });
+  if (t.model === 2) { for (const y of [-W + 1.4, W - 1.4]) R.box(M.rw[0] + 0.5, M.ws[1] - 0.4, y - 0.25, y + 0.25, zr, zr + 0.6, '#2b2d31', { layer: 2 }); R.box(-L - 0.9, -L - 0.2, -1.2, 1.2, 3, 5.6, '#2b2d31', { layer: 2 }); }
+  if (extra) extra(R, M);
+  R.draw();
+  exhaust(R.P, -L - 0.8, W - 1.9, 1.4, t, 0.06);
+  if (night()) { glow(R.P(L, 0, 3.2), 13, LIGHT.head, 0.65); glow(R.P(-L, 0, M.tail - 1), 6, LIGHT.tail, 0.8); }
+}
+
+// the bigger road vehicles, same rig: fire engine, lorry, bus, ambulance
+const chequer = (R, x0, x1, z0, h, rows, y, a, b, w = 1.2) => {
+  for (let x = x0, k = 0; x + 0.01 < x1; x += w, k++) for (let r = 0; r < rows; r++) R.side(x, Math.min(x1, x + w), z0 + r * h, z0 + (r + 1) * h, y, (k + r) % 2 ? a : b, { flat: true });
+};
+const VEH3D = {
+  // Belgian fire engine: crew cab with a light bar, roller-shutter lockers, a red/yellow chequer band,
+  // an aerial ladder on a turntable, hose reel at the back, tandem rear axle
+  fire(gx, gy, t) {
+    const R = rig(gx, gy, t), L = 21.5, W = 7.2, RED = '#c8202f', dk = '#2a2b2f', CHR = '#c9ccd1';
+    R.shadow(L + 0.5, W + 0.8);
+    for (const x of [14.2, -8.2, -12.8]) for (const y of [-W + 1.3, W - 1.3]) R.wheel(x, y, 2.5, 2.1, { rim: '#d8dade' });
+    R.box(-L + 0.5, L - 0.5, -W + 2.8, W - 2.8, 1.5, 2.6, dk, { layer: 0 });            // chassis rails
+    // crew cab: arch over the front axle, sloped windscreen, roof step
+    const cab = [...archedSill(8.6, L, 2.0, [[14.2, 3.1, 2.5]]), [L + 0.3, 2.2], [L + 0.4, 6.8], [L - 0.4, 12.2], [L - 2, 13.3], [8.6, 13.3]];
+    const wsE = cab.length - 4;
+    R.extrude(cab, -W, W, RED, { edgeCol: (i) => (i < 10 ? dk : i === wsE ? '#7fa2b6' : null) });
+    // windows, door shut lines, handles, steps
+    for (const [x0, x1] of [[16.2, 20.2], [10.2, 15.4]]) { R.side(x0, x1, 8.2, 12.2, W + 0.03, '#6f93a8', { flat: true }); R.line([x0 + 0.6, W + 0.05, 11.8], [x0 + 1.6, W + 0.05, 8.6], 'rgba(255,255,255,0.4)', 0.35); }
+    for (const x of [15.8, 9.8]) R.line([x, W + 0.04, 2.6], [x, W + 0.04, 12.8], '#7a141c', 0.3);
+    for (const x of [16.6, 10.6]) R.side(x, x + 1.2, 7.0, 7.5, W + 0.05, CHR, { flat: true });
+    for (const [z, x] of [[2.4, 16], [4.4, 16.2]]) R.box(x, x + 3.2, W - 0.2, W + 0.7, z, z + 0.35, CHR, { layer: 2 });
+    chequer(R, 8.8, L - 0.3, 5.6, 0.8, 1, W + 0.04, '#ffd21f', '#e8202f');
+    // mirror on an arm, roof light bar, horn
+    R.line([20.6, W, 11], [21.2, W + 2, 11.5], dk, 0.35); R.box(20.8, 21.6, W + 1.6, W + 2.4, 9.4, 12.2, dk, { layer: 2 });
+    R.side(20.9, 21.5, 9.7, 11.9, W + 2.41, '#8fb4c8', { flat: true });
+    lightBar(R, 15.5, 13.3, W - 0.8, ['#2f6fff', '#2f6fff'], 2.4);
+    R.box(10, 11.2, -1.2, 1.2, 13.3, 14.3, CHR, { layer: 2 });
+    // front: bumper, grille bars, headlights, blue grille flashers, plate
+    R.box(L, L + 1.2, -W + 0.2, W - 0.2, 1.6, 3.4, '#d9dbde', { layer: 2 });
+    R.end(L + 0.42, -W * 0.55, W * 0.55, 4.0, 6.4, '#1e1f23', { flat: true });
+    for (let k = 0; k < 4; k++) R.line([L + 0.5, -W * 0.5, 4.3 + k * 0.6], [L + 0.5, W * 0.5, 4.3 + k * 0.6], 'rgba(190,194,200,0.8)', 0.2);
+    for (const y of [-W + 1.6, W - 1.6]) { R.lamp(L + 0.45, y, 4.6, 2.2, 1.2, '#fff6d8'); R.lamp(L + 0.45, y * 0.62, 6.8, 1, 0.6, Math.floor(time * 6) % 2 ? '#2f6fff' : '#1a2650'); }
+    R.end(L + 1.25, -1.6, 1.6, 2.0, 2.9, '#f4f2e8', { flat: true });
+    // body: lockers with roller shutters, pump panel, chequer band
+    const body = [...archedSill(-L, 8.2, 2.6, [[-12.8, 3.1, 2.5], [-8.2, 3.1, 2.5]]), [8.2, 12.2], [-L, 12.2]];
+    R.extrude(body, -W, W, RED, { edgeCol: (i) => (i < 19 ? dk : null) });
+    for (const [x0, x1] of [[1.2, 7.6], [-6.2, 0.6], [-20.8, -16.0]]) {
+      R.side(x0, x1, 5.2, 11.6, W + 0.03, '#b9bdc3', { lift: 0.1 });
+      for (let z = 5.6; z < 11.4; z += 0.55) R.line([x0 + 0.1, W + 0.05, z], [x1 - 0.1, W + 0.05, z], 'rgba(90,95,104,0.55)', 0.14);
+      R.side(x0 + 0.3, x1 - 0.3, 5.3, 5.8, W + 0.06, '#6b7078', { flat: true });
+    }
+    R.side(-15.2, -6.8, 6.4, 11.4, W + 0.03, '#a91b28', { lift: 0.05 });        // pump panel
+    for (const x of [-14, -10.8]) R.box(x, x + 1.4, W, W + 0.8, 8.6, 10, CHR, { layer: 2 });
+    R.side(-9.6, -7.6, 10.2, 11, W + 0.05, '#1e1f23', { flat: true });
+    chequer(R, -L + 0.2, 8.2, 3.4, 0.9, 1, W + 0.04, '#ffd21f', '#e8202f');
+    // rear: lockers, hose reel with a coiled red hose, steps, tail lights, high blue lights
+    R.end(-L - 0.05, -W + 1, W - 1, 3.2, 11.4, '#b9bdc3', { lift: 0.1 });
+    const disc = (r, cz) => Array.from({ length: 16 }, (_, k) => { const a = (k / 16) * Math.PI * 2; return [-L - 0.1, r * Math.cos(a), cz + r * Math.sin(a)]; });
+    [[2.4, '#7f1a1f'], [1.9, '#b0262c'], [1.3, '#8f1d22'], [0.6, '#c9ccd1']].forEach(([r, c], k) => R.face(disc(r, 7.4).map((p) => [p[0] - k * 0.02, p[1], p[2]]), [-1, 0, 0], c, { layer: 2, bias: 0.1 + k * 0.01 }));
+    for (const y of [-W + 1, W - 1]) { R.lamp(-L - 0.1, y, 2.8, 1.4, 1, '#c0392b'); R.lamp(-L - 0.1, y, 11.6, 1, 0.7, Math.floor(time * 6 + 1) % 2 ? '#2f6fff' : '#1a2650'); }
+    for (let k = 0; k < 3; k++) R.box(-L - 0.8, -L, W - 2.4, W - 1, 3.4 + k * 2.6, 3.7 + k * 2.6, CHR, { layer: 2 });
+    // turntable at the back, then the two-section aerial ladder resting on a cradle over the cab
+    const tt = (z) => Array.from({ length: 14 }, (_, k) => { const a = (k / 14) * Math.PI * 2; return [-14 + 3.4 * Math.cos(a), 3.4 * Math.sin(a), z]; });
+    const T0 = tt(12.2), T1 = tt(13.4);
+    for (let k = 0; k < 14; k++) { const am = ((k + 0.5) / 14) * Math.PI * 2; R.face([T0[k], T0[(k + 1) % 14], T1[(k + 1) % 14], T1[k]], [Math.cos(am), Math.sin(am), 0], '#4a4d53', { layer: 2 }); }
+    R.face(T1, [0, 0, 1], '#d9dbde', { layer: 2, bias: 0.05 });
+    R.box(-16, -11, -2.6, 2.6, 13.4, 15.2, '#d9dbde', { layer: 2, bias: 0.06 });        // ladder base
+    R.box(13, 14, -3, 3, 13.3, 15.4, '#3a3c41', { layer: 2 });                         // cradle
+    const lad = (x0, x1, hw, z, c, b) => {
+      for (const s of [-1, 1]) R.box(x0, x1, s * hw - 0.35, s * hw + 0.35, z, z + 1.1, c, { layer: 2, bias: b });
+      for (let x = x0 + 0.6; x < x1; x += 1.1) R.line([x, -hw, z + 0.7], [x, hw, z + 0.7], shade(c, -0.25), 0.35, { bias: b + 0.01 });
+    };
+    lad(-15, 20.4, 2.6, 15.3, '#e6e8eb', 0.1); lad(-12, 19.4, 1.9, 16.4, '#c9ccd1', 0.2);
+    R.draw();
+    if (night()) { glow(R.P(L, 0, 4.6), 14, LIGHT.head, 0.7); glow(R.P(-L, 0, 2.8), 7, LIGHT.tail, 0.7); }
+  },
+  // lorry: cab-over tractor with sun visor, deflector and steps, a box trailer with ribs, side guard, fuel tank and rear doors
+  truck(gx, gy, t) {
+    const R = rig(gx, gy, t), L = 17.9, W = 6.8, col = t.col && t.col[0] === '#' ? t.col : '#e9e7e1', CAB = '#d94f45', dk = '#2a2b2f', CHR = '#c9ccd1';
+    R.shadow(L + 0.5, W + 0.6);
+    for (const x of [12.6, 4.4, -10.4, -14]) for (const y of [-W + 1.2, W - 1.2]) R.wheel(x, y, 2.2, 1.9);
+    R.box(-L + 1, L - 1, -W + 2.6, W - 2.6, 1.3, 2.4, dk, { layer: 0 });
+    const cab = [...archedSill(9, L, 2.0, [[12.6, 2.8, 2.2]]), [L + 0.2, 2.2], [L + 0.3, 6.4], [L - 0.3, 10.2], [L - 1.6, 11], [9, 11]];
+    const wsE = cab.length - 4;
+    R.extrude(cab, -W, W, CAB, { edgeCol: (i) => (i < 10 ? dk : i === wsE ? '#7fa2b6' : null) });
+    R.side(13.4, 17.0, 6.8, 9.8, W + 0.03, '#6f93a8', { flat: true }); R.line([13.9, W + 0.05, 9.5], [14.8, W + 0.05, 7.1], 'rgba(255,255,255,0.4)', 0.35);
+    R.line([13, W + 0.04, 2.4], [13, W + 0.04, 10.6], shade(CAB, -0.4), 0.3); R.side(13.6, 14.6, 6, 6.4, W + 0.05, CHR, { flat: true });
+    R.box(13.4, 16, W - 0.2, W + 0.6, 2.6, 2.9, CHR, { layer: 2 });
+    R.box(9, 15.5, -W + 0.6, W - 0.6, 11, 13.6, shade(CAB, -0.1).replace(/rgb\((\d+),(\d+),(\d+)\)/, (_, r, g, b) => '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('')), { layer: 2 });   // roof deflector
+    R.box(L - 1.8, L - 0.6, -W + 0.4, W - 0.4, 10.6, 11.2, dk, { layer: 2 });                   // sun visor
+    for (const y of [-W + 1, -W + 2.2, W - 2.2, W - 1]) R.lamp(L - 0.7, y, 11.4, 0.6, 0.4, '#ffb347');
+    R.line([16.8, W, 9.4], [17.4, W + 1.8, 9.8], dk, 0.3); R.box(17, 17.8, W + 1.4, W + 2.1, 7.6, 10, dk, { layer: 2 });
+    R.box(L, L + 1, -W + 0.2, W - 0.2, 1.5, 3.1, '#3a3c41', { layer: 2 });
+    R.end(L + 0.3, -W * 0.5, W * 0.5, 3.6, 5.8, '#1e1f23', { flat: true });
+    for (let k = 0; k < 4; k++) R.line([L + 0.35, -W * 0.45, 3.9 + k * 0.55], [L + 0.35, W * 0.45, 3.9 + k * 0.55], 'rgba(190,194,200,0.8)', 0.18);
+    for (const y of [-W + 1.4, W - 1.4]) R.lamp(L + 0.3, y, 4.2, 2, 1.1, '#fff6d8');
+    // fuel tank and side guard
+    const tk = Array.from({ length: 10 }, (_, k) => { const a = (k / 10) * Math.PI * 2; return [W - 0.9 + 1.1 * Math.cos(a), 3.6 + 1.1 * Math.sin(a)]; });
+    for (let k = 0; k < 10; k++) { const a = tk[k], b = tk[(k + 1) % 10], am = ((k + 0.5) / 10) * Math.PI * 2; R.face([[6.6, a[0], a[1]], [6.6, b[0], b[1]], [9, b[0], b[1]], [9, a[0], a[1]]], [0, Math.cos(am), Math.sin(am)], '#b8bcc2', { layer: 2 }); }
+    R.box(-8, 2.2, W - 0.4, W - 0.1, 1.6, 2.6, '#9a9da3', { layer: 2 });
+    // trailer box: ribs, a printed band, rear doors with lock bars, tail and marker lights
+    R.box(-L, 8.4, -W, W, 3.4, 14, col);
+    R.box(-L, 8.4, -W, W, 2.6, 3.4, dk);
+    for (let x = -L + 1.5; x < 8; x += 2.1) R.line([x, W + 0.04, 3.5], [x, W + 0.04, 13.9], shade(col, -0.18), 0.35);
+    R.side(-12, 2, 8, 11, W + 0.05, '#2f6fa8', { flat: true }); R.side(-12, 2, 7.4, 7.8, W + 0.05, '#f2c230', { flat: true });
+    for (const x of [-15, -10, -5, 0, 5]) R.side(x - 0.3, x + 0.3, 3.0, 3.4, W + 0.06, '#ffb347', { flat: true });
+    R.end(-L - 0.05, -0.08, 0.08, 3.6, 13.8, '#8a8d92', { flat: true });
+    for (const y of [-W + 2.2, -1.2, 1.2, W - 2.2]) R.end(-L - 0.1, y - 0.12, y + 0.12, 4, 13.4, '#a7aab0', { flat: true });
+    for (const y of [-W + 1, W - 1]) { R.lamp(-L - 0.12, y, 3.2, 1.4, 1, '#c0392b'); R.lamp(-L - 0.12, y, 13.6, 0.6, 0.4, '#ffb347'); }
+    R.box(-L - 0.5, -L + 0.3, -W + 0.5, W - 0.5, 1.4, 2.0, '#c94a3c', { layer: 2 });   // underrun bar
+    R.draw();
+    exhaust(R.P, 9.4, W - 0.6, 12.5, t, 0.12);
+    if (night()) { glow(R.P(L, -W + 1.4, 4.2), 12, LIGHT.head, 0.7); glow(R.P(L, W - 1.4, 4.2), 12, LIGHT.head, 0.7); glow(R.P(L, -W + 1, 11.4), 5, LIGHT.amber, 0.95); glow(R.P(L, W - 1, 11.4), 5, LIGHT.amber, 0.95); glow(R.P(-L, 0, 3.2), 7, LIGHT.tail, 0.7); }
+  },
+  // city bus in De Lijn yellow: big glass band with pillars, two double doors, destination display, roof AC pod
+  bus(gx, gy, t) {
+    const R = rig(gx, gy, t), L = 22.2, W = 7.2, col = t.col && t.col[0] === '#' ? t.col : '#f2c230', dk = '#2a2b2f';
+    R.shadow(L + 0.4, W + 0.6);
+    for (const x of [14.8, -11.5]) for (const y of [-W + 1.3, W - 1.3]) R.wheel(x, y, 2.2, 1.9, { rim: '#cfd2d6' });
+    const body = [...archedSill(-L, L, 1.6, [[-11.5, 2.8, 2.2], [14.8, 2.8, 2.2]]), [L + 0.2, 1.8], [L + 0.4, 11.4], [L - 0.4, 13], [-L + 0.5, 13], [-L - 0.2, 11.6], [-L - 0.2, 1.8]];
+    R.extrude(body, -W, W, col, { edgeCol: (i) => (i < 19 ? dk : null) });
+    R.end(L + 0.3, -W + 0.6, W - 0.6, 6.2, 11.0, '#6f93a8', { flat: true });               // windscreen
+    R.end(L + 0.35, -W + 1, W - 1, 11.2, 12.6, '#141416', { flat: true });                 // destination display
+    R.end(L + 0.4, -W + 1.6, W - 1.6, 11.5, 12.3, night() ? '#ffaa33' : '#d98b2a', { flat: true });
+    R.side(-L + 1, L - 1, 6.6, 11.4, W + 0.03, '#5f86a0', { flat: true });               // glass band
+    for (let x = -L + 1; x <= L - 1; x += 4.4) R.line([x, W + 0.05, 6.6], [x, W + 0.05, 11.4], '#1c1d20', 0.6);
+    for (const x0 of [16.8, 1.4]) { R.side(x0, x0 + 3.6, 2.0, 11.4, W + 0.06, '#5a7f98', { flat: true }); for (const x of [x0, x0 + 1.8, x0 + 3.6]) R.line([x, W + 0.08, 2], [x, W + 0.08, 11.4], '#1c1d20', x === x0 + 1.8 ? 0.5 : 0.4); }
+    R.line([-L + 2, W + 0.05, 10.8], [-L + 7, W + 0.05, 7.2], 'rgba(255,255,255,0.35)', 0.4);
+    R.side(-L + 0.5, L - 0.5, 2.6, 3.4, W + 0.04, '#e8e6df', { flat: true });            // white skirt band
+    R.box(-6, 4, -W + 2, W - 2, 13, 14.6, '#e3e1da', { layer: 2 });                       // AC pod
+    for (let x = -5; x < 4; x += 1.5) R.line([x, -W + 2.2, 14.65], [x, W - 2.2, 14.65], 'rgba(90,92,98,0.6)', 0.25);
+    R.line([L, W - 0.2, 11.6], [L + 1, W + 1.4, 12], dk, 0.35); R.box(L + 0.6, L + 1.3, W + 1, W + 1.7, 8.6, 11.4, dk, { layer: 2 });
+    for (const y of [-W + 1.6, W - 1.6]) R.lamp(L + 0.25, y, 3.4, 2, 1, '#fff6d8');
+    R.box(L, L + 0.8, -W + 0.3, W - 0.3, 1.6, 2.8, '#3a3c41', { layer: 2 });
+    for (const y of [-W + 1.3, W - 1.3]) R.lamp(-L - 0.25, y, 4, 1.2, 2.4, '#c0392b');
+    R.end(-L - 0.25, -W + 1.5, W - 1.5, 9, 11.2, '#5f86a0', { flat: true });
+    R.draw();
+    faceText((u, v, z) => R.P(u, v, z), -16, -4, W + 0.1, 3.8, 5.8, 'De Lijn', '#f2c230', '#1e1f22');
+    litBand((u, v, z) => R.P(u, v * W, z), -L + 1, L - 1, 6.6, 11.4);
+    exhaust(R.P, -L - 0.6, W - 2, 1.6, t, 0.08);
+    if (night()) { glow(R.P(L, -4, 3.4), 12, LIGHT.head, 0.7); glow(R.P(L, 4, 3.4), 12, LIGHT.head, 0.7); glow(R.P(L, 0, 12), 6, LIGHT.led, 0.9); glow(R.P(-L, 0, 4), 7, LIGHT.tail, 0.7); }
+  },
+  // box ambulance on a van chassis: yellow with a green/yellow chequer band, star of life, light bars front and back
+  ambulance(gx, gy, t) {
+    const R = rig(gx, gy, t), L = 14.4, W = 6.8, col = '#f2d230', GRN = '#2e8b4a', dk = '#2a2b2f';
+    R.shadow(L + 0.4, W + 0.6);
+    for (const x of [9.6, -8]) for (const y of [-W + 1.2, W - 1.2]) R.wheel(x, y, 2.0, 1.7);
+    const cab = [...archedSill(4.6, L, 1.4, [[9.6, 2.6, 2.0]]), [L + 0.2, 1.6], [L + 0.2, 4.4], [L - 1.6, 5.4], [L - 3.8, 9.6], [4.6, 9.6]];
+    R.extrude(cab, -W, W, col, { edgeCol: (i) => (i < 10 ? dk : i === cab.length - 3 ? '#7fa2b6' : null) });
+    R.side(6.6, 10.4, 5.8, 9.0, W + 0.03, '#6f93a8', { flat: true }); R.line([7, W + 0.05, 8.7], [7.8, W + 0.05, 6.1], 'rgba(255,255,255,0.4)', 0.35);
+    R.line([6.2, W + 0.04, 1.8], [6.2, W + 0.04, 9.4], shade(col, -0.4), 0.3);
+    R.line([11.4, W, 8], [11.8, W + 1.4, 8.3], dk, 0.3); R.box(11.4, 12.1, W + 1, W + 1.7, 6.6, 8.6, dk, { layer: 2 });
+    const box = [...archedSill(-L, 4.8, 1.8, [[-8, 2.6, 2.0]]), [4.8, 11.6], [-L, 11.6]];
+    R.extrude(box, -W, W, col, { edgeCol: (i) => (i < 10 ? dk : null) });
+    chequer(R, -L + 0.2, 4.6, 3.4, 0.9, 2, W + 0.04, GRN, col);
+    chequer(R, 4.8, L - 0.2, 3.0, 0.8, 1, W + 0.04, GRN, col);
+    R.side(-2.4, 3.4, 5.4, 11, W + 0.04, col, { lift: 0.06 }); R.line([0.5, W + 0.06, 5.4], [0.5, W + 0.06, 11], shade(col, -0.4), 0.3);   // side door
+    R.side(-1.8, 2.8, 8.6, 10.2, W + 0.05, '#6f93a8', { flat: true });
+    const sc = [-7.5, W + 0.06, 8.2];                                                           // star of life
+    for (const a of [0, Math.PI / 3, -Math.PI / 3]) { const c = Math.cos(a), s = Math.sin(a); R.face([[sc[0] - 0.5 * c - 2 * s, sc[1], sc[2] + 2 * c - 0.5 * s], [sc[0] + 0.5 * c - 2 * s, sc[1], sc[2] + 2 * c + 0.5 * s], [sc[0] + 0.5 * c + 2 * s, sc[1], sc[2] - 2 * c + 0.5 * s], [sc[0] - 0.5 * c + 2 * s, sc[1], sc[2] - 2 * c - 0.5 * s]], [0, 1, 0], '#2a5db0', { layer: 2, flat: true, bias: 0.1 }); }
+    lightBar(R, 4.0, 11.6, W - 1, ['#2f6fff', '#2f6fff'], 1.6);
+    lightBar(R, -L + 1, 11.6, W - 1.4, ['#2f6fff', '#ff9a1f'], 1.4);
+    R.box(L, L + 0.9, -W + 0.2, W - 0.2, 1.4, 2.6, '#3a3c41', { layer: 2 });
+    R.end(L + 0.25, -W * 0.45, W * 0.45, 2.8, 4.2, '#1e1f23', { flat: true });
+    for (const y of [-W + 1.3, W - 1.3]) R.lamp(L + 0.25, y, 3.6, 1.8, 0.9, '#fff6d8');
+    R.end(-L - 0.05, -0.05, 0.05, 2.2, 11.2, '#8a8d92', { flat: true });
+    for (const y of [-W + 1, W - 1]) R.lamp(-L - 0.1, y, 3.0, 1.2, 1.8, '#c0392b');
+    R.draw();
+    if (night()) { glow(R.P(L, 0, 3.6), 13, LIGHT.head, 0.65); glow(R.P(-L, 0, 3), 6, LIGHT.tail, 0.7); }
+  },
+};
 
 // elongated box aligned with the direction of travel: u = along, v = across (both -1..1)
 // position on a quadratic curve from mid(o,p) via p to mid(p,n): straight on straights, a round arc in corners
@@ -2770,38 +3042,26 @@ const VEHICLES = {
     }
   },
   taxi(gx, gy, t) {
-    car(gx, gy, t);
-    const pt = frameOf(gx, gy, t, CAR_MODEL[0].hl, CAR_MODEL[0].f);
-    const q = pt(0, 0, CAR_MODEL[0].roof + 2.5);
-    ctx.fillStyle = '#f2c94c'; ctx.fillRect(q[0] - 3, q[1] - 1.5, 6, 2.6);
-    ctx.fillStyle = '#1e1f22'; ctx.font = '800 2.2px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('TAXI', q[0], q[1] - 0.2);
+    car(gx, gy, t, (R, M) => {
+      // roof sign on two feet, a chequered belt along the doors
+      R.box(-2.6, 0.2, -1.6, 1.6, M.roof, M.roof + 0.3, '#2b2d31', { layer: 2 });
+      R.box(-2.8, 0.4, -1.8, 1.8, M.roof + 0.3, M.roof + 2.2, '#f2c94c', { layer: 2, bias: 0.1 });
+      for (let k = 0; k < 14; k++) R.side(-M.L + 2 + k * 1.3, -M.L + 3.3 + k * 1.3, 3.0, 3.6, M.W + 0.05, k % 2 ? '#1e1f22' : '#f2c94c', { flat: true });
+    });
+    if (night()) glow(frameOf(gx, gy, t, 1, 1)(0, 0, CAR_MODEL[t.model].roof + 1.5), 6, LIGHT.warm, 0.8);
   },
   police(gx, gy, t) {
-    car(gx, gy, t);
-    const pt = frameOf(gx, gy, t, CAR_MODEL[0].hl, CAR_MODEL[0].f);
-    poly([pt(-1, 1.01, 2), pt(1, 1.01, 2), pt(1, 1.01, 3.4), pt(-1, 1.01, 3.4)], '#2f4fa8', null);
-    beacons(pt, CAR_MODEL[0].roof + 1, ['#2f6fff', '#2f6fff']);
+    car(gx, gy, t, (R, M) => {
+      // blue and fluorescent yellow battenburg band, POLITIE on the doors, a light bar on the roof
+      for (let k = 0; k < 14; k++) for (let r = 0; r < 2; r++) R.side(-M.L + 1.5 + k * 1.4, -M.L + 2.9 + k * 1.4, 2.4 + r * 0.9, 3.3 + r * 0.9, M.W + 0.05, (k + r) % 2 ? '#2f4fa8' : '#d8f03a', { flat: true });
+      lightBar(R, (M.ws[1] + M.rw[0]) / 2 + 1, M.roof, M.W - 2, ['#2f6fff', '#2f6fff'], 1.6);
+    });
   },
   ambulance(gx, gy, t) {
-    const pt = frameOf(gx, gy, t, 0.4, 0.19);
-    vbox(pt, -1, 1, 0.8, 11, t.col);
-    poly([pt(-1, 1.01, 3), pt(1, 1.01, 3), pt(1, 1.01, 4.6), pt(-1, 1.01, 4.6)], '#2e8b4a', null);
-    const c = pt(-0.2, 1.02, 7.5); ctx.fillStyle = '#2e8b4a'; ctx.fillRect(c[0] - 0.8, c[1] - 2.4, 1.6, 4.8); ctx.fillRect(c[0] - 2.4, c[1] - 0.8, 4.8, 1.6);
-    beacons(pt, 11.5, ['#2f6fff', '#2f6fff']);
-    headlight(pt, t, 4);
+    VEH3D.ambulance(gx, gy, t);
   },
   fire(gx, gy, t) {
-    const pt = frameOf(gx, gy, t, 0.6, 0.2);
-    const f = t.dir > 0 ? 1 : -1;
-    vbox(pt, -1, 1, 1, 10, t.col);
-    vbox(pt, f > 0 ? 0.5 : -1, f > 0 ? 1 : -0.5, 10, 14, t.col);
-    // ladder on the roof
-    ctx.strokeStyle = '#d9d9d9'; ctx.lineWidth = 0.6;
-    for (const v of [-0.4, 0.4]) { const a = pt(-0.9, v, 11), b = pt(0.45 * f, v, 11); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
-    for (let k = 0; k < 7; k++) { const u = -0.9 + k * 0.2; const a = pt(u, -0.4, 11), b = pt(u, 0.4, 11); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
-    poly([pt(-1, 1.01, 3), pt(1, 1.01, 3), pt(1, 1.01, 4.2), pt(-1, 1.01, 4.2)], '#f4f2ec', null);
-    beacons(pt, 14.5, ['#2f6fff', '#2f6fff']);
-    headlight(pt, t, 4, 'truck');
+    VEH3D.fire(gx, gy, t);
   },
   moto(gx, gy, t) {
     const raw = frameOf(gx, gy, t, 0.16, 0.03), fw = t.dir > 0 ? 1 : -1, pt = (u, v, z) => raw(u * fw, v, z);
@@ -2816,12 +3076,7 @@ const VEHICLES = {
     if (night()) glow(pt(1, 0, 5), 8, LIGHT.head, 0.7);
   },
   bus(gx, gy, t) {
-    const pt = frameOf(gx, gy, t, 0.62, 0.2);
-    vbox(pt, -1, 1, 1.5, 13, t.col);
-    glassBand(pt, -0.92, 0.92, 7, 11.5); litBand(pt, -0.92, 0.92, 7, 11.5);
-    poly([pt(0.97, -0.8, 7), pt(0.97, 0.8, 7), pt(0.97, 0.8, 11.5), pt(0.97, -0.8, 11.5)], '#6f97b0', null);
-    faceText(pt, -0.8, 0.8, 1.02, 1.8, 7, 'De Lijn', '#f6f5f1', '#1e1f22');
-    headlight(pt, t, 4, 'bus');
+    VEH3D.bus(gx, gy, t);
   },
   tram(gx, gy, t) {
     const pt = frameOf(gx, gy, t, 0.95, 0.19);
@@ -2839,15 +3094,7 @@ const VEHICLES = {
     headlight(pt, t, 4, 'tram');
   },
   truck(gx, gy, t) {
-    const pt = frameOf(gx, gy, t, 0.5, 0.19);
-    const front = t.dir > 0 ? 1 : -1;
-    // cargo box + cab at the front
-    if (front > 0) { vbox(pt, -1, 0.35, 1.5, 14, t.col); vbox(pt, 0.42, 1, 1.5, 10, '#d94f45'); }
-    else { vbox(pt, -1, -0.42, 1.5, 10, '#d94f45'); vbox(pt, -0.35, 1, 1.5, 14, t.col); }
-    const w0 = front > 0 ? 0.48 : -0.95, w1 = front > 0 ? 0.95 : -0.48;
-    glassBand(pt, w0, w1, 5.5, 9);
-    exhaust(pt, front * 0.38, -0.8, 12, t, 0.12);
-    headlight(pt, t, 4, 'truck');
+    VEH3D.truck(gx, gy, t);
   },
   bike(gx, gy, t) {
     // u = +1 is always the front wheel, in the direction of travel
