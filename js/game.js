@@ -111,27 +111,46 @@ function newState(mapId) {
     const nearC = Math.max(0, 1 - Math.hypot(x - (c[0] + 0.5) * k, y - (c[1] + 0.5) * k) / (13 * k));
     const nearM = Math.max(0, 1 - Math.hypot(x - GRID / 2, y - GRID / 2) / (GRID * 0.55));
     const near = Math.max(nearC, nearM);
-    const farm = MAPS[mapId].farm;
-    // a farming valley is spread out: a farmhouse with its barn and corn crib here and there along the roads
-    const chance = farm ? (onStreet ? 0.1 + 0.25 * nearC : 0.025) : onStreet ? 0.25 + 0.5 * near : 0.06 + 0.45 * near * near;
+    if (MAPS[mapId].farm) continue;   // farming valleys are settled farmstead by farmstead, below
+    const chance = onStreet ? 0.25 + 0.5 * near : 0.06 + 0.45 * near * near;
     if (rnd() >= chance) continue;
     // districts: smooth noise decides what kind of neighbourhood this is, so similar buildings cluster
     const n = zoneNoise(x / (5 * k), y / (5 * k));
     let type = 'rowhouse';
-    if (farm) {
-      type = onStreet ? 'farmhouse' : n > 0.5 ? 'bankbarn' : 'corncrib';
-      s.tiles[i] = { type, id: s.nextId++, born: 0, incident: null };
-      // every farmhouse gets its barn (and sometimes a corn crib) on a free lot right behind it
-      if (type === 'farmhouse') for (const [dx, dy] of [[1, 0], [0, 1], [-1, 0], [0, -1]]) {
-        const xx = x + dx, yy = y + dy, j = xx + yy * GRID;
-        if (lot(xx, yy) && !s.tiles[j] && !road(xx, yy)) { s.tiles[j] = { type: rnd() < 0.75 ? 'bankbarn' : 'corncrib', id: s.nextId++, born: 0, incident: null }; break; }
-      }
-      continue;
-    }
     if (near > 0.65) type = n > 0.78 ? 'office' : 'rowhouse';                       // old town, a few offices
     else if (near > 0.3) type = n > 0.68 ? 'office' : n < 0.32 ? 'apt' : rnd() < 0.5 ? 'apt' : 'rowhouse';
     else type = n < 0.4 ? 'villa' : n > 0.66 ? 'industry' : 'apt';                 // outskirts
     s.tiles[i] = { type, id: s.nextId++, born: 0, incident: null };
+  }
+  // A farming valley is settled like Lancaster County: separate farmsteads of about 20-25 ha (here at least six
+  // tiles apart, with the fields in between), each a farmhouse on the road with its bank barn behind it, often a
+  // Grossdaadi-Haus for the grandparents and a corn crib, tobacco shed or workshop. Only the crossroads at the
+  // centre is a small hamlet. There are no church buildings: the Amish hold their services at home.
+  if (MAPS[mapId].farm) {
+    const c = MAPS[mapId].center || [12, 12], k = GRID / 24, cx = (c[0] + 0.5) * k, cy = (c[1] + 0.5) * k;
+    const free = (x, y) => lot(x, y) && !s.tiles[x + y * GRID];
+    const onRoad = (x, y) => road(x + 1, y) || road(x - 1, y) || road(x, y + 1) || road(x, y - 1);
+    const put = (x, y, type) => { s.tiles[x + y * GRID] = { type, id: s.nextId++, born: 0, incident: null }; };
+    const N8 = [[1, 0], [0, 1], [-1, 0], [0, -1], [1, 1], [-1, 1], [1, -1], [-1, -1]];
+    const sites = [];
+    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+      if (!free(x, y) || !onRoad(x, y)) continue;
+      const dc = Math.hypot(x - cx, y - cy);
+      if (dc < 4.5) {   // the hamlet: houses close together along the crossroads, now and then a shop
+        if (rnd() < 0.45) put(x, y, rnd() < 0.2 ? 'schop' : rnd() < 0.3 ? 'dawdihaus' : 'farmhouse');
+        continue;
+      }
+      if (sites.some(([sx, sy]) => Math.max(Math.abs(sx - x), Math.abs(sy - y)) < 6) || rnd() < 0.55) continue;
+      sites.push([x, y]); put(x, y, 'farmhouse');
+      // the yard: barn first on a lot away from the road, then the smaller buildings around the house
+      const yard = N8.map(([dx, dy]) => [x + dx, y + dy]).filter(([xx, yy]) => free(xx, yy));
+      const back = yard.find(([xx, yy]) => !onRoad(xx, yy)) || yard[0];
+      if (back) { put(back[0], back[1], 'bankbarn'); yard.splice(yard.indexOf(back), 1); }
+      for (const [type, odds] of [['dawdihaus', 0.5], [rnd() < 0.55 ? 'corncrib' : rnd() < 0.6 ? 'tobacco' : 'schop', 0.7]]) {
+        const spot = yard.find(([xx, yy]) => free(xx, yy));
+        if (spot && rnd() < odds) put(spot[0], spot[1], type);
+      }
+    }
   }
   // a square is always framed by buildings: give every plaza at least two neighbouring houses
   const isBld = (x, y) => { const t = x >= 0 && y >= 0 && x < GRID && y < GRID && s.tiles[x + y * GRID]; return !!t && t.type !== 'p_plaza'; };

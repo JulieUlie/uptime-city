@@ -37,7 +37,7 @@ test.describe('First visit', () => {
     await expect(menu(page).getByRole('heading', { name: 'Uptime City' })).toBeVisible();
     await expect(page.locator('#cities .city')).toHaveCount(5);
     await expect(page.locator('#cities')).toContainText('Antwerpen');
-    await expect(page.locator('#cities')).toContainText('Oasis Bay');
+    await expect(page.locator('#cities')).toContainText('Nahr al-Tamr');
   });
 
   test('picking a city starts it there', async ({ page }) => {

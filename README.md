@@ -1,6 +1,6 @@
 # Uptime City
 
-A cosy, board-game-style city builder set in Antwerp, Brussels, Ghent, Oasis Bay and Gnadedaal. Build, craft, connect IoT integrations and automate your city.
+A cosy, board-game-style city builder set in Antwerp, Brussels, Ghent, Nahr al-Tamr and Friedensdaal. Build, craft, connect IoT integrations and automate your city.
 
 **Live:** https://uptimecity.julietous.workers.dev
 
@@ -17,7 +17,7 @@ js/config.js      Buildings, costs and balancing
 js/ui.js          Panels and HUD
 js/tutorial.js    First-run tutorial
 js/weather.js     Weather effects
-js/amish.js       Gnadedaal: Pennsylvania Dutch text and the plain look
+js/amish.js       Friedensdaal: Pennsylvania Dutch text and the plain look
 ```
 
 The simulation is kept separate from rendering: `game.js` contains only state and rules, and `render.js` draws it. It is vanilla JavaScript on a canvas, with no build step.
@@ -41,9 +41,9 @@ Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game 
 - `tests/logic/`: the simulation in `js/game.js`, driven directly: new cities in all four maps, placing and demolishing (with every refusal), power, the market, loans, the clock and autosave, crafting, disasters, saving and loading (also old or damaged saves).
 - `tests/ui/`: the first-visit menu and city picker, the HUD and live weather (also offline), time and pause, the build list, tools, panels, keyboard shortcuts, saving across a reload, and axe scans.
 
-56 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
+57 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
 
-## Gnadedaal, the Amish valley
+## Friedensdaal, the Amish valley
 
 A made-up farming valley in the style of Lancaster County. While it is played, the whole game speaks Pennsylvania Dutch (menu, HUD, buttons, panels, toasts, the log, the tutorial, tooltips and screen-reader labels) and takes a plain look: quilt-patterned bands and stitched edges. Pick another city and everything goes back to English.
 
@@ -51,6 +51,14 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **People at work:** a quilting frolic, a barn raising, wash day, ploughing with mules, hoeing the garden, roadside pie stands, softball at the one-room school, the blacksmith at the anvil.
 - **Land:** patchwork fields (corn, wheat shocks, hay, tobacco, ploughed land, pasture with cows) behind rail fences, red covered bridges over the creek, farmhouses with a Grossdaadi Haus, bank barns with silos, no street lights.
 - **Buildings:** what you build is drawn as its farm counterpart (a lantern post for the 5G Lamppost, a sawmill, a dairy, silos, an auction barn, a water mill) and the resources become wheat, wood, milk, flour, butter, quilts and buggies.
+
+## What's new in v14 (4 Dec 2026): trains
+
+- **Trains where they belong:** NMBS double-deckers behind an HLE 18 loco run through Antwerpen, Brussel and Gent (not in the desert town or the Amish valley). They stop at the stations, reverse at the end of the line, and wait at level crossings with St Andrew's crosses, blinking lights and booms that stop the traffic. Overhead wires, a tunnel portal under Brussels and a rail bridge over the Gent water.
+- **Historic stations:** Antwerpen-Centraal with its glass train hall, Brussel-Noord as the 1846 palace on the Rogierplein, Brussel-Zuid as Auguste Payen built it in 1869, and Gent-Sint-Pieters with its 1913 clock tower.
+- **Rivers and canals bend:** half tiles cut the corners, so water curves instead of stepping.
+- **Renamed maps and their own lettering:** Gnadedaal is now Friedensdaal (Fraktur headings and board labels, old woodtype serif in the HUD) and Oasis Bay is now Nahr al-Tamr (Reem Kufi).
+- **More detail in nature:** ground shadows, shaded leaf clusters and trunks on every tree, leaflets on the palms and gullies on the mountains.
 
 ## What changed in v12 (30 Nov 2026): mobile polish
 

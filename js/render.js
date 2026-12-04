@@ -1,7 +1,7 @@
 // Canvas renderer: a toy board-game city in isometric view.
 import { GRID, TILE_W, TILE_H, BUILDINGS, DISASTERS } from './config.js';
 import { weather } from './weather.js';
-import { ferryRoute, marinaOf } from './maps.js';
+import { ferryRoute, marinaOf, railOf, landmarksOf } from './maps.js';
 import { S, D, isRoad, isWater, isPark, isLot, buildingsList, efficiency, mapInfo, terrain } from './game.js';
 
 // HH is a let: while a building is drawn it is shrunk by TALL and the drawing is stretched back,
@@ -134,7 +134,7 @@ function initTraffic() {
     if (isRoad(x, y)) roads.push([x, y]);
     if (isWater(x, y)) water.push([x, y]);
   }
-  // maps with their own fleet (Oasis Bay) have no ordinary private cars, only what the fleet lists
+  // maps with their own fleet (Nahr al-Tamr) have no ordinary private cars, only what the fleet lists
   const nT = mapInfo().fleet ? 0 : Math.min(22, Math.floor(roads.length / 7));
   const used = new Set();
   const spawnTile = () => {
@@ -315,19 +315,27 @@ function initLamps() {
   }
 }
 let streetTrees = [];
+// soft shadow on the ground under a tree or bush (sun from the upper left)
+function groundShadow(x, y, rx) { ctx.fillStyle = 'rgba(25,35,20,0.22)'; ctx.beginPath(); ctx.ellipse(x + rx * 0.25, y + 0.8, rx, rx * 0.42, 0, 0, 7); ctx.fill(); }
 // tropical palm for desert maps: curved ringed trunk, drooping fronds, a bunch of dates
 function palm(px, py, s, seed) {
   const wind = weather.wind || 0, sway = Math.sin(time * (1.2 + wind / 15) + seed) * (1 + wind / 10);
   const h = 22 * s, lean = ((seed % 7) - 3) * 0.9;
   const tx = px + lean + sway, ty = py - h;
+  groundShadow(px + 3 * s, py, 9 * s);
   ctx.strokeStyle = '#8a6a44'; ctx.lineWidth = 2.2 * s; ctx.lineCap = 'round';
   ctx.beginPath(); ctx.moveTo(px, py); ctx.quadraticCurveTo(px + lean * 0.2, py - h * 0.6, tx, ty); ctx.stroke();
+  ctx.strokeStyle = '#6a4e30'; ctx.lineWidth = 0.9 * s; ctx.beginPath(); ctx.moveTo(px + 0.8 * s, py); ctx.quadraticCurveTo(px + lean * 0.2 + 0.8 * s, py - h * 0.6, tx + 0.8 * s, ty); ctx.stroke();
   ctx.strokeStyle = '#6e5234'; ctx.lineWidth = 0.5;
   for (let k = 1; k < 6; k++) { const u = k / 6, x = px + (tx - px) * u * u, y = py - h * u; ctx.beginPath(); ctx.moveTo(x - 1.1 * s, y); ctx.lineTo(x + 1.1 * s, y); ctx.stroke(); }
   for (let k = 0; k < 7; k++) {
     const a = k / 7 * Math.PI * 2 + seed, L = (9 + (k % 3) * 2) * s, ex = tx + Math.cos(a) * L, ey = ty + Math.sin(a) * L * 0.45 + 4 * s;
     ctx.strokeStyle = k % 2 ? '#4f8a3a' : '#5f9c44'; ctx.lineWidth = 2.4 * s;
     ctx.beginPath(); ctx.moveTo(tx, ty); ctx.quadraticCurveTo(tx + Math.cos(a) * L * 0.6, ty - 3 * s + Math.sin(a) * L * 0.2, ex, ey); ctx.stroke();
+    if (!lod) {   // leaflets along the frond, drooping
+      ctx.strokeStyle = k % 2 ? '#3d7230' : '#4a8236'; ctx.lineWidth = 0.7 * s;
+      for (let j = 2; j < 6; j++) { const u = j / 6, fx = tx + (ex - tx) * u, fy = ty + (ey - ty) * u - 2 * s * (1 - u) * u * 4; ctx.beginPath(); ctx.moveTo(fx, fy); ctx.lineTo(fx - Math.sin(a) * 2.2 * s, fy + 2.4 * s); ctx.moveTo(fx, fy); ctx.lineTo(fx + Math.sin(a) * 2.2 * s, fy + 2.4 * s); ctx.stroke(); }
+    }
   }
   ctx.lineCap = 'butt';
   ctx.fillStyle = '#a0572e'; ctx.beginPath(); ctx.arc(tx + 1, ty + 2, 1.3 * s, 0, 7); ctx.fill();
@@ -337,8 +345,12 @@ function streetTree(t) {
   const p = toScreen(t.gx, t.gy), s = 0.55 + (hash(t.seed) % 20) / 100;
   ctx.fillStyle = '#6b4a2b'; ctx.fillRect(p.x - 0.8, p.y - 9 * s, 1.6, 9 * s);
   const sway = Math.sin(time * (1.5 + (weather.wind || 0) / 12) + t.seed) * (0.8 + (weather.wind || 0) / 10);
-  ctx.fillStyle = ['#4f8a3c', '#5a9444', '#4a8238'][hash(t.seed) % 3];
-  ctx.beginPath(); ctx.arc(p.x + sway, p.y - 13 * s, 5.5 * s, 0, 7); ctx.fill();
+  groundShadow(p.x, p.y, 4.5 * s);
+  const sc = (mapInfo().farm ? ['#3f6e34', '#4a7a3a', '#3a6630'] : ['#4f8a3c', '#5a9444', '#4a8238'])[hash(t.seed) % 3];
+  ctx.fillStyle = shade(sc, -0.3); ctx.beginPath(); ctx.arc(p.x + sway + 0.6, p.y - 12.4 * s, 5.6 * s, 0, 7); ctx.fill();
+  ctx.fillStyle = sc; ctx.strokeStyle = INK; ctx.lineWidth = 0.6;
+  ctx.beginPath(); ctx.arc(p.x + sway, p.y - 13 * s, 5.5 * s, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = shade(sc, -0.3); ctx.beginPath(); ctx.arc(p.x + sway + 1.2 * s, p.y - 11.6 * s, 3.6 * s, 0, 7); ctx.fill();
   ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.arc(p.x + sway - 1.5, p.y - 15 * s, 2.5 * s, 0, 7); ctx.fill();
 }
 function streetLamp(L) {
@@ -444,7 +456,13 @@ function drawMountain(m) {
   const peak = (cx, h, w, c1 = L, c2 = R) => {
     poly([[cx - w, y], [cx - w * 0.35, y - h * 0.5], [cx, y - h], [cx, y + D * 0.25]], c1, E, 0.8);
     poly([[cx, y - h], [cx + w * 0.4, y - h * 0.55], [cx + w, y], [cx, y + D * 0.25]], c2, E, 0.8);
-    strata(cx, h, w); cap(cx, h, w);
+    strata(cx, h, w);
+    if (!lod) {   // gullies running down from the summit, and loose scree
+      ctx.strokeStyle = 'rgba(70,40,20,0.35)'; ctx.lineWidth = 0.7;
+      for (const g of [-0.55, -0.25, 0.3, 0.6]) { ctx.beginPath(); ctx.moveTo(cx + w * g * 0.25, y - h * 0.8); ctx.quadraticCurveTo(cx + w * g * 0.6, y - h * 0.4, cx + w * g * 0.85, y - h * 0.08); ctx.stroke(); }
+      ctx.fillStyle = 'rgba(255,235,200,0.18)'; ctx.beginPath(); ctx.moveTo(cx, y - h); ctx.lineTo(cx - w * 0.35, y - h * 0.5); ctx.lineTo(cx - w * 0.15, y - h * 0.45); ctx.closePath(); ctx.fill();
+    }
+    cap(cx, h, w);
   };
   if (m.shape === 'peak') peak(x + W * 0.05, H, W * 0.92);
   else if (m.shape === 'twin') { peak(x + W * 0.3, H, W * 0.7); peak(x - W * 0.3, H * 0.72, W * 0.65, T, L); }
@@ -1305,8 +1323,21 @@ const at = (gx, gy, z = 0) => { const p = toScreen(gx, gy); return [p.x, p.y - z
 // Draw in "board plane" coordinates (1 unit = 1 tile), lifted z px
 function planeZ(z, fn) { ctx.save(); ctx.translate(0, -z); ctx.transform(HW, HH, -HW, HH, 0, 0); fn(); ctx.restore(); }
 const plane = (fn) => planeZ(0, fn);
-const wet = (x, y) => { const t = terrain[x + y * GRID]; return t === 2 || t === 4; };
+const wet = (x, y) => { const t = terrain[x + y * GRID]; return t === 2 || t === 4 || (t === 6 && railWet(x, y)); };   // 6: rail, wet under a rail bridge
 const inGrid = (x, y) => x >= 0 && y >= 0 && x < GRID && y < GRID;
+// Bends in rivers and canals: where the water turns a corner, the outer corner of the turning tile is half land,
+// cut along the diagonal, so the bank runs at 45 degrees instead of stepping round a square. Only between plain
+// land (lots, parks, rock), never against a street, and never on a bridge. Returns 'ne' | 'nw' | 'se' | 'sw' | ''.
+const bankLand = (x, y) => { if (!inGrid(x, y)) return false; const t = terrain[x + y * GRID]; return t === 0 || t === 3 || t === 5; };
+const inWet = (x, y) => inGrid(x, y) && wet(x, y);
+export function bendCut(x, y) {
+  if (!inGrid(x, y) || terrain[x + y * GRID] !== 2) return '';
+  for (const [c, dx, dy] of [['ne', 1, -1], ['nw', -1, -1], ['se', 1, 1], ['sw', -1, 1]])
+    if (bankLand(x, y + dy) && bankLand(x + dx, y) && bankLand(x + dx, y + dy) && inWet(x, y - dy) && inWet(x - dx, y)) return c;
+  return '';
+}
+// the land half of a cut tile, in board-plane units
+const CUT_TRI = { ne: [[0, 0], [1, 0], [1, 1]], nw: [[1, 0], [0, 0], [0, 1]], se: [[1, 0], [1, 1], [0, 1]], sw: [[0, 0], [0, 1], [1, 1]] };
 
 // subtle speckle texture so grass, asphalt and paper don't look flat
 let noisePat = null;
@@ -1325,13 +1356,24 @@ function noise() {
 
 // ---------- text that always fits its box ----------
 const widthCache = new Map(), fitCache = new Map();
-if (document.fonts) document.fonts.ready.then(() => { widthCache.clear(); fitCache.clear(); });
-const LABEL_FONT = '700 100px Fredoka, Nunito, sans-serif';
+const clearText = () => { widthCache.clear(); fitCache.clear(); };
+if (document.fonts) { document.fonts.ready.then(clearText); document.fonts.addEventListener?.('loadingdone', clearText); }
+// board lettering follows the map: Fraktur in the Amish valley, Kufi in the desert town
+const FONTS = { amish: '400 100px UnifrakturMaguntia, Fredoka, serif', desert: '700 100px "Reem Kufi", Fredoka, sans-serif', std: '700 100px Fredoka, Nunito, sans-serif' };
+let fontAsked = '';
+function labelFont() {
+  const m = mapInfo(), f = m?.lang === 'pdc' ? FONTS.amish : m?.desert ? FONTS.desert : FONTS.std;
+  if (f !== fontAsked && document.fonts) { fontAsked = f; document.fonts.load(f).then(() => { clearText(); invalidateCaches(); }); }
+  return f;
+}
+// Fraktur is never set in capitals
+const shown = (t) => fontAsked === FONTS.amish ? t.toLowerCase().replace(/(^|[\s-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()) : t;
 function textW(t) {
-  let w = widthCache.get(t);
+  const font = labelFont(), k = font + '|' + t;
+  let w = widthCache.get(k);
   if (w == null) {
-    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.font = LABEL_FONT; w = ctx.measureText(t).width / 100; ctx.restore();
-    widthCache.set(t, w);
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.font = font; w = ctx.measureText(shown(t)).width / 100; ctx.restore();
+    widthCache.set(k, w);
   }
   return w; // width at font size 1
 }
@@ -1351,7 +1393,7 @@ function breaks(text) {
 }
 // returns { lines, size } so the text fills at most maxW x maxH (in current units)
 function fitText(text, maxW, maxH, maxSize) {
-  const key = `${text}|${maxW}|${maxH}|${maxSize}`;
+  const key = `${labelFont()}|${text}|${maxW}|${maxH}|${maxSize}`;
   let f = fitCache.get(key);
   if (f) return f;
   const LH = 1.08;
@@ -1371,8 +1413,8 @@ function fitText(text, maxW, maxH, maxSize) {
 function drawText(text, cx, cy, maxW, maxH, maxSize, col = '#3b2f2a') {
   const f = fitText(text, maxW, maxH, maxSize);
   ctx.save(); ctx.translate(cx, cy); ctx.scale(f.size / 100, f.size / 100);
-  ctx.font = LABEL_FONT; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = col;
-  f.lines.forEach((t, i) => ctx.fillText(t, 0, (i - (f.lines.length - 1) / 2) * 108));
+  ctx.font = labelFont(); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillStyle = col;
+  f.lines.forEach((t, i) => ctx.fillText(shown(t), 0, (i - (f.lines.length - 1) / 2) * 108));
   ctx.restore();
 }
 
@@ -1419,12 +1461,16 @@ function drawGround(part) {
     ctx.fillStyle = 'rgba(10,40,70,0.22)';
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
       if (!wet(x, y)) continue;
+      const cut = bendCut(x, y);
+      if (cut === 'nw') { ctx.beginPath(); ctx.moveTo(x + 1, y); ctx.lineTo(x, y + 1); ctx.lineTo(x + 0.16, y + 1); ctx.lineTo(x + 1, y + 0.16); ctx.fill(); continue; }
+      if (cut === 'ne' && !wet(x - 1, y)) ctx.fillRect(x, y, 0.22, 1);
+      if (cut) continue;
       if (y === 0 || !wet(x, y - 1)) ctx.fillRect(x, y, 1, 0.22);
       if (x === 0 || !wet(x - 1, y)) ctx.fillRect(x, y, 0.22, 1);
     }
     // bridge decks shade the water below them
     ctx.fillStyle = 'rgba(10,40,70,0.25)';
-    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (terrain[x + y * GRID] === 4) ctx.fillRect(x + 0.05, y + 0.2, 0.95, 0.9);
+    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (terrain[x + y * GRID] === 4 || (terrain[x + y * GRID] === 6 && railWet(x, y))) ctx.fillRect(x + 0.05, y + 0.2, 0.95, 0.9);
     // marina pontoons: one long jetty with short fingers
     if (marina) {
       const { x0, x1, ym } = marina;
@@ -1451,6 +1497,10 @@ function drawGround(part) {
   // 2 · stone quay walls on the visible (north / west) banks
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
     if (!wet(x, y)) continue;
+    const cut = bendCut(x, y);
+    if (cut === 'nw') { poly([at(x + 1, y), at(x, y + 1), at(x, y + 1, -WD), at(x + 1, y, -WD)], '#bdae8e', '#6f6350', 0.6); continue; }
+    if (cut === 'ne') { if (x > 0 && !wet(x - 1, y)) poly([at(x, y), at(x, y + 1), at(x, y + 1, -WD), at(x, y, -WD)], '#c7b898', '#6f6350', 0.6); continue; }
+    if (cut === 'sw') { if (y > 0 && !wet(x, y - 1)) poly([at(x, y), at(x + 1, y), at(x + 1, y, -WD), at(x, y, -WD)], '#b3a383', '#6f6350', 0.6); continue; }
     if (y > 0 && !wet(x, y - 1)) poly([at(x, y), at(x + 1, y), at(x + 1, y, -WD), at(x, y, -WD)], '#b3a383', '#6f6350', 0.6);
     if (x > 0 && !wet(x - 1, y)) poly([at(x, y), at(x, y + 1), at(x, y + 1, -WD), at(x, y, -WD)], '#c7b898', '#6f6350', 0.6);
   }
@@ -1479,6 +1529,17 @@ function drawGround(part) {
         land.rect(x, y, 1, 1);
       }
     }
+    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+      const cut = bendCut(x, y);
+      if (!cut) continue;
+      const bx = x + (cut[1] === 'e' ? 1 : -1), by = y, t = terrain[bx + by * GRID], h = hash(bx * 97 + by * 41);
+      ctx.fillStyle = t === 3 ? (farm ? CROP_GROUND[cropAt(bx, by)] : PARK[h % 2]) : t === 5 ? ['#b98a5c', '#b3845a', '#c09163'][h % 3] : LOT[h % LOT.length];
+      const tri = new Path2D(), cx = x + 0.5, cy = y + 0.5;
+      CUT_TRI[cut].forEach(([u, v], i) => { const px = cx + (u - 0.5) * 1.02, py = cy + (v - 0.5) * 1.02; i ? tri.lineTo(px, py) : tri.moveTo(px, py); });
+      tri.closePath(); ctx.fill(tri); land.addPath(tri);
+    }
+    // railway strips: grass under the ballast (over water the bridge deck is drawn instead)
+    for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (terrain[x + y * GRID] === 6 && !railWet(x, y)) { const h = hash(x * 97 + y * 41); ctx.fillStyle = LOT[h % LOT.length]; ctx.fillRect(x, y, 1.01, 1.01); land.rect(x, y, 1, 1); }
     ctx.fillStyle = noise(); ctx.fill(land);
     // lot markers so players can see where they may build
     ctx.strokeStyle = 'rgba(255,255,255,0.28)'; ctx.lineWidth = 0.03;
@@ -1540,7 +1601,9 @@ function drawGround(part) {
         if (vt && deg(x, y - 1) >= 3) ctx.fillRect(x + o, y + 0.08, 0.08, 0.18);
       }
     }
+    drawRailBed();
   });
+  drawRailBridgeEdges();
   // 4 · bridge deck edges seen from the front
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
     if (terrain[x + y * GRID] !== 4) continue;
@@ -1600,8 +1663,14 @@ function parkTree(gx, gy, seed) {
   if (mapInfo().desert) { const q = toScreen(gx, gy); return palm(q.x, q.y, 0.85 + (hash(seed) % 30) / 100, seed); }
   const p = toScreen(gx, gy), kind = seed % 6, s = 1 + (hash(seed) % 30) / 100;
   const wind = (weather.wind || 0), sway = Math.sin(time * (1.2 + wind / 15) + seed) * (0.8 + wind / 12);
-  const blob = (dx, dy, r, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.x + dx + sway, p.y + dy, r, 0, 7); ctx.fill(); };
-  const trunk = (h, w = 2.4, col = '#5e4128') => { ctx.fillStyle = col; ctx.fillRect(p.x - w / 2, p.y - h, w, h); };
+  const farm = mapInfo().farm, deep = (c) => farm && c[0] === '#' ? shade(c, -0.12) : c;
+  const blob = (dx, dy, r, col) => {
+    col = deep(col);
+    if (col[0] === '#' && r > 3) { ctx.fillStyle = shade(col, -0.28); ctx.beginPath(); ctx.arc(p.x + dx + sway + r * 0.12, p.y + dy + r * 0.14, r, 0, 7); ctx.fill(); }
+    ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p.x + dx + sway - r * 0.06, p.y + dy - r * 0.06, r * 0.94, 0, 7); ctx.fill();
+  };
+  const trunk = (h, w = 2.4, col = '#5e4128') => { ctx.fillStyle = col; ctx.fillRect(p.x - w / 2, p.y - h, w, h); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(p.x, p.y - h, w / 2, h); };
+  groundShadow(p.x, p.y, (kind === 2 ? 5 : 9) * s);
   if (kind === 0 || kind === 1) {
     // oak / plane tree: wide crown made of several blobs
     trunk(14 * s, 3);
@@ -1775,6 +1844,8 @@ function shrub(gx, gy, r, seed, trunk = false) {
   ctx.fillStyle = 'rgba(20,40,20,0.2)'; ctx.beginPath(); ctx.ellipse(p.x + 1, p.y + 0.5, r, r * 0.45, 0, 0, 7); ctx.fill();
   ctx.fillStyle = ['#3f7a34', '#4a8a3c', '#567f36', '#3b6e3a'][seed % 4];
   ctx.beginPath(); ctx.arc(p.x, y, r, 0, 7); ctx.fill();
+  ctx.strokeStyle = INK; ctx.lineWidth = 0.5; ctx.stroke();
+  ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.arc(p.x + r * 0.3, y + r * 0.3, r * 0.65, 0, 7); ctx.fill();
   if (!lod) { ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.arc(p.x - r * 0.3, y - r * 0.3, r * 0.45, 0, 7); ctx.fill(); }
 }
 
@@ -2130,7 +2201,8 @@ function drawObjects() {
     if (pk === 'bench') items.push({ d: x + y + 1, gx: x + 0.5, gy: y + 0.5, fn: () => parkBench(x, y) });
     if (pk === 'field') fieldItems(items, x, y, h);
   }
-  if (mapInfo().farm) coveredBridges(items);
+  if (mapInfo().farm) { coveredBridges(items); farmSigns(items); }
+  else if (isBelgian()) cityExtras(items);
   // traffic and boats move with the game speed buttons (paused = everything stands still)
   const dt = frameDt * sim.speed;
   const farmMap = mapInfo().farm;
@@ -2154,6 +2226,7 @@ function drawObjects() {
     const fp = ferryPose(f, dt);
     items.push({ d: fp.gx + fp.gy, gx: fp.gx, gy: fp.gy, occ: true, fn: () => drawFerry(fp) });
   }
+  if (isBelgian()) railItems(items, dt);
   for (const b of boats) {
     stepMover(b, dt);
     const pose = curvePose(b, b.t, 0);
@@ -2233,9 +2306,11 @@ function lightLayer() {
 function tree(gx, gy, seed) {
   if (mapInfo().desert) { const q = toScreen(gx, gy); return palm(q.x, q.y, 0.75 + (hash(seed) % 30) / 100, seed); }
   const p = toScreen(gx, gy), s = 0.8 + (hash(seed) % 40) / 100;
-  ctx.fillStyle = '#8b5a2b'; ctx.fillRect(p.x - 1.5, p.y - 10 * s, 3, 10 * s);
+  groundShadow(p.x, p.y, 7 * s);
+  ctx.fillStyle = '#8b5a2b'; ctx.fillRect(p.x - 1.5, p.y - 10 * s, 3, 10 * s); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(p.x, p.y - 10 * s, 1.5, 10 * s);
   const sway = Math.sin(time * (1.5 + (weather.wind || 0) / 12) + seed) * (1.2 + (weather.wind || 0) / 8);
-  ctx.fillStyle = '#5fae55'; ctx.strokeStyle = INK; ctx.lineWidth = 1.1;
+  ctx.fillStyle = shade(mapInfo().farm ? '#4f9448' : '#5fae55', -0.28); ctx.beginPath(); ctx.arc(p.x + sway + 1, p.y - 15 * s, 8 * s, 0, 7); ctx.fill();
+  ctx.fillStyle = mapInfo().farm ? '#4f9448' : '#5fae55'; ctx.strokeStyle = INK; ctx.lineWidth = 1.1;
   ctx.beginPath(); ctx.arc(p.x + sway, p.y - 16 * s, 8 * s, 0, 7); ctx.fill(); ctx.stroke();
   ctx.fillStyle = '#7cc46a'; ctx.beginPath(); ctx.arc(p.x + sway - 2, p.y - 18 * s, 4 * s, 0, 7); ctx.fill();
 }
@@ -2647,7 +2722,7 @@ const VEHICLES = {
     if (!graze) footDust(p.x, p.y, 0.03);
     if (graze && Math.random() < 0.02) particles.push({ x: hd[0], y: hd[1], vx: (Math.random() - 0.5) * 0.4, vy: -0.2, life: 0.5, col: '#9db36a', kind: 'dot', g: 0.02 });
   },
-  // a two-man foot patrol of the (made-up) Oasis Bay guard, drawn in detail:
+  // a two-man foot patrol of the (made-up) Nahr al-Tamr guard, drawn in detail:
   // boots, knee pads, camo trousers, plate carrier with pouches, gloves, slung rifle,
   // helmet with goggles and a radio antenna
   patrol(gx, gy, t) {
@@ -2891,8 +2966,26 @@ const SPRITE_STYLES = { row: 24, flat: 12, apt: 12, office: 10, villa: 10, indus
 const BG_TALL = 1.05;   // ordinary buildings: (almost) true height
 const SPR_W = 90, SPR_H = 230, SPR_OX = 45, SPR_OY = 210, SPR_RES = 3;
 const spriteCache = new Map();
+// the three Belgian cities get geranium window boxes and striped shop awnings on their old houses
+const isBelgian = () => S.map === 'antwerpen' || S.map === 'brussel' || S.map === 'gent';
+// geranium window boxes under the upper windows of some houses, and a striped awning over the shop window
+// on the ground floor of others (the left face is the street side we look at)
+function facadeDetail(cx, cy, f, h, s2) {
+  if (s2 % 3 === 0) for (let r = 1; r < h / 11 - 1; r++) for (const u of [0.2, 0.58]) {
+    const z = 6 + r * 11, q0 = onR(cx, cy, f, u), q1 = onR(cx, cy, f, u + 0.25);
+    poly([[q0[0], q0[1] - z + 0.4], [q1[0], q1[1] - z + 0.4], [q1[0] + 0.6, q1[1] - z + 1.6], [q0[0] + 0.6, q0[1] - z + 1.6]], '#6b4a2b', null);
+    for (let k = 0; k < 4; k++) { const m = lerp(q0, q1, (k + 0.5) / 4); ctx.fillStyle = k % 2 ? '#d8342c' : '#4f8a3c'; ctx.beginPath(); ctx.arc(m[0] + 0.3, m[1] - z - 0.2, 0.75, 0, 7); ctx.fill(); }
+  }
+  if (s2 % 5 === 1) {
+    const cols = [['#2f6b4a', '#f1ece0'], ['#a8322c', '#f1ece0'], ['#2e5a8a', '#f1ece0']][s2 % 3], n = 6, z0 = 11.5, z1 = 9;
+    for (let k = 0; k < n; k++) {
+      const a0 = onL(cx, cy, f, 0.12 + 0.76 * k / n), a1 = onL(cx, cy, f, 0.12 + 0.76 * (k + 1) / n);
+      poly([[a0[0], a0[1] - z0], [a1[0], a1[1] - z0], [a1[0] - 2.2, a1[1] - z1 + 1.2], [a0[0] - 2.2, a0[1] - z1 + 1.2]], cols[k % 2], 'rgba(40,30,20,0.35)', 0.25);
+    }
+  }
+}
 function buildingSprite(def, variant) {
-  const key = def.style + variant + (beigeFor(def) ? ':beige' : '');
+  const key = def.style + variant + (beigeFor(def) ? ':beige' : '') + (isBelgian() ? ':be' : '');
   let sp = spriteCache.get(key);
   if (sp) return sp;
   const c = document.createElement('canvas'); c.width = SPR_W * SPR_RES; c.height = SPR_H * SPR_RES;
@@ -3151,6 +3244,7 @@ const STYLES = {
   },
   station(x, y, def, seed, lit) {
     if (def.centraal) return centraalStation(x, y, lit);
+    if (def.hist) return HIST_STATIONS[def.hist](x, y, lit);
     if (def.plain) {
       const f = 0.84, h = 18;
       box(x, y, f, 0, h, '#cfc6b4');
@@ -3265,7 +3359,7 @@ const STYLES = {
     // waving cloth, in the city's colours
     // Antwerp: the official city flag, red-white-red in 1:3:1 (Wikimedia Commons, "Flag of Antwerp (City).svg")
     const antw = !eu && S.map === 'antwerpen';
-    const stripes = eu ? ['#2f4fa8'] : antw ? ['#da121a', '#ffffff', '#da121a'] : S.map === 'gent' ? ['#1e1f22', '#ffffff'] : S.map === 'oasis' ? ['#2f8f8a', '#f2e3c2', '#c98a3e'] : ['#f2c230', '#2f4fa8'];   // Oasis Bay: made-up sea-sand-dune flag
+    const stripes = eu ? ['#2f4fa8'] : antw ? ['#da121a', '#ffffff', '#da121a'] : S.map === 'gent' ? ['#1e1f22', '#ffffff'] : S.map === 'oasis' ? ['#2f8f8a', '#f2e3c2', '#c98a3e'] : ['#f2c230', '#2f4fa8'];   // Nahr al-Tamr: made-up sea-sand-dune flag
     const ratio = antw ? [1, 3, 1] : stripes.map(() => 1), tot = ratio.reduce((a, c) => a + c, 0);
     const W2 = 16, H2 = 10, wind = 1 + (weather.wind || 0) / 25, n = 8;
     for (let s2 = 0, acc = 0; s2 < stripes.length; acc += ratio[s2], s2++) {
@@ -3650,6 +3744,7 @@ const STYLES = {
         winR(cx, cy, f, 0, 0.58, 0.25, 6 + r * 11, 7, lit && (s2 >> (r + 4)) & 1);
         winL(cx, cy, f, 0, 0.35, 0.3, 6 + r * 11, 7, lit && (s2 >> (r + 7)) & 1);
       }
+      if (isBelgian()) facadeDetail(cx, cy, f, h, s2);
     }
   },
   guild(x, y, def, seed, lit) {
@@ -4026,7 +4121,7 @@ const DETAIL = {
     for (let k = 1; k < 7; k++) { const z = 64 + k * 5, w = 8.3 * (1 - k / 7.3); ctx.beginPath(); ctx.moveTo(x - 10 - w, y - 4 - z); ctx.lineTo(x - 10 - w - 1.2, y - 4 - z - 1); ctx.moveTo(x - 10 + w, y - 4 - z); ctx.lineTo(x - 10 + w + 1.2, y - 4 - z - 1); ctx.stroke(); }
   },
   station(x, y, def, seed, lit) {
-    if (def.plain || def.centraal) return;
+    if (def.plain || def.centraal || def.hist) return;
     // two corner towers with little domes, a huge arched train-shed window and statues on the roof
     for (const q of [onR(x, y, 0.86, 0.08), onR(x, y, 0.86, 0.92)]) {
       box(q[0], q[1] - 2, 0.12, 0, 40, '#d8c9a3');
@@ -4217,11 +4312,11 @@ function drawWeather(dt, night) {
   }
   if (k === 'fog') {
     const g = ctx.createLinearGradient(0, 0, 0, H);
-    g.addColorStop(0, 'rgba(235,238,240,0.15)'); g.addColorStop(0.6, 'rgba(235,238,240,0.42)'); g.addColorStop(1, 'rgba(235,238,240,0.6)');
+    g.addColorStop(0, 'rgba(235,238,240,0.05)'); g.addColorStop(0.6, 'rgba(235,238,240,0.14)'); g.addColorStop(1, 'rgba(235,238,240,0.22)');   // light enough to keep the board readable
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     for (let i = 0; i < 6; i++) {
       const x = ((time * 12 + i * 260) % (W + 500)) - 250;
-      ctx.fillStyle = 'rgba(245,247,248,0.18)'; ctx.beginPath(); ctx.ellipse(x, H * (0.3 + i * 0.11), 300, 40, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = 'rgba(245,247,248,0.09)'; ctx.beginPath(); ctx.ellipse(x, H * (0.3 + i * 0.11), 300, 40, 0, 0, 7); ctx.fill();
     }
   }
   const want = k === 'snow' ? 260 : k === 'rain' ? 380 : k === 'storm' ? 520 : k === 'drizzle' ? 140 : 0;
@@ -4308,7 +4403,7 @@ function postFX(night) {
 }
 
 // =====================================================================================================
-// ---------- Gnadedaal: the Amish farming valley ----------
+// ---------- Friedensdaal: the Amish farming valley ----------
 // Fields instead of parks, farmhouses and barns instead of a city, horse-and-buggy traffic, and people
 // in plain dress at work: quilting, hanging out the wash, raising a barn, ploughing, selling pies.
 // =====================================================================================================
@@ -4428,6 +4523,152 @@ function insideCoveredBridge(m, gx, gy) {
     if (onBridge(ex, ey) && Math.floor(ex) + Math.floor(ey) + 1.02 < gx + gy) return true;
   return false;
 }
+// ---------- roadside things in an Amish valley ----------
+// Only where they belong: a mailbox at every house on the road, a hand-painted stand sign at some farms, a
+// hitching rail with a tied horse at each workshop, and at a few crossroads a yellow buggy warning sign or the
+// phone shanty the neighbours share (there is no telephone in an Amish house).
+const STAND_SIGNS = ['OIER', 'HUNNICH', 'QUILTS', 'ERDBEERE', 'NET SUNNDAAGS', 'EPPELBUTTER', 'BLUMME'];
+function farmSigns(items) {
+  const roadAt = (x, y) => x >= 0 && y >= 0 && x < GRID && y < GRID && terrain[x + y * GRID] === 1;
+  for (const b of buildingsList()) {
+    if (b.type !== 'farmhouse' && b.type !== 'dawdihaus' && b.type !== 'schop') continue;
+    const dir = [[1, 0], [0, 1], [-1, 0], [0, -1]].find(([dx, dy]) => roadAt(b.x + dx, b.y + dy));
+    if (!dir) continue;
+    const [dx, dy] = dir, h = hash(b.id * 13 + 5), side = h % 2 ? 1 : -1;
+    const at = (along, out) => ({ gx: b.x + 0.5 + dx * out - dy * along, gy: b.y + 0.5 + dy * out + dx * along });
+    const add = (q, fn) => items.push({ d: q.gx + q.gy, gx: q.gx, gy: q.gy, fn });
+    if (b.type === 'schop') { const q = at(-side * 0.1, 0.4); add(q, () => hitchRail(q.gx, q.gy, dx, dy, h)); continue; }
+    const m = at(side * 0.34, 0.44); add(m, () => mailbox(m.gx, m.gy, h));
+    if (b.type === 'farmhouse' && h % 3 === 0) { const q = at(-side * 0.3, 0.42); add(q, () => standSign(q.gx, q.gy, STAND_SIGNS[(h >>> 2) % STAND_SIGNS.length])); }
+  }
+  // crossroads: a buggy warning sign on one corner, or the shared phone shanty
+  for (let y = 1; y < GRID - 1; y++) for (let x = 1; x < GRID - 1; x++) {
+    if (!roadAt(x, y)) continue;
+    const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => roadAt(x + dx, y + dy)).length;
+    if (n < 3) continue;
+    const h = hash(x * 31 + y * 977);
+    if (h % 3 === 0) { const gx = x + 1.08, gy = y + 1.08; if (!S.tiles[(x + 1) + (y + 1) * GRID]) items.push({ d: gx + gy, gx, gy, fn: () => buggySign(gx, gy) }); }
+    else if (h % 7 === 1) { const gx = x - 0.25, gy = y + 1.3; if (!S.tiles[(x - 1) + (y + 1) * GRID] && terrain[(x - 1) + (y + 1) * GRID] === 0) items.push({ d: gx + gy, gx, gy, occ: true, fn: () => phoneShanty(gx, gy) }); }
+  }
+}
+// a post with a small box and a red flag
+function mailbox(gx, gy, h) {
+  const p = toScreen(gx, gy);
+  ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 0.4, 2, 0.7, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#7a5a3a'; ctx.fillRect(p.x - 0.4, p.y - 6, 0.8, 6);
+  ctx.fillStyle = h % 4 ? '#2b2d31' : '#e8e4da'; ctx.fillRect(p.x - 2, p.y - 8, 4, 2.2);
+  ctx.beginPath(); ctx.arc(p.x, p.y - 8, 2, Math.PI, 0); ctx.fill();
+  ctx.fillStyle = '#c8202f'; ctx.fillRect(p.x + 1.7, p.y - 10, 0.5, 2.4); ctx.fillRect(p.x + 1.7, p.y - 10, 1.4, 0.9);
+}
+// a hand-painted board on two stakes, black letters on white
+function standSign(gx, gy, text) {
+  const p = toScreen(gx, gy), w = Math.max(9, text.length * 1.9);
+  ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 0.4, w / 2, 0.8, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = '#7a5a3a'; ctx.fillRect(p.x - w / 2 + 1, p.y - 7, 0.7, 7); ctx.fillRect(p.x + w / 2 - 1.7, p.y - 7, 0.7, 7);
+  ctx.fillStyle = '#f4f1e8'; ctx.strokeStyle = 'rgba(40,30,20,0.6)'; ctx.lineWidth = 0.3;
+  ctx.fillRect(p.x - w / 2, p.y - 10.5, w, 4.4); ctx.strokeRect(p.x - w / 2, p.y - 10.5, w, 4.4);
+  ctx.fillStyle = '#1e1f22'; ctx.font = 'bold 3px system-ui, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(text, p.x, p.y - 8.2); ctx.textAlign = 'start'; ctx.textBaseline = 'alphabetic';
+}
+// yellow diamond with a black horse-and-buggy, on a grey post
+function buggySign(gx, gy) {
+  const p = toScreen(gx, gy), cy = p.y - 11;
+  ctx.fillStyle = '#8a8d92'; ctx.fillRect(p.x - 0.35, p.y - 9, 0.7, 9);
+  poly([[p.x, cy - 3.6], [p.x + 3.6, cy], [p.x, cy + 3.6], [p.x - 3.6, cy]], '#f2c230', '#1e1f22', 0.4);
+  ctx.fillStyle = '#1e1f22';
+  ctx.fillRect(p.x - 2.2, cy - 1.2, 1.9, 1.5);                                       // buggy box
+  ctx.beginPath(); ctx.arc(p.x - 1.3, cy + 0.9, 0.6, 0, 7); ctx.fill();             // wheel
+  ctx.fillRect(p.x - 0.2, cy - 0.6, 1.8, 0.7);                                      // horse body
+  ctx.fillRect(p.x + 1.3, cy - 1.4, 0.5, 0.9);                                      // head
+  ctx.fillRect(p.x + 0.1, cy + 0.1, 0.3, 1); ctx.fillRect(p.x + 1.2, cy + 0.1, 0.3, 1);   // legs
+}
+// the phone shanty: a little white shed on the corner with a door, a pitched roof and a bench
+function phoneShanty(gx, gy) {
+  const p = toScreen(gx, gy);
+  const B = box(p.x, p.y, 0.1, 0, 9, '#f1efe6');
+  pitched(B, 3.5, '#4a4642', '#f1efe6');
+  const d0 = onL(p.x, p.y, 0.1, 0.25), d1 = onL(p.x, p.y, 0.1, 0.75);
+  poly([[d0[0], d0[1]], [d1[0], d1[1]], [d1[0], d1[1] - 6], [d0[0], d0[1] - 6]], '#3d5a44', null);
+}
+// a wooden hitching rail with a horse tied to it, outside the workshop
+function hitchRail(gx, gy, dx, dy, h) {
+  const p = toScreen(gx, gy), a = toScreen(gx - dy * 0.22, gy + dx * 0.22), b2 = toScreen(gx + dy * 0.22, gy - dx * 0.22);
+  ctx.fillStyle = '#6e4a2a';
+  for (const q of [a, b2]) ctx.fillRect(q.x - 0.4, q.y - 5, 0.8, 5);
+  ctx.strokeStyle = '#7a5532'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(a.x, a.y - 4.6); ctx.lineTo(b2.x, b2.y - 4.6); ctx.stroke();
+  const e = toScreen(gx + dx * 0.25, gy + dy * 0.25), dd = unit2([b2.x - a.x, b2.y - a.y]);
+  horse(e.x, e.y, { d: dd, ...pickHorse(DRIVING_HORSES, h * 0.37), moving: false, s: 0.8 });
+}
+const unit2 = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, v[1] / l]; };
+// ---------- street extras in the Belgian cities ----------
+// A few tram and bus shelters on straight streets (De Lijn's yellow stop sign in Antwerpen and Gent, STIB's red
+// one in Brussel), and in Gent the open tour boats moored along the quays of the canals. Fixed spots, never on a lot.
+function cityExtras(items) {
+  const T = (x, y) => (x >= 0 && y >= 0 && x < GRID && y < GRID ? terrain[x + y * GRID] : -1);
+  const stib = S.map === 'brussel', boats = [];
+  for (let y = 1; y < GRID - 1; y++) for (let x = 1; x < GRID - 1; x++) {
+    const t = T(x, y), h = hash(x * 53 + y * 1291 + 7);
+    if (t === 1 && h % 19 === 0) {
+      const alongX = T(x - 1, y) === 1 && T(x + 1, y) === 1 && T(x, y - 1) !== 1 && T(x, y + 1) !== 1;
+      const alongY = T(x, y - 1) === 1 && T(x, y + 1) === 1 && T(x - 1, y) !== 1 && T(x + 1, y) !== 1;
+      if (!alongX && !alongY) continue;
+      if (rail() && rail().tiles.has(x + y * GRID)) continue;
+      // the shelter stands on the pavement edge on the side that has a lot (not water)
+      const [px, py] = alongX ? [0, T(x, y + 1) === 0 ? 1 : -1] : [T(x + 1, y) === 0 ? 1 : -1, 0];
+      if (T(x + px, y + py) !== 0) continue;
+      const gx = x + 0.5 + px * 0.44, gy = y + 0.5 + py * 0.44;
+      items.push({ d: gx + gy, gx, gy, fn: () => stopShelter(gx, gy, alongX, stib) });
+    } else if (t === 2 && S.map === 'gent' && h % 7 === 0 && boats.length < 4) {
+      // moored against one quay, never two in a row: at least five tiles from the last boat
+      const q = [[-1, 0], [1, 0], [0, -1], [0, 1]].find(([dx, dy]) => T(x + dx, y + dy) === 0);
+      if (!q || bendCut(x, y) || boats.some(([bx, by]) => Math.max(Math.abs(bx - x), Math.abs(by - y)) < 5)) continue;
+      boats.push([x, y]);
+      const quayX = q[0] !== 0, gx = x + 0.5 + q[0] * 0.24, gy = y + 0.5 + q[1] * 0.24;
+      items.push({ d: gx + gy, gx, gy, fn: () => touringBoat(gx, gy, quayX ? 'y' : 'x', h) });
+    }
+  }
+}
+// a glass shelter with a dark roof and a bench, and the stop sign on its pole beside it
+function stopShelter(gx, gy, alongX, stib) {
+  const pt = frameOf(gx, gy, { axis: alongX ? 'x' : 'y' }, 0.32, 0.06);
+  ctx.fillStyle = 'rgba(0,0,0,0.14)'; const p = toScreen(gx, gy); ctx.beginPath(); ctx.ellipse(p.x, p.y + 0.5, 7, 2, 0, 0, 7); ctx.fill();
+  poly([pt(-1, -1, 0), pt(1, -1, 0), pt(1, -1, 9), pt(-1, -1, 9)], 'rgba(200,228,238,0.8)', '#3a3d42', 0.6);   // back glass
+  poly([pt(-1, -1, 9.6), pt(1, -1, 9.6), pt(1, 1, 9.6), pt(-1, 1, 9.6)], '#4a4e55', '#9a9ea5', 0.5);                            // roof
+  poly([pt(-0.7, -0.6, 2.6), pt(0.7, -0.6, 2.6), pt(0.7, 0.2, 2.6), pt(-0.7, 0.2, 2.6)], '#7a5a3a', null);          // bench
+  for (const u of [-1, 1]) { const a = pt(u, -1, 0), b = pt(u, -1, 9.6); ctx.strokeStyle = '#4a4e55'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+  const s0 = pt(1.5, 0.6, 0), s1 = pt(1.5, 0.6, 12);
+  ctx.strokeStyle = '#8a8d92'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s1[0], s1[1]); ctx.stroke();
+  ctx.fillStyle = stib ? '#d71a21' : '#ffd200'; ctx.fillRect(s1[0] - 1.6, s1[1] - 1, 3.2, 2.6);
+  ctx.fillStyle = stib ? '#ffffff' : '#1e1f22'; ctx.fillRect(s1[0] - 1, s1[1] - 0.2, 2, 0.5);
+}
+// Gent's open canal tour boat: a low dark hull with a white rub stripe, rows of benches with a few
+// passengers on them and the skipper standing at the wheel in the stern
+function touringBoat(gx, gy, axis, h) {
+  const pt = frameOf(gx, gy, { axis }, 0.4, 0.12), hull = ['#1f3b5a', '#5a2a2a', '#2c4a3a'][h % 3];
+  const ring = (z, k = 1) => [pt(-1, -k, z), pt(0.85, -k, z), pt(1.15, 0, z), pt(0.85, k, z), pt(-1, k, z)];
+  poly(ring(0, 1.15), 'rgba(20,40,60,0.25)', null);
+  vbox(pt, -1, 0.85, 0, 3, hull);
+  poly([pt(0.85, -1, 0), pt(1.15, 0, 0), pt(1.15, 0, 3), pt(0.85, -1, 3)], shade(hull, 0.8), null);
+  poly([pt(0.85, 1, 0), pt(1.15, 0, 0), pt(1.15, 0, 3), pt(0.85, 1, 3)], shade(hull, 0.9), null);
+  ctx.strokeStyle = 'rgba(245,242,232,0.9)'; ctx.lineWidth = 0.5; ctx.beginPath();
+  for (const [i, q] of [pt(-1, 1, 2.2), pt(0.85, 1, 2.2), pt(1.15, 0, 2.2)].entries()) i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]);
+  ctx.stroke();
+  poly(ring(3, 0.85), '#d9c9a4', 'rgba(40,30,20,0.5)', 0.3);
+  // benches front to back by screen depth, each a seat back; one in three seats has someone on it
+  const rows = [];
+  for (let k = 0; k < 5; k++) for (const v of [-0.45, 0.45]) rows.push({ u: -0.55 + k * 0.32, v });
+  rows.sort((p, q) => pt(p.u, p.v, 0)[1] - pt(q.u, q.v, 0)[1]);
+  const coats = ['#c0392b', '#2e5a8a', '#e0b030', '#3a3d42', '#6a8a4a', '#e8e4da'];
+  rows.forEach(({ u, v }, i) => {
+    const r = hash(h + i * 31);
+    if (r % 3 === 0) { const q = pt(u, v, 3); ctx.fillStyle = coats[r % coats.length]; ctx.fillRect(q[0] - 1, q[1] - 3.6, 2, 2.6); ctx.fillStyle = '#e8c4a0'; ctx.beginPath(); ctx.arc(q[0], q[1] - 4.4, 0.9, 0, 7); ctx.fill(); }
+    poly([pt(u - 0.05, v - 0.32, 3), pt(u - 0.05, v + 0.32, 3), pt(u - 0.05, v + 0.32, 4.6), pt(u - 0.05, v - 0.32, 4.6)], '#7a5a3a', 'rgba(30,20,10,0.5)', 0.25);
+  });
+  // the skipper at the wheel in the stern
+  const sk = pt(-0.86, 0, 3); ctx.fillStyle = '#2b2d31'; ctx.fillRect(sk[0] - 1, sk[1] - 5.4, 2, 5.4);
+  ctx.fillStyle = '#e8c4a0'; ctx.beginPath(); ctx.arc(sk[0], sk[1] - 6.3, 1, 0, 7); ctx.fill();
+  ctx.fillStyle = '#f1ece0'; ctx.fillRect(sk[0] - 1.1, sk[1] - 7.4, 2.2, 0.7);
+}
 function coveredBridges(items) {
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
     if (terrain[x + y * GRID] !== 4) continue;
@@ -4539,7 +4780,9 @@ function horse(x, y, o) {
     const sw = mov ? Math.sin(ph + pair * Math.PI) : 0, lift = mov ? Math.max(0, Math.cos(ph + pair * Math.PI)) * 1.6 : 0;
     const top = at(u, 6, near ? 0.8 : -0.8), knee = at(u + sw * 0.8, 3 + lift * 0.6, near ? 0.8 : -0.8), foot = at(u + sw * 1.8, lift, near ? 0.8 : -0.8);
     ctx.strokeStyle = near ? col : shade(col, -0.3); ctx.lineWidth = 1.25 * s; ctx.lineCap = 'round';
-    ctx.beginPath(); ctx.moveTo(top[0], top[1]); ctx.lineTo(knee[0], knee[1]); ctx.lineTo(foot[0], foot[1]); ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.beginPath(); ctx.moveTo(top[0], top[1]); ctx.lineTo(knee[0], knee[1]); ctx.lineTo(foot[0], foot[1]); ctx.stroke();
+    if (o.socks) { ctx.strokeStyle = near ? '#efe9df' : '#cfc9bf'; ctx.lineWidth = 1.35 * s; ctx.beginPath(); ctx.moveTo(lerp(knee, foot, 0.35)[0], lerp(knee, foot, 0.35)[1]); ctx.lineTo(foot[0], foot[1]); ctx.stroke(); }
+    ctx.lineCap = 'butt';
     ctx.fillStyle = '#1e1a16'; ctx.fillRect(foot[0] - 0.7 * s, foot[1] - 0.6 * s, 1.4 * s, 0.7 * s);
   };
   // far legs first, then body, then near legs (diagonal pairs move together: a trot)
@@ -4554,6 +4797,7 @@ function horse(x, y, o) {
   poly([n0, h0, h1, n1], col, null);
   const hd = at(9.2, 11.2), nod = mov ? Math.sin(ph) * 0.15 : 0;
   ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(hd[0], hd[1], (o.mule ? 2.6 : 2.8) * s, 1.25 * s, ang + (dx > 0 ? 0.65 : -0.65) + nod, 0, 7); ctx.fill();
+  if (o.blaze) { const b0 = at(8.6, 12.1), b1 = at(10.4, 10.3); ctx.strokeStyle = '#f2ede4'; ctx.lineWidth = 0.55 * s; ctx.beginPath(); ctx.moveTo(b0[0], b0[1]); ctx.lineTo(b1[0], b1[1]); ctx.stroke(); }
   const mz = at(10.8, 9.9); ctx.fillStyle = shade(col, -0.35); ctx.beginPath(); ctx.ellipse(mz[0], mz[1], 0.9 * s, 0.75 * s, 0, 0, 7); ctx.fill();
   const ear = at(7.9, o.mule ? 15.2 : 14); ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(ear[0], ear[1], 0.45 * s, (o.mule ? 1.8 : 1.1) * s, dx > 0 ? 0.3 : -0.3, 0, 7); ctx.fill();
   // mane (blond on the big Belgian draft horses)
@@ -4575,94 +4819,258 @@ function spokedWheel(c, r, fwd, col = '#2a2420', n = 10) {
   ctx.stroke(); ctx.fillStyle = col; ctx.beginPath(); ctx.arc(c[0], c[1], 0.6, 0, 7); ctx.fill();
 }
 const HORSE_COLS = ['#6b3f22', '#2e2420', '#8a4b25', '#4a3020', '#5b3a26'];
+// Horse types with their odds. Buggies are pulled by light driving horses, mostly Standardbreds bought off the
+// racetrack; wagons by a matched team of draft horses (Belgians above all) and now and then a pair of mules.
+const DRIVING_HORSES = [
+  [30, { col: '#6b3f22', mane: '#1e1a16' }],                    // bay Standardbred
+  [22, { col: '#4a3020', mane: '#1a1512' }],                    // dark bay
+  [14, { col: '#26211e' }],                                     // black
+  [12, { col: '#8a4b25', blaze: true }],                        // chestnut with a blaze
+  [10, { col: '#5b3a26', socks: true }],                        // brown with white socks
+  [7, { col: '#8a5a2e', mane: '#2a1e16', blaze: true, socks: true }],   // Morgan type
+  [5, { col: '#9a9792', mane: '#d8d6d0' }],                     // grey
+];
+const DRAFT_HORSES = [
+  [50, { col: '#a8642e', mane: '#ead8a8', blaze: true, socks: true, s: 1.02 }],   // sorrel Belgian, flaxen mane
+  [12, { col: '#b8805a', mane: '#ead8a8', socks: true, s: 1.02 }],                // strawberry roan Belgian
+  [16, { col: '#26211e', s: 1.05 }],                                              // black Percheron
+  [12, { col: '#8f9294', mane: '#4a4d50', s: 1.05 }],                             // dapple grey Percheron
+  [10, { col: '#6b5040', mane: '#3a2a20', mule: true, s: 0.9 }],                  // mules
+];
+function pickHorse(list, seed) {
+  const r = (((Math.sin(seed * 12.9898 + 4.1) * 43758.5453) % 1) + 1) % 1;
+  let w = r * list.reduce((n, [x]) => n + x, 0);
+  for (const [x, o] of list) { if ((w -= x) < 0) return o; }
+  return list[0][1];
+}
 Object.assign(VEHICLES, {
   // the Lancaster grey-top buggy: grey canvas body on a black frame, big thin spoked wheels, the orange slow-moving
   // triangle at the back, battery lamps and amber flashers at night, and a trotting horse in black harness
+  // horse and buggy. About half have the grey canvas top (a family carriage); the others are open buggies
+  // with the driver, and sometimes his wife in her bonnet, sitting on the bench in plain sight.
   buggy(gx, gy, t) {
     const fwd = t.dir > 0 ? 1 : -1, pt = frameOf(gx, gy, t, 0.5, 0.17), p = toScreen(gx, gy), d0 = unit(pt), d = [d0[0] * fwd, d0[1] * fwd];
     const a = fwd > 0 ? -1 : 0.12, b = fwd > 0 ? -0.12 : 1, front = fwd > 0 ? b : a, rear = fwd > 0 ? a : b;
     const trot = time * 9 * (t.v ?? 1) + t.seed * 3, moving = (t.v ?? 1) > 0.15;
+    const roof = Math.floor(t.seed * 11) % 2 === 0, wife = t.seed % 2 > 1, shirt = PLAIN_SHIRT[Math.floor(t.seed) % PLAIN_SHIRT.length];
+    const du0 = front - fwd * 0.42, du1 = front - fwd * 0.08, seat = pt((du0 + du1) / 2, 1, 6);
+    // shafts and horse: drawn first when the buggy drives away from us (the horse is then behind it), else last
+    const shaftsAndHorse = () => {
+      ctx.strokeStyle = '#2a2420'; ctx.lineWidth = 0.5;
+      for (const v of [-0.55, 0.55]) { const s2 = pt(front, v, 4.4), e = pt(fwd * 0.62, v * 0.9, 6.2); ctx.beginPath(); ctx.moveTo(s2[0], s2[1]); ctx.lineTo(e[0], e[1]); ctx.stroke(); }
+      const hx = pt(fwd * 0.5, 0, 0);
+      horse(hx[0], hx[1], { d, ...pickHorse(DRIVING_HORSES, t.seed), ph: trot, moving, s: 0.85 });
+    };
+    const away = pt(fwd * 0.5, 0, 0)[1] < p.y;
     ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.ellipse(p.x - d[0] * 4, p.y + 1, 13, 4.4, 0, 0, 7); ctx.fill();
+    if (away) shaftsAndHorse();
     // far-side wheels
     for (const [u, r] of [[rear + fwd * 0.18, 3.9], [front - fwd * 0.16, 3.3]]) spokedWheel(pt(u, -1.1, r), r, fwd, '#3a3330');
-    // body: black lower box, grey canvas top, a little lighter roof with a rounded edge
-    vbox(pt, a, b, 3, 5.6, '#232326');
-    vbox(pt, a, b, 5.6, 11.4, '#8c8d8a');
-    poly([pt(a - 0.02, -1.05, 11.4), pt(b + 0.02, -1.05, 11.4), pt(b + 0.02, 1.05, 11.4), pt(a - 0.02, 1.05, 11.4)], '#a4a5a1', 'rgba(40,40,40,0.5)', 0.4);
-    // open sliding door on the near side with the driver (black hat, beard) and sometimes his wife in her bonnet
-    const du0 = front - fwd * 0.42, du1 = front - fwd * 0.08;
-    poly([pt(du0, 1.01, 5.8), pt(du1, 1.01, 5.8), pt(du1, 1.01, 10.6), pt(du0, 1.01, 10.6)], '#1d1a17', null);
-    const seat = pt((du0 + du1) / 2, 1, 6);
-    ctx.save(); ctx.beginPath(); const q = [pt(du0, 1.01, 5.8), pt(du1, 1.01, 5.8), pt(du1, 1.01, 10.6), pt(du0, 1.01, 10.6)]; ctx.moveTo(q[0][0], q[0][1]); q.slice(1).forEach((v) => ctx.lineTo(v[0], v[1])); ctx.clip();
-    if (t.seed % 2 > 1) { ctx.fillStyle = '#4b2e5a'; ctx.fillRect(seat[0] - fwd * 1.8 - 1, seat[1] - 2.8, 2, 3); ctx.fillStyle = '#16171a'; ctx.beginPath(); ctx.arc(seat[0] - fwd * 1.8, seat[1] - 3.6, 1.15, 0, 7); ctx.fill(); }
-    ctx.fillStyle = PLAIN_SHIRT[Math.floor(t.seed) % PLAIN_SHIRT.length]; ctx.fillRect(seat[0] + fwd * 0.6 - 1.1, seat[1] - 3, 2.2, 3.2);
-    ctx.fillStyle = '#f0c9a4'; ctx.beginPath(); ctx.arc(seat[0] + fwd * 0.6, seat[1] - 4, 1.05, 0, 7); ctx.fill();
-    ctx.fillStyle = '#6a4a30'; ctx.beginPath(); ctx.ellipse(seat[0] + fwd * 0.9, seat[1] - 3, 0.8, 1, 0, 0, Math.PI); ctx.fill();
-    ctx.fillStyle = '#16171a'; ctx.beginPath(); ctx.ellipse(seat[0] + fwd * 0.6, seat[1] - 4.9, 1.9, 0.5, 0, 0, 7); ctx.fill(); ctx.fillRect(seat[0] + fwd * 0.6 - 0.9, seat[1] - 6.2, 1.8, 1.3);
-    ctx.restore();
-    // small rear side window and the canvas seams
-    poly([pt(rear + fwd * 0.12, 1.01, 8), pt(rear + fwd * 0.3, 1.01, 8), pt(rear + fwd * 0.3, 1.01, 10), pt(rear + fwd * 0.12, 1.01, 10)], '#3a3a3c', null);
-    ctx.strokeStyle = 'rgba(40,40,40,0.35)'; ctx.lineWidth = 0.3; const s0 = pt(du0 - fwd * 0.05, 1.01, 5.6), s1 = pt(du0 - fwd * 0.05, 1.01, 11.4); ctx.beginPath(); ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s1[0], s1[1]); ctx.stroke();
+    let hand;   // where the driver's hands are, for the reins
+    if (roof) {
+      // black lower box, grey canvas top, a little lighter roof with a rounded edge
+      vbox(pt, a, b, 3, 5.6, '#232326');
+      vbox(pt, a, b, 5.6, 11.4, '#8c8d8a');
+      poly([pt(a - 0.02, -1.05, 11.4), pt(b + 0.02, -1.05, 11.4), pt(b + 0.02, 1.05, 11.4), pt(a - 0.02, 1.05, 11.4)], '#a4a5a1', 'rgba(40,40,40,0.5)', 0.4);
+      // open sliding door on the near side with the driver (black hat, beard) and sometimes his wife in her bonnet
+      const q = [pt(du0, 1.01, 5.8), pt(du1, 1.01, 5.8), pt(du1, 1.01, 10.6), pt(du0, 1.01, 10.6)];
+      poly(q, '#1d1a17', null);
+      ctx.save(); ctx.beginPath(); ctx.moveTo(q[0][0], q[0][1]); q.slice(1).forEach((v) => ctx.lineTo(v[0], v[1])); ctx.clip();
+      if (wife) { ctx.fillStyle = '#4b2e5a'; ctx.fillRect(seat[0] - fwd * 1.8 - 1, seat[1] - 2.8, 2, 3); ctx.fillStyle = '#16171a'; ctx.beginPath(); ctx.arc(seat[0] - fwd * 1.8, seat[1] - 3.6, 1.15, 0, 7); ctx.fill(); }
+      ctx.fillStyle = shirt; ctx.fillRect(seat[0] + fwd * 0.6 - 1.1, seat[1] - 3, 2.2, 3.2);
+      ctx.fillStyle = '#f0c9a4'; ctx.beginPath(); ctx.arc(seat[0] + fwd * 0.6, seat[1] - 4, 1.05, 0, 7); ctx.fill();
+      ctx.fillStyle = '#6a4a30'; ctx.beginPath(); ctx.ellipse(seat[0] + fwd * 0.9, seat[1] - 3, 0.8, 1, 0, 0, Math.PI); ctx.fill();
+      ctx.fillStyle = '#16171a'; ctx.beginPath(); ctx.ellipse(seat[0] + fwd * 0.6, seat[1] - 4.9, 1.9, 0.5, 0, 0, 7); ctx.fill(); ctx.fillRect(seat[0] + fwd * 0.6 - 0.9, seat[1] - 6.2, 1.8, 1.3);
+      ctx.restore();
+      // small rear side window and the canvas seam
+      poly([pt(rear + fwd * 0.12, 1.01, 8), pt(rear + fwd * 0.3, 1.01, 8), pt(rear + fwd * 0.3, 1.01, 10), pt(rear + fwd * 0.12, 1.01, 10)], '#3a3a3c', null);
+      ctx.strokeStyle = 'rgba(40,40,40,0.35)'; ctx.lineWidth = 0.3; const s0 = pt(du0 - fwd * 0.05, 1.01, 5.6), s1 = pt(du0 - fwd * 0.05, 1.01, 11.4); ctx.beginPath(); ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s1[0], s1[1]); ctx.stroke();
+      if (fwd > 0) poly([pt(b + 0.01, -0.8, 6.4), pt(b + 0.01, 0.8, 6.4), pt(b + 0.01, 0.8, 10.4), pt(b + 0.01, -0.8, 10.4)], '#56606a', null);   // windshield
+      hand = [seat[0] + fwd * 1.4, seat[1] - 2];
+    } else {
+      // open buggy: a low black body, a bench with a backrest, and a curved dash board at the front
+      vbox(pt, a, b, 3, 5.6, '#232326');
+      const bk = fwd > 0 ? a + 0.1 : b - 0.24;   // backrest near the back of the body
+      vbox(pt, bk, bk + 0.1, 5.6, 8.4, '#2c2c30');
+      poly([pt(a, -1, 5.6), pt(b, -1, 5.6), pt(b, 1, 5.6), pt(a, 1, 5.6)], '#3a3a3e', 'rgba(20,20,20,0.5)', 0.3);
+      // the people sit on the bench: hips at seat height, the near body panel drawn again over their legs
+      const sp = (fwd > 0 ? a + 0.42 : b - 0.42);
+      // seated: only the body above the hips shows, and the lap points forward along the bench
+      const seated = (q, o, lap) => {
+        const hipY = q[1] - 5.6 * 0.85;
+        ctx.save(); ctx.beginPath(); ctx.rect(q[0] - 30, hipY - 40, 60, 40.4); ctx.clip(); folk(q[0], q[1], { s: 0.85, dir: fwd, pose: 'stand', ...o }); ctx.restore();
+        const k0 = pt(sp, o.v, 6.2), k1 = pt(sp + fwd * 0.16, o.v, 6.2); ctx.strokeStyle = lap; ctx.lineWidth = 1.5; ctx.lineCap = 'round';
+        ctx.beginPath(); ctx.moveTo(k0[0], k0[1]); ctx.lineTo(k1[0], k1[1]); ctx.stroke(); ctx.lineCap = 'butt';
+      };
+      if (wife) { const dr = PLAIN_DRESS[Math.floor(t.seed * 3) % PLAIN_DRESS.length]; seated(pt(sp, -0.45, 1.4), { woman: true, bonnet: true, dress: dr, v: -0.45 }, dr); }
+      const m = pt(sp, 0.4, 1.4);
+      seated(m, { beard: true, hat: 'black', shirt, reins: true, v: 0.4 }, '#1e1f22');
+      poly([pt(a, 1, 3), pt(b, 1, 3), pt(b, 1, 5.6), pt(a, 1, 5.6)], '#26262a', 'rgba(10,10,10,0.5)', 0.3);
+      const df = fwd > 0 ? b : a, dt2 = df - fwd * 0.04;
+      poly([pt(df, -1, 5.6), pt(df, 1, 5.6), pt(dt2, 1, 7.4), pt(dt2, -1, 7.4)], '#1f1f22', 'rgba(10,10,10,0.6)', 0.3);
+      hand = [m[0] + fwd * 1.6, m[1] - 6.2];
+    }
     // back: slow-moving-vehicle triangle and red reflectors (only when the back faces us)
     if (fwd < 0) {
-      const c = pt(b + 0.01, 0, 7.6);
+      const c = pt(b + 0.01, 0, roof ? 7.6 : 6.4);
       ctx.fillStyle = '#c8202f'; ctx.beginPath(); ctx.moveTo(c[0], c[1] - 3.1); ctx.lineTo(c[0] + 2.8, c[1] + 1.8); ctx.lineTo(c[0] - 2.8, c[1] + 1.8); ctx.fill();
       ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.moveTo(c[0], c[1] - 1.7); ctx.lineTo(c[0] + 1.6, c[1] + 1.1); ctx.lineTo(c[0] - 1.6, c[1] + 1.1); ctx.fill();
       for (const v of [-0.8, 0.8]) { const r = pt(b + 0.01, v, 4.4); ctx.fillStyle = '#d42a2a'; ctx.beginPath(); ctx.arc(r[0], r[1], 0.6, 0, 7); ctx.fill(); }
-    } else {
-      // front: the dash with the windshield
-      poly([pt(b + 0.01, -0.8, 6.4), pt(b + 0.01, 0.8, 6.4), pt(b + 0.01, 0.8, 10.4), pt(b + 0.01, -0.8, 10.4)], '#56606a', null);
     }
     // near-side wheels: big at the back, smaller at the front, thin steel rims
     for (const [u, r] of [[rear + fwd * 0.18, 3.9], [front - fwd * 0.16, 3.3]]) spokedWheel(pt(u, 1.1, r), r, fwd);
-    // shafts out to the horse, then the horse
-    const hx = pt(fwd * 0.5, 0, 0);
-    ctx.strokeStyle = '#2a2420'; ctx.lineWidth = 0.5;
-    for (const v of [-0.55, 0.55]) { const s2 = pt(front, v, 4.4), e = pt(fwd * 0.62, v * 0.9, 6.2); ctx.beginPath(); ctx.moveTo(s2[0], s2[1]); ctx.lineTo(e[0], e[1]); ctx.stroke(); }
-    horse(hx[0], hx[1], { d, col: HORSE_COLS[Math.floor(t.seed * 7) % HORSE_COLS.length], ph: trot, moving, s: 0.85 });
+    if (!away) shaftsAndHorse();
     // reins from the driver to the bit
-    const rn = pt(fwd * 0.95, 0.1, 9.2); ctx.strokeStyle = '#2a1e16'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(seat[0] + fwd * 1.4, seat[1] - 2); ctx.quadraticCurveTo((seat[0] + rn[0]) / 2, (seat[1] + rn[1]) / 2 + 1.5, rn[0], rn[1]); ctx.stroke();
+    const rn = pt(fwd * 0.95, 0.1, 9.2); ctx.strokeStyle = '#2a1e16'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(hand[0], hand[1]); ctx.quadraticCurveTo((hand[0] + rn[0]) / 2, (hand[1] + rn[1]) / 2 + 1.5, rn[0], rn[1]); ctx.stroke();
     if (night()) {
-      for (const v of [-0.95, 0.95]) { const l = pt(front, v, 10); glow(l, 7, LIGHT.head, 0.5); ctx.fillStyle = '#fff6d8'; ctx.fillRect(l[0] - 0.6, l[1] - 0.6, 1.2, 1.2); }
-      if (Math.floor(time * 2.5 + t.seed) % 2) for (const v of [-0.95, 0.95]) glow(pt(rear, v, 11), 6, LIGHT.amber, 0.75);
+      for (const v of [-0.95, 0.95]) { const l = pt(front, v, roof ? 10 : 8); glow(l, 7, LIGHT.head, 0.5); ctx.fillStyle = '#fff6d8'; ctx.fillRect(l[0] - 0.6, l[1] - 0.6, 1.2, 1.2); }
+      if (Math.floor(time * 2.5 + t.seed) % 2) for (const v of [-0.95, 0.95]) glow(pt(rear, v, roof ? 11 : 7), 6, LIGHT.amber, 0.75);
     }
   },
   // a flat hay wagon with steel wheels, piled with hay, a farmer and his boy up front, two blond-maned Belgian draft horses
+  // open farm wagon (spring wagon): a deep bed with thick plank sides, a tailboard and a dash, a box seat with a
+  // backrest up front, and a load you can see. Every board is a real slab, so the bed reads as a box from any side.
   wagon(gx, gy, t) {
     const fwd = t.dir > 0 ? 1 : -1, pt = frameOf(gx, gy, t, 0.5, 0.24), p = toScreen(gx, gy), d0 = unit(pt), d = [d0[0] * fwd, d0[1] * fwd];
     const a = fwd > 0 ? -1 : 0.05, b = fwd > 0 ? -0.05 : 1, front = fwd > 0 ? b : a, rear = fwd > 0 ? a : b, trot = time * 6 * (t.v ?? 1) + t.seed * 3;
+    const edge = 'rgba(40,25,15,0.5)', wood = '#9a6c3c', T = 0.14, Tu = 0.05, Z0 = 4, ZS = 7.6;
+    // a slab: a box between two u and two v values; its side faces are painted back to front, then the top
+    const slab = (u0, u1, v0, v1, z0, z1, col) => {
+      const c = [[u0, v0], [u1, v0], [u1, v1], [u0, v1]], faces = [];
+      for (let k = 0; k < 4; k++) { const [ua, va] = c[k], [ub, vb] = c[(k + 1) % 4], q = [pt(ua, va, z0), pt(ub, vb, z0), pt(ub, vb, z1), pt(ua, va, z1)];
+        faces.push({ q, y: (q[0][1] + q[1][1]) / 2, x: (q[0][0] + q[1][0]) / 2 }); }
+      faces.sort((f1, f2) => f1.y - f2.y);
+      faces.forEach((f2, k) => poly(f2.q, shade(col, f2.x < p.x ? -0.12 : -0.24), edge, 0.3));
+      poly(c.map(([u, v]) => pt(u, v, z1)), shade(col, 0.1), edge, 0.3);
+    };
+    // the team: drawn first when it walks away from us (then it is behind the wagon), else last
+    const breed = pickHorse(DRAFT_HORSES, t.seed);
+    // about four wagons in ten have a single horse between two shafts; the rest a pair on a pole with a neck yoke.
+    // Each horse pulls on two leather traces from its collar to a singletree bar at the front of the wagon.
+    const single = Math.floor(t.seed * 13) % 5 < 2;
+    const team = () => {
+      const hs = single ? [0] : [-0.5, 0.5], sc = breed.s || 0.95;
+      // a point on a horse in its own frame (same as horse(): u forward, z up, v toward us)
+      const on = (hp, u, z, v) => [hp[0] + (d[0] * u - d[1] * v * 0.5) * sc, hp[1] + (d[1] * u + d[0] * v * 0.5) * sc - z * sc];
+      const line = (q0, q1, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.stroke(); };
+      const leather = '#2a1e16', woodD = '#5e3e22';
+      const s0 = fwd > 0 ? b - 0.36 : a + 0.12, hand = pt(s0 + 0.11, 0.38, 10.2);
+      const parts = hs.map((v) => ({ v, hp: pt(fwd * 0.55, v, 0) }));
+      // singletrees: a short wooden bar across the front of the wagon behind each horse
+      for (const { v } of parts) line(pt(front + fwd * 0.03, v - 0.28, 4.3), pt(front + fwd * 0.03, v + 0.28, 4.3), woodD, 0.8);
+      if (!single) line(pt(front, 0, 3.6), pt(fwd * 0.62, 0, 8.4), woodD, 0.9);   // the pole runs between the pair to the yoke
+      parts.forEach(({ v, hp }, i) => {
+        const far = (side) => {
+          const sgn = side ? 1 : -1;
+          line(pt(front + fwd * 0.03, v + sgn * 0.26, 4.3), on(hp, 4.8, 8.2, sgn * 1.3), leather, 0.45);   // trace
+          if (single) line(pt(front, sgn * 0.42, 4.2), on(hp, 6.4, 8.8, sgn * 1.5), woodD, 0.7);        // shaft
+        };
+        far(false);
+        horse(hp[0], hp[1], { d, ...breed, ph: trot + v * 2, moving: (t.v ?? 1) > 0.15, s: sc });
+        far(true);
+        line(hand, on(hp, 9.6, 11.4, 0), leather, 0.3);                                                  // reins to the bit
+      });
+      if (!single) line(on(parts[0].hp, 6, 9, 0), on(parts[1].hp, 6, 9, 0), woodD, 0.8);               // neck yoke
+    };
+    const away = pt(fwd * 0.55, 0, 0)[1] < p.y;
     ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.ellipse(p.x - d[0] * 4, p.y + 1, 15, 5, 0, 0, 7); ctx.fill();
-    for (const u of [rear + fwd * 0.15, front - fwd * 0.15]) spokedWheel(pt(u, -1.05, 2.6), 2.6, fwd, '#4a4540', 8);
-    vbox(pt, a, b, 2.6, 4, '#8a6236');
-    // the load of hay: a loaf-shaped pile on the bed, lumpy on top, with loose strands hanging over the sides
-    const hA = fwd > 0 ? a + 0.06 : a + 0.3, hB = fwd > 0 ? b - 0.3 : b - 0.06;
-    vbox(pt, hA, hB, 4, 9, '#d9c46a');
-    for (let k = 0; k <= 4; k++) { const u = hA + (hB - hA) * k / 4, q = pt(u, 0.2, 9.3); ctx.fillStyle = k % 2 ? '#e6d27e' : '#dcc770'; ctx.beginPath(); ctx.ellipse(q[0], q[1], 4.2, 2.4, 0, 0, 7); ctx.fill(); }
-    ctx.strokeStyle = '#b9a34e'; ctx.lineWidth = 0.35; ctx.beginPath();
-    for (let k = 0; k < 10; k++) { const u = hA + (hB - hA) * (k + 0.5) / 10, q = pt(u, 1.02, 4.5 + (k % 3)); ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0] + (k % 2 ? 0.8 : -0.6), q[1] + 2.2); }
+    if (away) team();
+    for (const [u, r] of [[rear + fwd * 0.17, 3.2], [front - fwd * 0.17, 2.7]]) spokedWheel(pt(u, -1.1, r), r, fwd, '#4a4540', 10);
+    // undercarriage and the floor
+    vbox(pt, a + 0.04, b - 0.04, 3.2, Z0, '#5e3e22');
+    poly([pt(a, -1, Z0), pt(b, -1, Z0), pt(b, 1, Z0), pt(a, 1, Z0)], '#b88a55', edge, 0.3);
+    ctx.strokeStyle = 'rgba(90,60,30,0.45)'; ctx.lineWidth = 0.25; ctx.beginPath();
+    for (let k = 1; k < 6; k++) { const v = -1 + k / 3, q0 = pt(a, v, Z0), q1 = pt(b, v, Z0); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); }
     ctx.stroke();
-    const fp = pt(front - fwd * 0.12, 0.2, 4);
-    folk(fp[0] - fwd * 3, fp[1] + 1, { s: 0.85, kid: true, shirt: '#8fbf9a', hat: 'straw', dir: fwd, pose: 'stand' });
-    folk(fp[0], fp[1], { s: 0.9, beard: true, hat: 'straw', shirt: '#c7b3dd', dir: fwd, pose: 'stand', reins: true });
-    for (const u of [rear + fwd * 0.15, front - fwd * 0.15]) spokedWheel(pt(u, 1.05, 2.6), 2.6, fwd, '#2a2420', 8);
-    ctx.strokeStyle = '#2a2420'; ctx.lineWidth = 0.6; const tg0 = pt(front, 0, 3), tg1 = pt(fwd * 0.45, 0, 5); ctx.beginPath(); ctx.moveTo(tg0[0], tg0[1]); ctx.lineTo(tg1[0], tg1[1]); ctx.stroke();
-    for (const v of [-0.5, 0.5]) { const h2 = pt(fwd * 0.55, v, 0); horse(h2[0], h2[1], { d, col: '#a8642e', mane: '#ead8a8', ph: trot + v * 2, moving: (t.v ?? 1) > 0.15, s: 0.95 }); }
+    // far side board and tailboard (behind the load)
+    slab(a, b, -1, -1 + T, Z0, ZS, wood);
+    const ru0 = fwd > 0 ? a : b - Tu, ru1 = fwd > 0 ? a + Tu : b;
+    slab(ru0, ru1, -1 + T, 1 - T, Z0, ZS, wood);
+    // the load, by wagon: milk cans, produce crates, or a few hay bales
+    const kind = Math.floor(t.seed * 3) % 3, lo = fwd > 0 ? a + 0.1 : a + 0.42, hi = fwd > 0 ? b - 0.42 : b - 0.1, L = hi - lo;
+    if (kind === 0) {
+      const cans = [];
+      for (let k = 0; k < 6; k++) cans.push(pt(lo + 0.14 + (L - 0.28) * ((k >> 1) + 0.5) / 3, k % 2 ? 0.3 : -0.3, Z0));
+      cans.sort((c1, c2) => c1[1] - c2[1]);
+      for (const q of cans) {
+        // a can stands a little lower than the side boards, so only its lid shows above them
+        ctx.fillStyle = '#c9ced3'; ctx.fillRect(q[0] - 1.05, q[1] - 3.2, 2.1, 3.2); ctx.fillStyle = '#e4e8eb'; ctx.fillRect(q[0] - 1.05, q[1] - 3.2, 0.8, 3.2);
+        ctx.fillStyle = '#9aa1a8'; ctx.beginPath(); ctx.ellipse(q[0], q[1] - 3.3, 0.9, 0.42, 0, 0, 7); ctx.fill(); ctx.fillRect(q[0] - 0.45, q[1] - 4, 0.9, 0.7);
+      }
+    } else if (kind === 1) {
+      const fruit = ['#d8453a', '#e8a23a', '#6aa64a', '#e2d24a'];
+      for (let k = 0; k < 4; k++) {
+        const u = lo + L * (k >> 1) * 0.5, v0 = k % 2 ? 0.02 : -0.82;
+        slab(u, u + L * 0.44, v0, v0 + 0.8, Z0, Z0 + 2.6, '#b4884f');
+        const c = pt(u + L * 0.22, v0 + 0.4, Z0 + 2.7); ctx.fillStyle = fruit[(k + Math.floor(t.seed)) % 4];
+        for (let n = 0; n < 5; n++) { ctx.beginPath(); ctx.arc(c[0] + (n - 2) * 1.1, c[1] - 0.3 + (n % 2) * 0.7, 0.75, 0, 7); ctx.fill(); }
+      }
+    } else {
+      for (let k = 0; k < 4; k++) { const u0 = lo + L * (k >> 1) * 0.5, v0 = k % 2 ? 0.02 : -0.84; slab(u0, u0 + L * 0.46, v0, v0 + 0.82, Z0, Z0 + 2.6, '#d6be62'); }
+    }
+    // box seat with a backrest, the driver (and often a child) sitting on it
+    const s0 = fwd > 0 ? b - 0.36 : a + 0.12, s1 = s0 + 0.22, sBack = fwd > 0 ? s0 : s1 - 0.05;
+    const fu0 = fwd > 0 ? b - Tu : a, fu1 = fwd > 0 ? b : a + Tu;
+    const backrest = () => slab(sBack, sBack + 0.05, -0.8, 0.8, 7.2, 9.6, '#6e4a2a'), dash = () => slab(fu0, fu1, -1 + T, 1 - T, Z0, 8, '#a37446');
+    // coming toward us the backrest is behind the driver and the dash in front of him; driving away it is the other way round
+    if (away) dash(); else backrest();
+    slab(s0, s1, -0.8, 0.8, Z0, 7.2, '#7a5532');
+    const seated = (v, o, lap) => {
+      const q = pt((s0 + s1) / 2, v, 7.2 - 5.6 * (o.s || 0.9)), hipY = q[1] - 5.6 * (o.s || 0.9);
+      ctx.save(); ctx.beginPath(); ctx.rect(q[0] - 30, hipY - 40, 60, 40.4); ctx.clip(); folk(q[0], q[1], { dir: fwd, pose: 'stand', ...o }); ctx.restore();
+      const k0 = pt((s0 + s1) / 2, v, 7.4), k1 = pt((s0 + s1) / 2 + fwd * 0.2, v, 7.2);
+      ctx.strokeStyle = lap; ctx.lineWidth = 1.5; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(k0[0], k0[1]); ctx.lineTo(k1[0], k1[1]); ctx.stroke(); ctx.lineCap = 'butt';
+    };
+    if (Math.floor(t.seed * 5) % 2) seated(-0.4, { s: 0.75, kid: false, shirt: '#8fbf9a', hat: 'straw' }, '#2e3a4a');
+    seated(0.38, { s: 0.9, beard: true, hat: 'straw', shirt: PLAIN_SHIRT[Math.floor(t.seed) % PLAIN_SHIRT.length], reins: true }, '#1e1f22');
+    if (away) backrest(); else dash();
+    // the near side board over everyone's legs, with its stakes
+    slab(a, b, 1 - T, 1, Z0, ZS, wood);
+    ctx.strokeStyle = '#6e4a2a'; ctx.lineWidth = 0.6; ctx.beginPath();
+    for (const u of [0.2, 0.5, 0.8]) { const q0 = pt(a + (b - a) * u, 1.01, Z0), q1 = pt(a + (b - a) * u, 1.01, ZS); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); }
+    ctx.stroke();
+    for (const [u, r] of [[rear + fwd * 0.17, 3.2], [front - fwd * 0.17, 2.7]]) spokedWheel(pt(u, 1.1, r), r, fwd, '#2a2420', 10);
+    // slow-moving-vehicle triangle on the tailboard when the back faces us
+    if (fwd < 0) {
+      const c = pt(b + 0.01, 0, 5.6);
+      ctx.fillStyle = '#c8202f'; ctx.beginPath(); ctx.moveTo(c[0], c[1] - 2.4); ctx.lineTo(c[0] + 2.2, c[1] + 1.4); ctx.lineTo(c[0] - 2.2, c[1] + 1.4); ctx.fill();
+      ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.moveTo(c[0], c[1] - 1.3); ctx.lineTo(c[0] + 1.2, c[1] + 0.8); ctx.lineTo(c[0] - 1.2, c[1] + 0.8); ctx.fill();
+    }
+    if (!away) team();
   },
-  // an Amish kick scooter (no pedals: bicycles are not allowed in Lancaster), ridden by a girl in her bonnet or a boy
+  // Amish kick scooter: two big equal spoked wheels, a dropped deck just above the road, a rear mudguard,
+  // and a tall upright handlebar with grips and a hand brake (no pedals: bicycles are not allowed)
   scooter(gx, gy, t) {
-    const fwd = t.dir > 0 ? 1 : -1, pt = frameOf(gx, gy, t, 0.3, 0.1), kick = Math.sin(time * 5 + t.seed), girl = Math.floor(t.seed) % 2 === 0;
-    const r0 = pt(-fwd * 0.75, 0, 2.2), f0 = pt(fwd * 0.75, 0, 2.6);
-    spokedWheel(r0, 2.2, fwd, '#2a2420', 8); spokedWheel(f0, 2.6, fwd, '#2a2420', 8);
-    ctx.strokeStyle = '#2b4a6a'; ctx.lineWidth = 1; const dk0 = pt(-fwd * 0.55, 0, 2.6), dk1 = pt(fwd * 0.45, 0, 2.6), hb = pt(fwd * 0.7, 0, 11);
-    ctx.beginPath(); ctx.moveTo(r0[0], r0[1]); ctx.lineTo(dk0[0], dk0[1]); ctx.lineTo(dk1[0], dk1[1]); ctx.lineTo(f0[0], f0[1]); ctx.moveTo(f0[0], f0[1]); ctx.lineTo(hb[0], hb[1]); ctx.stroke();
-    ctx.strokeStyle = '#1e1f22'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(hb[0] - 1.6, hb[1] + 0.4); ctx.lineTo(hb[0] + 1.6, hb[1] - 0.4); ctx.stroke();
-    const st = pt(0, 0, 3.2);
-    folk(st[0], st[1], { woman: girl, kid: true, s: 1.25, bonnet: girl, hat: 'straw', dress: PLAIN_DRESS[Math.floor(t.seed * 5) % PLAIN_DRESS.length], shirt: '#9fc3e0', dir: fwd, pose: 'stand', ph: kick, k: Math.floor(t.seed) });
-    // the pushing foot
-    const ft = pt(-fwd * (0.3 + kick * 0.5), 0.6, Math.max(0, -kick) * 2); ctx.fillStyle = '#1e1f22'; ctx.fillRect(ft[0] - 0.8, ft[1] - 0.6, 1.6, 0.7);
+    const fwd = t.dir > 0 ? 1 : -1, pt = frameOf(gx, gy, t, 0.27, 0.12), kick = Math.sin(time * 5 + t.seed), girl = Math.floor(t.seed) % 2 === 0;
+    const R = 2.3, r0 = pt(-fwd * 0.78, 0, R), f0 = pt(fwd * 0.78, 0, R), col = ['#2b4a6a', '#3d3f44', '#5a2e2e'][Math.floor(t.seed * 3) % 3];
+    spokedWheel(r0, R, fwd, '#1e1f22', 12);
+    // rear mudguard over the back wheel
+    ctx.strokeStyle = '#2a2b2e'; ctx.lineWidth = 0.9; ctx.beginPath();
+    ctx.ellipse(r0[0], r0[1], R * 0.62, R * 1.18, 0, fwd > 0 ? Math.PI * 1.05 : Math.PI * 1.35, fwd > 0 ? Math.PI * 1.65 : Math.PI * 1.95); ctx.stroke();
+    // dropped deck: a flat platform low between the wheels
+    const dz = 0.9, D = [pt(-fwd * 0.5, -0.32, dz), pt(fwd * 0.38, -0.32, dz), pt(fwd * 0.38, 0.32, dz), pt(-fwd * 0.5, 0.32, dz)];
+    poly(D, '#c9b48a', 'rgba(30,25,20,0.6)', 0.4);
+    poly([D[3], D[2], [D[2][0], D[2][1] + 0.8], [D[3][0], D[3][1] + 0.8]], shade(col, -0.2), null);
+    // frame: from the deck up to the rear axle, and from the deck up the head tube
+    const dr = pt(-fwd * 0.5, 0, dz + 0.4), df = pt(fwd * 0.38, 0, dz + 0.4), head = pt(fwd * 0.74, 0, 5.2), hb = pt(fwd * 0.66, 0, 8.6);
+    ctx.strokeStyle = col; ctx.lineWidth = 1.2; ctx.lineCap = 'round'; ctx.beginPath();
+    ctx.moveTo(r0[0], r0[1]); ctx.lineTo(dr[0], dr[1]); ctx.moveTo(df[0], df[1]); ctx.lineTo(head[0], head[1]); ctx.stroke();
+    // the rider stands on the deck; the fork, front wheel and bar come after so they pass in front of her
+    const st = pt(-fwd * 0.08, 0, dz + 0.6);
+    folk(st[0], st[1], { woman: girl, kid: !!(Math.floor(t.seed * 7) % 3 === 0), s: 0.95, bonnet: girl, hat: 'straw', dress: PLAIN_DRESS[Math.floor(t.seed * 5) % PLAIN_DRESS.length], shirt: '#9fc3e0', dir: fwd, pose: 'stand', ph: kick, k: Math.floor(t.seed) });
+    spokedWheel(f0, R, fwd, '#1e1f22', 12);
+    ctx.strokeStyle = col; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(f0[0], f0[1]); ctx.lineTo(head[0], head[1]); ctx.lineTo(hb[0], hb[1]); ctx.stroke();
+    // handlebar across, black grips, and the brake lever
+    const hL = pt(fwd * 0.66, -0.42, 8.6), hR = pt(fwd * 0.66, 0.42, 8.6);
+    ctx.strokeStyle = '#3a3b3f'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(hL[0], hL[1]); ctx.lineTo(hR[0], hR[1]); ctx.stroke();
+    ctx.strokeStyle = '#111'; ctx.lineWidth = 1.1; ctx.beginPath();
+    for (const [q, s2] of [[hL, -1], [hR, 1]]) { const e = pt(fwd * 0.66, s2 * 0.62, 8.6); ctx.moveTo(q[0], q[1]); ctx.lineTo(e[0], e[1]); }
+    ctx.stroke();
+    ctx.strokeStyle = '#8a8d92'; ctx.lineWidth = 0.4; const bl = pt(fwd * 0.76, 0.4, 7.9); ctx.beginPath(); ctx.moveTo(hR[0], hR[1]); ctx.lineTo(bl[0], bl[1]); ctx.stroke();
+    ctx.lineCap = 'butt';
+    // the pushing foot, swinging along the road beside the deck
+    const ft = pt(-fwd * (0.3 + kick * 0.5), 0.45, Math.max(0, -kick) * 2); ctx.fillStyle = '#1e1f22'; ctx.fillRect(ft[0] - 0.8, ft[1] - 0.6, 1.6, 0.7);
   },
-  // people on foot doing their errands: a couple to church, a woman and her girl with a basket of eggs,
-  // a farmer with a pitchfork and his boy, a girl with a shoofly pie, a man carrying a milk can
   plain(gx, gy, t) {
     const pt = frameOf(gx, gy, t, 0.22, 0.12), fwd = t.dir > 0 ? 1 : -1, v = Math.floor(t.seed * 3) % 5, ph = time * 6 * (t.v ?? 1) + t.seed;
     const walk = (t.v ?? 1) > 0.1 ? 'walk' : 'stand', k = Math.floor(t.seed * 11);
@@ -4766,6 +5174,38 @@ Object.assign(STYLES, {
     // cupola vent on the ridge
     const rc = lerp(mL, mR, 0.5); box(rc[0], rc[1] + 2, 0.06, 0, 5, '#f2ece0'); poly([[rc[0] - 3, rc[1] - 3], [rc[0], rc[1] - 7], [rc[0] + 3, rc[1] - 3]], '#55575c', null);
     if (seed % 4 === 0 || def.landmark) { const q = onR(cx, cy, f, 0.75); folk(q[0] + 4, q[1] + 5, { item: 'pitchfork', beard: true, hat: 'straw', k: seed, pose: 'stand' }); }
+  },
+  // Grossdaadi-Haus: the small house for the grandparents next to the farmhouse, one storey and a half,
+  // white with a porch, a single chimney and a bench by the door
+  dawdihaus(x, y, def, seed, lit) {
+    const white = ['#f6f4ee', '#f1efe6', '#eae6da'][seed % 3], roof = ['#5b5f66', '#4f6b52', '#7a3b33'][(seed + 1) % 3], f = 0.34, h = 12;
+    const B = box(x + 2, y + 2, f, 0, h, white);
+    ctx.strokeStyle = 'rgba(0,0,0,0.08)'; ctx.lineWidth = 0.4;
+    for (let z = 2; z < h; z += 2) for (const side of [onR, onL]) { const a = side(x + 2, y + 2, f, 0), b = side(x + 2, y + 2, f, 1); ctx.beginPath(); ctx.moveTo(a[0], a[1] - z); ctx.lineTo(b[0], b[1] - z); ctx.stroke(); }
+    box(x - 3, y - 3, 0.05, h, 6, '#9a5a44');
+    pitched(B, 9, roof, white);
+    for (const u of [0.3, 0.7]) shade2(x + 2, y + 2, f, 0, u, 0.2, 3, 5, 'R');
+    shade2(x + 2, y + 2, f, 0, 0.5, 0.2, 3, 6, 'L');
+    if (lit) { const q = onR(x + 2, y + 2, f, 0.3); lamplight(q[0], q[1] - 5, true); }
+    const p0 = onL(x + 2, y + 2, f, 0.1), p1 = onL(x + 2, y + 2, f, 0.9);
+    poly([[p0[0], p0[1] - 7], [p1[0], p1[1] - 7], [p1[0] + 3, p1[1] - 5.5], [p0[0] + 3, p0[1] - 5.5]], shade(roof, 0.1), 'rgba(40,40,40,0.4)', 0.4);
+    if (seed % 3 === 0) { const q = onL(x + 2, y + 2, f, 0.5); folk(q[0] + 4, q[1] + 3, { woman: true, grey: true, k: seed, pose: 'sew', dir: -1 }); }
+  },
+  // tobacco shed: a tall, long barn where the leaves hang to dry; every few boards swing open as vents
+  tobaccoshed(x, y, def, seed) {
+    const f = 0.44, h = 20, col = ['#7a3b30', '#5e5a54', '#8a4a34'][seed % 3];
+    const B = box(x, y, f, 0, h, col);
+    const vent = (side, k) => (seed + k * 3) % 4 === 0;
+    for (const side of [onR, onL]) for (let k = 1; k < 14; k++) {
+      const u = k / 14, q = side(x, y, f, u);
+      ctx.strokeStyle = 'rgba(30,15,10,0.35)'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(q[0], q[1] - 1); ctx.lineTo(q[0], q[1] - h + 1); ctx.stroke();
+      if (vent(side, k)) { ctx.fillStyle = '#2a1c14'; ctx.fillRect(q[0] - 0.7, q[1] - h + 3, 1.4, h - 6); ctx.fillStyle = shade(col, 0.15); ctx.fillRect(q[0] + 0.6, q[1] - h + 3, 0.8, h - 6); }
+    }
+    pitched(B, 9, '#55575c', col);
+    // a few bundles of leaves hanging inside the open front door
+    const d0 = onL(x, y, f, 0.4), d1 = onL(x, y, f, 0.62);
+    poly([[d0[0], d0[1]], [d1[0], d1[1]], [d1[0], d1[1] - 11], [d0[0], d0[1] - 11]], '#2a1c14', null);
+    ctx.fillStyle = '#8a6a2a'; for (let k = 0; k < 4; k++) { const q = lerp(d0, d1, 0.15 + k * 0.23); ctx.fillRect(q[0] - 0.6, q[1] - 10.5, 1.2, 4); }
   },
   corncrib(x, y, def, seed) {
     // a narrow slatted crib, wider at the top, the yellow ears showing through
@@ -5013,3 +5453,518 @@ Object.assign(STYLES, {
     folk(x + 2, y + 8, { kid: true, hat: 'straw', item: 'bucket', k: seed + 2 });
   },
 });
+
+// =====================================================================================================
+// ---------- railways in the Belgian cities ----------
+// Double track on its own strip of tiles (see railOf in maps.js), level crossings with barriers that stop the
+// road traffic, steel bridges over the water, catenary masts, island platforms with canopies at the stations,
+// and NMBS double-deck trains (M6 coaches with an HLE 18 locomotive) that keep left, as Belgian trains do.
+// Brussels' line dives into the North–South junction between Noord and Zuid; Antwerp's comes out of the
+// tunnel under Centraal.
+const CAR = 0.96, NCAR = 4, TRACK = 0.26;
+const STATION_TYPES = new Set(['centraal', 'midi', 'nord', 'stpieters']);
+let railKey = '', RAIL = null;
+function rail() {
+  const k = S.map + '|' + worldGen;
+  if (k !== railKey) { railKey = k; RAIL = buildRail(); }
+  return RAIL;
+}
+const railWet = (x, y) => { const R = rail(); const t = R && R.tiles.get(x + y * GRID); return !!t && t.kind === 'bridge'; };
+function buildRail() {
+  const r = railOf(S.map, GRID);
+  if (!r) return null;
+  const EXT = 7, half = NCAR * CAR / 2;
+  const pts = [], runs = [];
+  r.runs.forEach((run, i) => {
+    const [ax, ay] = run.a, [bx, by] = run.b, d = [Math.sign(bx - ax), Math.sign(by - ay)];
+    // the visible track runs to the board edge, or to a tunnel portal 0.35 tile short of the tile edge
+    const ea = run.edgeA ? 0.5 : 0.15, eb = run.edgeB ? 0.5 : 0.15;
+    const A = [ax + 0.5 - d[0] * ea, ay + 0.5 - d[1] * ea], B = [bx + 0.5 + d[0] * eb, by + 0.5 + d[1] * eb];
+    if (i === 0) pts.push({ x: A[0] - d[0] * EXT, y: A[1] - d[1] * EXT, hid: true });
+    pts.push({ x: A[0], y: A[1], hid: true });
+    pts.push({ x: B[0], y: B[1], hid: false });
+    if (i === r.runs.length - 1) pts.push({ x: B[0] + d[0] * EXT, y: B[1] + d[1] * EXT, hid: true });
+    runs.push({ ...run, d, A, B, portalA: !run.edgeA, portalB: !run.edgeB });
+  });
+  let len = 0; pts[0].s = 0;
+  for (let i = 1; i < pts.length; i++) { len += Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y); pts[i].s = len; }
+  const vis = [];
+  for (let i = 1; i < pts.length; i++) if (!pts[i].hid) vis.push([pts[i - 1].s, pts[i].s]);
+  runs.forEach((run, i) => { run.s0 = vis[i][0]; run.s1 = vis[i][1]; });
+  const R = { pts, len, vis, runs, tiles: r.tiles, half, trains: [], xings: [], stops: [], platforms: [], masts: [], portals: [] };
+  // where along the line a board point lies (projected onto the run it is nearest to)
+  const onRun = (run, qx, qy) => {
+    const t = (qx - run.A[0]) * run.d[0] + (qy - run.A[1]) * run.d[1];
+    const off = Math.abs((qx - run.A[0]) * run.d[1] - (qy - run.A[1]) * run.d[0]);
+    return { s: run.s0 + Math.max(0, Math.min(run.s1 - run.s0, t)), off };
+  };
+  for (const t of r.tiles.values()) {
+    if (t.kind !== 'cross') continue;
+    const run = runs.find((q) => q.cells.some(([x, y]) => x === t.x && y === t.y));
+    R.xings.push({ x: t.x, y: t.y, axis: t.axis, s: onRun(run, t.x + 0.5, t.y + 0.5).s, down: false, ang: 0 });
+  }
+  // a stop beside every station building; the waiting train is kept clear of level crossings where possible
+  for (const l of landmarksOf(S.map, GRID)) {
+    if (!STATION_TYPES.has(l.type)) continue;
+    const cx = l.x + l.size / 2, cy = l.y + l.size / 2;
+    let best = null;
+    for (const run of runs) { const p = onRun(run, cx, cy); if (!best || p.off < best.off) best = { ...p, run }; }
+    if (!best || best.off > l.size / 2 + 1.2) continue;
+    const { run } = best, lo = run.s0 + half + 0.05, hi = run.s1 - half - 0.05;
+    let s = Math.max(lo, Math.min(hi, best.s));
+    for (const X of R.xings) {
+      if (Math.abs(X.s - s) >= half + 1.8) continue;
+      const t2 = Math.max(lo, Math.min(hi, X.s > s ? X.s - half - 1.8 : X.s + half + 1.8));
+      if (Math.abs(t2 - best.s) <= l.size / 2 + half) s = t2;
+    }
+    R.stops.push(s);
+    const cells = run.cells.filter(([x, y]) => { const q = onRun(run, x + 0.5, y + 0.5).s; return q > s - half - 0.3 && q < s + half + 0.3; });
+    R.platforms.push({ type: l.type, run, s, cells });
+  }
+  const onPlatform = new Set(R.platforms.flatMap((p) => p.cells.map(([x, y]) => x + y * GRID)));
+  // catenary masts every second tile on plain track, on the right-hand side of the line
+  for (const run of runs) run.cells.forEach(([x, y], i) => {
+    const t = r.tiles.get(x + y * GRID);
+    if (i % 2 || t.kind !== 'track' || onPlatform.has(x + y * GRID)) return;
+    if ((i === 0 && run.portalA) || (i === run.cells.length - 1 && run.portalB)) return;
+    R.masts.push({ x: x + 0.5, y: y + 0.5, d: run.d, s: onRun(run, x + 0.5, y + 0.5).s });
+  });
+  for (const run of runs) {
+    if (run.portalA) R.portals.push({ cell: run.cells[0], d: [-run.d[0], -run.d[1]], axis: run.axis });
+    if (run.portalB) R.portals.push({ cell: run.cells[run.cells.length - 1], d: run.d, axis: run.axis });
+  }
+  // two trains, one each way
+  R.trains.push({ mid: vis[0][0] + (vis[vis.length - 1][1] - vis[0][0]) * 0.3, dir: 1, v: 1.2, wait: 0, served: new Set() });
+  R.trains.push({ mid: len + half + 1, dir: -1, v: 0.8, wait: 4, served: new Set() });
+  return R;
+}
+// a point on the line at arc position s, with the direction of travel for increasing s
+function railAt(R, s) {
+  const P = R.pts;
+  let i = 1; while (i < P.length - 1 && P[i].s < s) i++;
+  const a = P[i - 1], b = P[i], L = b.s - a.s || 1, t = (s - a.s) / L;
+  return { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t, dx: (b.x - a.x) / L, dy: (b.y - a.y) / L };
+}
+// cars fade out as they reach the board edge or a tunnel mouth
+function carAlpha(R, c) {
+  for (const [s0, s1] of R.vis) if (c >= s0 && c <= s1) return Math.max(0, Math.min(1, (Math.min(c - s0, s1 - c) - 0.2) / 0.5));
+  return 0;
+}
+function stepTrains(R, dt) {
+  const ACC = 0.45, VMAX = 1.7, half = R.half;
+  for (const tr of R.trains) {
+    if (tr.wait > 0) { tr.wait -= dt; continue; }
+    // never run up behind another train on the same track
+    if (R.trains.some((o) => o !== tr && o.dir === tr.dir && (o.mid - tr.mid) * tr.dir > 0 && (o.mid - tr.mid) * tr.dir < 2 * half + 0.8)) { tr.v = 0; continue; }
+    let next = null;
+    for (const s of R.stops) if ((s - tr.mid) * tr.dir > 0.001 && !tr.served.has(s) && (next === null || Math.abs(s - tr.mid) < Math.abs(next - tr.mid))) next = s;
+    tr.v = Math.min(VMAX, tr.v + ACC * dt);
+    if (next !== null) tr.v = Math.min(tr.v, Math.sqrt(2 * ACC * Math.abs(next - tr.mid)) + 0.05);
+    const ds = tr.v * dt;
+    if (next !== null && Math.abs(next - tr.mid) <= ds) { tr.mid = next; tr.v = 0; tr.wait = 7 + Math.random() * 4; tr.served.add(next); continue; }
+    tr.mid += ds * tr.dir;
+    if ((tr.dir > 0 && tr.mid - half > R.len) || (tr.dir < 0 && tr.mid + half < 0)) { tr.dir = -tr.dir; tr.served.clear(); tr.wait = 6 + Math.random() * 14; tr.v = 1.2; }
+  }
+}
+// level crossings: barriers come down while a train is near, and the crossing is reserved so cars wait
+function stepCrossings(R, dt) {
+  const half = R.half;
+  for (const X of R.xings) {
+    X.down = R.trains.some((tr) => tr.mid - half - 2.4 < X.s && tr.mid + half + 2.4 > X.s);
+    X.ang += ((X.down ? 1 : 0) - X.ang) * Math.min(1, dt * 2.2 + (sim.speed ? 0 : 1));
+    for (let k = 0; k < 5; k++) {
+      const key = (X.y * GRID + X.x) * 5 + k;
+      if (X.down) { if (slots.get(key) !== X) claim(key, X); } else free(key, X);
+    }
+  }
+}
+function railItems(items, dt) {
+  const R = rail();
+  if (!R) return;
+  stepTrains(R, dt);
+  stepCrossings(R, frameDt);
+  for (const tr of R.trains) for (let j = 0; j < NCAR; j++) {
+    const c = tr.mid + (j - (NCAR - 1) / 2) * CAR, a = carAlpha(R, c);
+    if (a <= 0) continue;
+    const p = railAt(R, c), lx = tr.dir * p.dy, ly = -tr.dir * p.dx;   // keep left
+    const pose = { gx: p.x + lx * TRACK, gy: p.y + ly * TRACK, dx: p.dx, dy: p.dy };
+    items.push({ d: pose.gx + pose.gy, gx: pose.gx, gy: pose.gy, occ: true, fn: () => trainCar(pose, j, tr, a) });
+  }
+  for (const X of R.xings) for (const b of barrierPosts(X)) items.push({ d: b.gx + b.gy, gx: b.gx, gy: b.gy, fn: () => barrier(b, X) });
+  for (let i = 0; i < R.masts.length; i++) {
+    const m = R.masts[i], n = R.masts[i + 1] && Math.abs(R.masts[i + 1].s - m.s) < 2.5 ? R.masts[i + 1] : null;
+    const gx = m.x - m.d[1] * 0.47, gy = m.y + m.d[0] * 0.47;
+    items.push({ d: gx + gy, gx, gy, fn: () => mast(m, n) });
+  }
+  for (const pl of R.platforms) pl.cells.forEach(([x, y], i) => items.push({ d: x + y + 1.05, gx: x + 0.5, gy: y + 0.5, fn: () => canopy(x, y, pl, i) }));
+  for (const P of R.portals) { const [x, y] = P.cell; items.push({ d: x + y + 1 + 0.5 * (P.d[0] + P.d[1]), gx: x + 0.5, gy: y + 0.5, occ: true, fn: () => portal(P) }); }
+}
+
+// ----- the ground part: ballast, sleepers, rails, crossing panels and platforms (baked into the ground layer)
+function drawRailBed() {
+  const R = rail();
+  if (!R) return;
+  const onPlatform = new Set(R.platforms.flatMap((p) => p.cells.map(([x, y]) => x + y * GRID)));
+  for (const t of R.tiles.values()) {
+    const { x, y, axis, kind } = t;
+    const P = axis === 'x' ? (a, c) => [x + a, y + c] : (a, c) => [x + c, y + a];
+    const rect = (a0, a1, c0, c1, col) => { const p = P(a0, c0), q = P(a1, c1); ctx.fillStyle = col; ctx.fillRect(Math.min(p[0], q[0]), Math.min(p[1], q[1]), Math.abs(q[0] - p[0]), Math.abs(q[1] - p[1])); };
+    if (kind === 'bridge') { rect(0, 1, 0.06, 0.94, '#4f555d'); rect(0, 1, 0.1, 0.9, '#857b6e'); }
+    else if (kind === 'track') { rect(0, 1, 0.06, 0.94, '#a39a8a'); rect(0, 1, 0.1, 0.9, '#948a7a'); }
+    for (const c of [0.5 - TRACK, 0.5 + TRACK]) {
+      if (kind === 'cross') rect(0, 1, c - 0.11, c + 0.11, '#8f8c86');
+      else for (let k = 0; k < 8; k++) rect(k / 8 + 0.02, k / 8 + 0.08, c - 0.13, c + 0.13, '#5e4c3c');
+      rect(0, 1, c - 0.085, c - 0.06, '#d3d6da'); rect(0, 1, c + 0.06, c + 0.085, '#d3d6da');
+    }
+    if (onPlatform.has(x + y * GRID)) {
+      rect(0, 1, 0.385, 0.615, '#d9d2c3');
+      rect(0, 1, 0.395, 0.41, '#f2c230'); rect(0, 1, 0.59, 0.605, '#f2c230');
+    }
+  }
+}
+// the steel side girders of the rail bridges, seen from the front
+function drawRailBridgeEdges() {
+  const R = rail();
+  if (!R) return;
+  for (const t of R.tiles.values()) {
+    if (t.kind !== 'bridge') continue;
+    const { x, y, axis } = t;
+    const seg = axis === 'x' ? [[x, y + 0.94], [x + 1, y + 0.94]] : [[x + 0.94, y], [x + 0.94, y + 1]];
+    const [a, b] = seg;
+    poly([at(a[0], a[1], 2.5), at(b[0], b[1], 2.5), at(b[0], b[1], -4), at(a[0], a[1], -4)], '#4a515a', '#24282d', 0.6);
+    if (lod) continue;
+    ctx.strokeStyle = 'rgba(200,205,212,0.55)'; ctx.lineWidth = 0.5; ctx.beginPath();
+    for (let k = 0; k < 4; k++) {
+      const u0 = k / 4, u1 = (k + 1) / 4, p = (u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+      const A = at(...p(u0), -3.5), B = at(...p(u1), 2), C = at(...p(u1), -3.5);
+      ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.lineTo(C[0], C[1]);
+    }
+    ctx.stroke();
+  }
+}
+
+// ----- an NMBS double-deck train: M6 coaches in white with the blue skirt and yellow doors, an HLE 18 at the
+// +s end, the M6 driving trailer at the other. Lit windows at night, headlights at the leading end.
+function trainCar(pose, j, tr, alpha) {
+  const pt = frameAng(pose, 0.46, 0.15), loco = j === NCAR - 1, cab = j === 0;
+  const H = loco ? 13.5 : 16.5, WHITE = '#eef0ee', BLUE = '#1d4f91', YEL = '#f2c230', GLASS = '#2c3a48';
+  ctx.save(); ctx.globalAlpha = alpha;
+  const sides = [[[-1, 1], [1, 1]], [[1, 1], [1, -1]], [[1, -1], [-1, -1]], [[-1, -1], [-1, 1]]];
+  const c0 = pt(0, 0, 0);
+  for (const [[u0, v0], [u1, v1]] of sides) {
+    const A = pt(u0, v0, 0), B = pt(u1, v1, 0), mx = (A[0] + B[0]) / 2 - c0[0], my = (A[1] + B[1]) / 2 - c0[1];
+    if (my < 0) continue;
+    const sh = mx > 0 ? -0.05 : -0.16, long = Math.abs(u0 - u1) > 1;
+    poly([pt(u0, v0, 0), pt(u1, v1, 0), pt(u1, v1, 1.4), pt(u0, v0, 1.4)], '#2b2d31');
+    poly([pt(u0, v0, 1.4), pt(u1, v1, 1.4), pt(u1, v1, H), pt(u0, v0, H)], shade(WHITE, sh), 'rgba(40,45,55,0.35)', 0.3);
+    poly([pt(u0, v0, 1.4), pt(u1, v1, 1.4), pt(u1, v1, 4.6), pt(u0, v0, 4.6)], shade(BLUE, sh));
+    if (long) {
+      const q = (u, z, k = 1.01) => pt(u, v0 * k, z);
+      if (loco) {
+        // HLE 18: cab windows at both ends, louvres in the middle, the NMBS logo
+        for (const e of [-1, 1]) poly([q(e * 0.94, 8.5), q(e * 0.78, 8.5), q(e * 0.78, 11.8), q(e * 0.94, 11.8)], GLASS);
+        if (!lod) { ctx.strokeStyle = 'rgba(60,70,85,0.6)'; ctx.lineWidth = 0.4; ctx.beginPath(); for (let k = -5; k <= 5; k++) { const a = q(k * 0.1, 6.5), b = q(k * 0.1, 11); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } ctx.stroke(); }
+        poly([q(-1, 4.6), q(1, 4.6), q(1, 5.4), q(-1, 5.4)], YEL);
+      } else {
+        for (const [z0, z1] of [[5.8, 8.9], [10.6, 13.8]]) {
+          const W = [q(-0.86, z0), q(0.86, z0), q(0.86, z1), q(-0.86, z1)];
+          poly(W, GLASS);
+          if (!lod) { ctx.strokeStyle = 'rgba(238,240,238,0.9)'; ctx.lineWidth = 0.5; ctx.beginPath(); for (let k = -3; k <= 3; k++) { const a = q(k * 0.24, z0), b = q(k * 0.24, z1); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); } ctx.stroke(); }
+          if (night()) { const L = W.map((p) => [...p]); L.fill = '#ffe2a8'; lights.push(L); }
+        }
+        for (const du of [-0.64, 0.64]) poly([q(du - 0.07, 1.8, 1.02), q(du + 0.07, 1.8, 1.02), q(du + 0.07, 10, 1.02), q(du - 0.07, 10, 1.02)], YEL, 'rgba(60,50,20,0.4)', 0.3);
+      }
+      if (!lod && (loco || j === 1)) {
+        const L = q(loco ? 0 : -0.3, 2.9, 1.02);
+        ctx.fillStyle = '#ffffff'; ctx.beginPath(); ctx.ellipse(L[0], L[1], 1.9, 1.25, 0, 0, 7); ctx.fill();
+        ctx.fillStyle = BLUE; ctx.font = '900 2.1px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('B', L[0], L[1] + 0.1);
+      }
+    } else if ((loco && u0 > 0) || (cab && u0 < 0)) {
+      // a driving end: yellow warning panel, big windscreen, lights
+      poly([pt(u0, -1, 4.6), pt(u0, 1, 4.6), pt(u0, 1, 8), pt(u0, -1, 8)], YEL);
+      poly([pt(u0, -0.85, 9), pt(u0, 0.85, 9), pt(u0, 0.75, H - 1.6), pt(u0, -0.75, H - 1.6)], GLASS);
+      ctx.fillStyle = '#f4f4ea'; for (const v of [-0.6, 0.6]) { const L = pt(u0, v, 6.3); ctx.beginPath(); ctx.arc(L[0], L[1], 0.7, 0, 7); ctx.fill(); }
+    }
+  }
+  poly([pt(-1, -1, H), pt(1, -1, H), pt(1, 1, H), pt(-1, 1, H)], loco ? '#9aa0a8' : '#c9ccd0', 'rgba(40,45,55,0.35)', 0.3);
+  if (loco && !lod) {
+    // pantograph: a folded diamond on the roof
+    ctx.strokeStyle = '#2b2d31'; ctx.lineWidth = 0.5; ctx.beginPath();
+    const a = pt(-0.3, 0, H), b = pt(0.1, 0, H + 5), c = pt(0.3, 0, H);
+    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); const e = pt(-0.05, -0.7, H + 5), f = pt(-0.05, 0.7, H + 5); ctx.moveTo(e[0], e[1]); ctx.lineTo(f[0], f[1]); ctx.stroke();
+  }
+  // lights: white at the leading end, red at the tail
+  if (night()) {
+    const lead = tr.dir > 0 ? 1 : -1;
+    if ((lead > 0 && loco) || (lead < 0 && cab)) glow(pt(lead, 0, 6.3), 13, LIGHT.head, 0.75);
+    if ((lead > 0 && cab) || (lead < 0 && loco)) glow(pt(-lead, 0, 6.3), 6, LIGHT.tail, 0.7);
+  }
+  ctx.restore();
+}
+// barrier posts: one per approach, on the right-hand pavement, the boom closing that half of the road
+function barrierPosts(X) {
+  const { x, y, axis } = X;
+  return axis === 'y'
+    ? [{ gx: x - 0.04, gy: y + 0.9, ex: x - 0.04, ey: y + 0.48 }, { gx: x + 1.04, gy: y + 0.1, ex: x + 1.04, ey: y + 0.52 }]
+    : [{ gx: x + 0.1, gy: y - 0.04, ex: x + 0.52, ey: y - 0.04 }, { gx: x + 0.9, gy: y + 1.04, ex: x + 0.48, ey: y + 1.04 }];
+}
+function barrier(b, X) {
+  const p = toScreen(b.gx, b.gy), e = toScreen(b.ex, b.ey);
+  ctx.fillStyle = '#f4f4f0'; ctx.fillRect(p.x - 0.6, p.y - 8, 1.2, 8);
+  ctx.fillStyle = '#c8202f'; ctx.fillRect(p.x - 0.6, p.y - 3, 1.2, 1); ctx.fillRect(p.x - 0.6, p.y - 6, 1.2, 1);
+  // St Andrew's cross on top
+  ctx.strokeStyle = '#c8202f'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(p.x - 2.4, p.y - 12.5); ctx.lineTo(p.x + 2.4, p.y - 9.5); ctx.moveTo(p.x + 2.4, p.y - 12.5); ctx.lineTo(p.x - 2.4, p.y - 9.5); ctx.stroke();
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 0.45; ctx.stroke();
+  // red lights blink while the barrier is down
+  if (X.down && !lod) {
+    const on = Math.sin(time * 7) > 0;
+    for (const [k, dx] of [[0, -1.3], [1, 1.3]]) {
+      const lit = on === !k;
+      ctx.fillStyle = lit ? '#ff3a2a' : '#5a1a16'; ctx.beginPath(); ctx.arc(p.x + dx, p.y - 7.2, 0.8, 0, 7); ctx.fill();
+      if (lit && night()) glow([p.x + dx, p.y - 7.2], 7, LIGHT.tail, 0.8);
+    }
+  }
+  // the boom swings from upright down to across the lane
+  const a = X.ang, z = 6.5, end = [e.x, e.y - z], up = [p.x + 0.8, p.y - z - 15];
+  const tip = [up[0] + (end[0] - up[0]) * a, up[1] + (end[1] - up[1]) * a];
+  for (let k = 0; k < 6; k++) {
+    const t0 = k / 6, t1 = (k + 1) / 6;
+    ctx.strokeStyle = k % 2 ? '#ffffff' : '#c8202f'; ctx.lineWidth = 0.9; ctx.beginPath();
+    ctx.moveTo(p.x + (tip[0] - p.x) * t0, p.y - z + (tip[1] - p.y + z) * t0); ctx.lineTo(p.x + (tip[0] - p.x) * t1, p.y - z + (tip[1] - p.y + z) * t1); ctx.stroke();
+  }
+}
+// a catenary mast with its cantilever over both tracks, and the contact wires on to the next mast
+function mast(m, n) {
+  const side = [-m.d[1], m.d[0]];
+  const P = (q, o, z) => { const s = toScreen(q.x + side[0] * o, q.y + side[1] * o); return [s.x, s.y - z]; };
+  const base = P(m, 0.47, 0), top = P(m, 0.47, 25);
+  ctx.strokeStyle = '#7c8088'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(base[0], base[1]); ctx.lineTo(top[0], top[1]); ctx.stroke();
+  ctx.lineWidth = 0.5; ctx.beginPath();
+  const arm = P(m, -0.4, 22.5); ctx.moveTo(top[0], top[1] + 1); ctx.lineTo(arm[0], arm[1]);
+  const st = P(m, 0.47, 20); ctx.moveTo(st[0], st[1]); ctx.lineTo(arm[0], arm[1]); ctx.stroke();
+  if (!n || lod) return;
+  ctx.strokeStyle = 'rgba(40,42,46,0.75)'; ctx.lineWidth = 0.35; ctx.beginPath();
+  for (const o of [TRACK, -TRACK]) { const a = P(m, o, 21), b = P(n, o, 21); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+  ctx.stroke();
+}
+// platform canopy: steel columns on the island platform and a roof over both tracks. Antwerpen-Centraal gets an
+// iron-and-glass barrel vault like its famous train shed; the others a glazed butterfly roof.
+function canopy(x, y, pl, i) {
+  const axis = pl.run.axis, pt = frameOf(x + 0.5, y + 0.5, { axis }, 0.5, 0.5), IRON = '#4a535c';
+  ctx.strokeStyle = IRON; ctx.lineWidth = 0.9; ctx.beginPath();
+  for (const u of [-0.5, 0.5]) { const a = pt(u, 0, 1), b = pt(u, 0, 19); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+  ctx.stroke();
+  if (pl.type === 'centraal') {
+    const NV = 8, z = (v) => 18 + 9 * Math.sqrt(Math.max(0, 1 - v * v));
+    for (let k = 0; k < NV; k++) {
+      const v0 = -1 + 2 * k / NV, v1 = v0 + 2 / NV, t = (v0 + v1) / 2;
+      poly([pt(-1, v0, z(v0)), pt(1, v0, z(v0)), pt(1, v1, z(v1)), pt(-1, v1, z(v1))], `rgba(${180 + 30 * (1 - t * t) | 0},${212 + 18 * (1 - t * t) | 0},226,0.5)`, 'rgba(60,70,80,0.35)', 0.3);
+    }
+    if (!lod) {
+      ctx.strokeStyle = IRON; ctx.lineWidth = 0.6;
+      for (const u of [-1, 0, 1]) { ctx.beginPath(); for (let k = 0; k <= NV; k++) { const v = -1 + 2 * k / NV, q = pt(u, v, z(v)); k ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]); } ctx.stroke(); }
+    }
+  } else {
+    poly([pt(-1, -0.98, 20.5), pt(1, -0.98, 20.5), pt(1, 0, 19), pt(-1, 0, 19)], 'rgba(190,214,226,0.55)', IRON, 0.4);
+    poly([pt(-1, 0, 19), pt(1, 0, 19), pt(1, 0.98, 20.5), pt(-1, 0.98, 20.5)], 'rgba(205,226,236,0.55)', IRON, 0.4);
+  }
+  // the station name on a blue board on the platform, once per station
+  if (i === Math.floor(pl.cells.length / 2) && !lod) {
+    const name = { centraal: 'Antwerpen-Centraal', midi: 'Brussel-Zuid', nord: 'Brussel-Noord', stpieters: 'Gent-Sint-Pieters' }[pl.type];
+    const s = pt(0, 0, 10);
+    ctx.fillStyle = '#1d4f91'; ctx.fillRect(s[0] - 6.5, s[1] - 2, 13, 3.4);
+    ctx.fillStyle = '#ffffff'; ctx.font = '800 1.9px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(name, s[0], s[1] - 0.3, 12.4);
+  }
+}
+// a tunnel mouth: a concrete headwall with two dark arches, grass on the cut-and-cover roof behind it
+function portal(P) {
+  const [x, y] = P.cell, d = P.d, side = [-d[1], d[0]];
+  const cx = x + 0.5, cy = y + 0.5;
+  const g = (a, c) => [cx + d[0] * a + side[0] * c, cy + d[1] * a + side[1] * c];
+  const A = (a, c, z) => { const q = g(a, c); return at(q[0], q[1], z); };
+  const a0 = 0.15, a1 = 0.5, W = 0.5, H = 14;
+  // the box: visible faces only (those whose outward normal points at the viewer)
+  const corners = [[a0, -W], [a1, -W], [a1, W], [a0, W]];
+  for (let k = 0; k < 4; k++) {
+    const p = corners[k], q = corners[(k + 1) % 4];
+    const mid = g((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), ctr = g((a0 + a1) / 2, 0);
+    if ((mid[0] - ctr[0]) + (mid[1] - ctr[1]) <= 0) continue;
+    poly([A(p[0], p[1], 0), A(q[0], q[1], 0), A(q[0], q[1], H), A(p[0], p[1], H)], shade('#b9b4aa', k % 2 ? -0.05 : -0.15), '#6d685f', 0.5);
+  }
+  poly(corners.map(([a, c]) => A(a, c, H)), '#7fae5a', '#5e7d44', 0.4);
+  // the mouth, if the headwall faces us
+  if (-(d[0] + d[1]) > 0) for (const o of [TRACK, -TRACK]) {
+    const pts = [A(a0, o - 0.17, 0), A(a0, o + 0.17, 0)];
+    for (let k = 0; k <= 8; k++) { const t = k / 8 * Math.PI; pts.push(A(a0, o + 0.17 * Math.cos(t), 8 + 4 * Math.sin(t))); }
+    poly(pts, '#17191c', '#6d685f', 0.5);
+  }
+}
+
+// ---------- the historic station buildings ----------
+// shared drawing kit in the landmark's own frame (u, v in tiles around the centre, z in pixels)
+function stationKit(x, y, lit) {
+  const P = (u, v, z) => [x + (u - v) * HW, y + (u + v) * HH - z];
+  const blk = (u0, u1, v0, v1, z0, h, col) => {
+    const z1 = z0 + h;
+    poly([P(u0, v1, z0), P(u1, v1, z0), P(u1, v1, z1), P(u0, v1, z1)], shade(col, -0.18));
+    poly([P(u1, v1, z0), P(u1, v0, z0), P(u1, v0, z1), P(u1, v1, z1)], shade(col, -0.04));
+    poly([P(u0, v0, z1), P(u1, v0, z1), P(u1, v1, z1), P(u0, v1, z1)], shade(col, 0.15));
+  };
+  const fR = (u) => (s, z) => P(u, -s, z);
+  const fL = (v) => (s, z) => P(s, v, z);
+  const band = (f, s0, s1, z, h, col) => poly([f(s0, z), f(s1, z), f(s1, z + h), f(s0, z + h)], col, null);
+  const arch = (f, s0, s1, z0, z1, rise) => {
+    const m = (s0 + s1) / 2, r = (s1 - s0) / 2, pts = [f(s0, z0), f(s1, z0)];
+    for (let k = 0; k <= 8; k++) { const t = k / 8 * Math.PI; pts.push(f(m + r * Math.cos(t), z1 + rise * Math.sin(t))); }
+    return pts;
+  };
+  const glass = (pts) => {
+    if (lit) lights.push(pts);
+    if (lod) { poly(pts, '#7fa6bd', null); return; }
+    let t = Infinity, b = -Infinity; for (const p of pts) { t = Math.min(t, p[1]); b = Math.max(b, p[1]); }
+    const g = ctx.createLinearGradient(0, t, 0, b); g.addColorStop(0, '#e4f3fa'); g.addColorStop(0.5, '#8fbdd6'); g.addColorStop(1, '#4f7d99');
+    poly(pts, g, 'rgba(250,246,236,0.9)', 0.5);
+  };
+  // a mansard roof: steep slate sides up to a flat top, drawn on the two visible sides and the top
+  const mansard = (u0, u1, v0, v1, z0, h, d, col) => {
+    const z1 = z0 + h;
+    poly([P(u0, v1, z0), P(u1, v1, z0), P(u1 - d, v1 - d, z1), P(u0 + d, v1 - d, z1)], shade(col, -0.15));
+    poly([P(u1, v1, z0), P(u1, v0, z0), P(u1 - d, v0 + d, z1), P(u1 - d, v1 - d, z1)], shade(col, 0));
+    poly([P(u0 + d, v0 + d, z1), P(u1 - d, v0 + d, z1), P(u1 - d, v1 - d, z1), P(u0 + d, v1 - d, z1)], shade(col, 0.15));
+  };
+  // a pyramid roof or spire over a square
+  const spire = (u0, u1, v0, v1, z0, h, col) => {
+    const top = P((u0 + u1) / 2, (v0 + v1) / 2, z0 + h);
+    poly([P(u0, v1, z0), P(u1, v1, z0), top], shade(col, -0.15));
+    poly([P(u1, v1, z0), P(u1, v0, z0), top], shade(col, 0.05));
+  };
+  const clock = (f, s, z, r) => {
+    const c = f(s, z);
+    ctx.fillStyle = '#f7f3e8'; ctx.strokeStyle = '#3b2f2a'; ctx.lineWidth = 0.5;
+    ctx.beginPath(); ctx.ellipse(c[0], c[1], r, r, 0, 0, 7); ctx.fill(); ctx.stroke();
+    if (lod) return;
+    const ang = (hourNow() / 12) * Math.PI * 2 - Math.PI / 2;
+    ctx.beginPath(); ctx.moveTo(c[0], c[1]); ctx.lineTo(c[0] + Math.cos(ang) * r * 0.6, c[1] + Math.sin(ang) * r * 0.6); ctx.moveTo(c[0], c[1]); ctx.lineTo(c[0], c[1] - r * 0.85); ctx.stroke();
+  };
+  return { P, blk, fR, fL, band, arch, glass, mansard, spire, clock };
+}
+// Brussel-Noord as it stood on the Rogierplein from 1846 to 1955: a long neoclassical palace in pale stone with a
+// colonnaded centre under a clock and statues, end pavilions, and the glazed train shed behind
+function nordStation(x, y, lit) {
+  const K = stationKit(x, y, lit), STONE = '#ece3cf', BAND = '#cdbf9f', SLATE = '#5d6670';
+  // train shed behind: a long glass gable
+  K.blk(-0.46, -0.05, -0.4, 0.4, 0, 7, '#c9bc9e');
+  const zr = (v) => 7 + 8 * (1 - Math.abs(v) / 0.4);
+  for (const [v0, v1] of [[0, 0.4], [-0.4, 0]]) poly([K.P(-0.46, v0, zr(v0)), K.P(-0.05, v0, zr(v0)), K.P(-0.05, v1, zr(v1)), K.P(-0.46, v1, zr(v1))], v0 >= 0 ? 'rgba(150,185,200,0.95)' : 'rgba(185,212,224,0.95)', '#4a535c', 0.4);
+  // the long front range with its end pavilions
+  K.blk(-0.05, 0.38, -0.44, 0.44, 0, 12, STONE);
+  for (const v of [-0.44, 0.31]) K.blk(-0.05, 0.42, v, v + 0.13, 0, 14.5, STONE);
+  const F = K.fR(0.38);
+  K.band(F, -0.31, 0.31, 6, 0.7, BAND);
+  for (let k = 0; k < 8; k++) { const s = -0.27 + k * 0.077; if (Math.abs(s) < 0.12) continue; K.glass(K.arch(F, s - 0.022, s + 0.022, 1.6, 4.6, 1.1)); K.glass(K.arch(F, s - 0.02, s + 0.02, 7.6, 10, 0.9)); }
+  for (const s of [-0.375, 0.375]) { const G = K.fR(0.42); K.glass(K.arch(G, s - 0.03, s + 0.03, 2, 6, 1.4)); K.glass(K.arch(G, s - 0.025, s + 0.025, 8, 11.5, 1)); }
+  // centre: a portico of columns, three tall arches, an attic with the clock and a statue group
+  K.blk(0.38, 0.47, -0.13, 0.13, 0, 15, STONE);
+  const C = K.fR(0.47);
+  for (const s of [-0.075, 0, 0.075]) K.glass(K.arch(C, s - 0.03, s + 0.03, 1.4, 9, 2));
+  if (!lod) {
+    ctx.fillStyle = '#f7f1e2';
+    for (const s of [-0.115, -0.038, 0.038, 0.115]) { const a = C(s, 0.6), b = C(s, 12); ctx.fillRect(a[0] - 0.7, b[1], 1.4, a[1] - b[1]); }
+  }
+  K.band(C, -0.13, 0.13, 12, 1, BAND);
+  poly([C(-0.13, 15), C(0.13, 15), C(0, 19.5)], shade(STONE, -0.05), '#8a7d62', 0.5);
+  K.clock(C, 0, 16.4, 1.5);
+  if (!lod) for (const s of [-0.12, 0, 0.12]) statueFig(...C(s, s ? 15 : 19.3), '#cfc3a6');
+  // low slate roofs with a balustrade line
+  K.mansard(-0.05, 0.38, -0.31, 0.31, 12, 3.5, 0.06, SLATE);
+  if (!lod) { ctx.fillStyle = '#f2ecdd'; for (let k = 0; k <= 14; k++) { const q = F(-0.31 + k * 0.0443, 12); ctx.fillRect(q[0] - 0.3, q[1] - 1.6, 0.6, 1.6); } }
+}
+// Brussel-Zuid as Auguste Payen built it in 1869: the great arched glass end of the train hall between two
+// pavilions with French roofs, an arcade below and a sculpture group crowning the arch
+function midiStation(x, y, lit) {
+  const K = stationKit(x, y, lit), STONE = '#e9dec6', BAND = '#c9b88f', SLATE = '#56606b', IRON = '#46505a';
+  // the train hall: side walls and an iron-and-glass barrel vault
+  const su0 = -0.48, su1 = 0.22, w = 0.3, NV = 10;
+  K.blk(su0, su1, -w - 0.02, w + 0.02, 0, 9, '#cdb98f');
+  for (let k = 0; k < 8; k++) { const s = su0 + 0.03 + k * 0.085; K.glass(K.arch(K.fL(w + 0.02), s, s + 0.05, 2, 5.5, 1.5)); }
+  const zv = (v) => 9 + 16 * Math.sqrt(Math.max(0, 1 - (v / w) ** 2));
+  for (let i = 0; i < NV; i++) {
+    const v0 = -w + 2 * w * i / NV, v1 = v0 + 2 * w / NV, t = (v0 + v1) / 2 / w;
+    poly([K.P(su0, v0, zv(v0)), K.P(su1, v0, zv(v0)), K.P(su1, v1, zv(v1)), K.P(su0, v1, zv(v1))], shade('#a3bfcc', 0.22 - 0.35 * t * t - 0.15 * Math.max(0, -t)), 'rgba(60,70,80,0.3)', 0.35);
+  }
+  if (!lod) {
+    ctx.strokeStyle = IRON; ctx.lineWidth = 0.5;
+    for (let u = su0; u <= su1 + 1e-6; u += 0.07) { ctx.beginPath(); for (let i = 0; i <= NV; i++) { const v = -w + 2 * w * i / NV, p = K.P(u, v, zv(v)); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); } ctx.stroke(); }
+  }
+  // the two pavilions with mansard roofs, dormers and arched windows; the right one stands behind the centre
+  const pavilion = (v0, v1) => {
+    K.blk(0.15, 0.46, v0, v1, 0, 18, STONE);
+    const G = K.fR(0.46), m = -(v0 + v1) / 2;
+    for (const s of [m - 0.05, m + 0.05]) { K.glass(K.arch(G, s - 0.022, s + 0.022, 8, 11.5, 1.2)); K.glass(K.arch(G, s - 0.02, s + 0.02, 13, 15.5, 0.9)); }
+    K.band(G, -v1, -v0, 16.8, 1.2, BAND);
+    K.mansard(0.15, 0.46, v0, v1, 18, 7, 0.05, SLATE);
+    if (!lod) K.glass(K.arch(K.fR(0.43), m - 0.02, m + 0.02, 19.5, 21.8, 0.9));
+  };
+  pavilion(-0.44, -0.22);
+  // the head building: a frontispiece with the giant arch, the vault's end showing through it
+  K.blk(0.22, 0.4, -0.22, 0.22, 0, 22, STONE);
+  const F = K.fR(0.4);
+  K.glass(K.arch(F, -0.15, 0.15, 3.5, 12, 7.5));
+  if (!lod) {
+    ctx.strokeStyle = 'rgba(250,246,236,0.95)'; ctx.lineWidth = 0.6; ctx.beginPath();
+    for (let k = -3; k <= 3; k++) { const s = k * 0.04, top = 12 + 7.5 * Math.sqrt(Math.max(0, 1 - (s / 0.15) ** 2)); const a = F(s, 3.5), b = F(s, top); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+    for (const z of [7.5, 12]) { const a = F(-0.15, z), b = F(0.15, z); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+    ctx.stroke();
+  }
+  for (const s of [-0.2, 0.2]) K.band(F, s - 0.02, s + 0.02, 0, 22, shade(STONE, 0.06));   // pilasters
+  K.band(F, -0.22, 0.22, 20.5, 1.5, BAND);
+  pavilion(0.22, 0.44);
+  // arcade at ground level across the front range
+  K.blk(0.4, 0.47, -0.44, 0.44, 0, 6.5, STONE);
+  const A = K.fR(0.47);
+  for (let k = 0; k < 11; k++) { const s = -0.4 + k * 0.08; poly(K.arch(A, s - 0.028, s + 0.028, 0, 3.6, 1.8), '#5a5448', null); }
+  K.band(A, -0.44, 0.44, 5.6, 0.9, BAND);
+  // the crowning group over the arch, with a flag pole
+  if (!lod) {
+    for (const s of [-0.09, 0, 0.09]) statueFig(...F(s, 22), '#cfc3a6');
+    const m = F(0, 27); ctx.strokeStyle = '#3b2f2a'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(m[0], m[1]); ctx.lineTo(m[0], m[1] - 9); ctx.stroke();
+    ctx.fillStyle = '#1e1f22'; ctx.fillRect(m[0], m[1] - 9, 1.3, 2.4); ctx.fillStyle = '#f2c230'; ctx.fillRect(m[0] + 1.3, m[1] - 9, 1.3, 2.4); ctx.fillStyle = '#c8202f'; ctx.fillRect(m[0] + 2.6, m[1] - 9, 1.3, 2.4);
+  }
+  K.clock(F, 0, 23.5, 1.6);
+}
+// Gent-Sint-Pieters, built for the 1913 World Fair: an eclectic stone station with a great arched window under a
+// steep gable, low wings, verdigris copper roofs and the tall clock tower on the corner
+function stPietersStation(x, y, lit) {
+  const K = stationKit(x, y, lit), STONE = '#ddd5c2', BAND = '#b9a985', COPPER = '#5f9e8a';
+  // wings
+  for (const [v0, v1] of [[-0.45, -0.2], [0.2, 0.45]]) {
+    K.blk(-0.3, 0.34, v0, v1, 0, 10, STONE);
+    const G = K.fR(0.34);
+    for (let k = 0; k < 3; k++) { const s = -v1 + 0.04 + k * 0.08; K.glass(K.arch(G, s - 0.02, s + 0.02, 1.8, 5, 1)); K.glass(K.arch(G, s - 0.018, s + 0.018, 6.5, 8.4, 0.7)); }
+    K.mansard(-0.3, 0.34, v0, v1, 10, 4, 0.06, COPPER);
+  }
+  // central hall: steep copper roof running back, a stepped stone gable at the front with the big arched window
+  K.blk(-0.36, 0.38, -0.2, 0.2, 0, 16, STONE);
+  const R0 = 16, RH = 13;
+  poly([K.P(-0.36, 0.2, R0), K.P(0.38, 0.2, R0), K.P(0.38, 0, R0 + RH), K.P(-0.36, 0, R0 + RH)], shade(COPPER, -0.12), '#3d6b5c', 0.5);
+  const F = K.fR(0.38);
+  poly([F(-0.2, R0), F(0.2, R0), F(0.2, R0 + 2), F(0, R0 + RH + 2), F(-0.2, R0 + 2)], shade(STONE, -0.02), '#8a7d62', 0.5);
+  K.glass(K.arch(F, -0.13, 0.13, 3, 12, 8));
+  if (!lod) {
+    ctx.strokeStyle = 'rgba(250,246,236,0.95)'; ctx.lineWidth = 0.55; ctx.beginPath();
+    for (let k = -2; k <= 2; k++) { const s = k * 0.05, top = 12 + 8 * Math.sqrt(Math.max(0, 1 - (s / 0.13) ** 2)); const a = F(s, 3), b = F(s, top); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+    ctx.stroke();
+    for (const s of [-0.2, 0.2]) { const q = F(s, R0 + 2); pinnacle(q[0], q[1], 0, 4, '#cfc3a6'); }
+  }
+  K.band(F, -0.2, 0.2, 1.8, 0.8, BAND);
+  // the clock tower on the left corner: banded shaft, clocks on both faces, a copper spire with a lantern
+  const t0 = 0.2, t1 = 0.4, v0 = 0.24, v1 = 0.44, TH = 38;
+  K.blk(t0, t1, v0, v1, 0, TH, STONE);
+  for (const z of [10, 20, 30]) { K.band(K.fR(t1), -v1, -v0, z, 0.8, BAND); K.band(K.fL(v1), t0, t1, z, 0.8, BAND); }
+  for (const z of [13, 23]) { K.glass(K.arch(K.fR(t1), -0.36, -0.32, z, z + 4, 1)); K.glass(K.arch(K.fL(v1), 0.28, 0.32, z, z + 4, 1)); }
+  K.clock(K.fR(t1), -(v0 + v1) / 2, 34, 1.8); K.clock(K.fL(v1), (t0 + t1) / 2, 34, 1.8);
+  K.blk(t0 + 0.02, t1 - 0.02, v0 + 0.02, v1 - 0.02, TH, 2, BAND);
+  K.spire(t0 + 0.02, t1 - 0.02, v0 + 0.02, v1 - 0.02, TH + 2, 18, COPPER);
+  if (!lod) { const tip = K.P((t0 + t1) / 2, (v0 + v1) / 2, TH + 20); ctx.strokeStyle = '#d9b44a'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(tip[0], tip[1]); ctx.lineTo(tip[0], tip[1] - 5); ctx.stroke(); }
+}
+const HIST_STATIONS = { nord: nordStation, midi: midiStation, stpieters: stPietersStation };

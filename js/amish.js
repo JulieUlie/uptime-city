@@ -1,4 +1,4 @@
-// Gnadedaal speaks Pennsylvania Dutch (Deitsch). While that map is played, every word on screen is Deitsch
+// Friedensdaal speaks Pennsylvania Dutch (Deitsch). While that map is played, every word on screen is Deitsch
 // and the look is plain: quilt colours, stitched edges. Pick another city and everything goes back to English.
 //
 // Two layers do this:
@@ -64,7 +64,7 @@ const DATA = [
   [ICONS, {
     lamp: '🏮', quarry: '🌾', copper: '🪵', frituur: '🥧', deli: '🍯', polymer: '🥛', fab: '🪚', dc: '🐄', sky: '🌽', smart: '🏡',
     station: '🔨', cathedral: '🏠', plant: '🌊', park: '🍎', gable: '🏡', brown: '🏘️',
-    vendu: '🔨', schulhaus: '🔔', mill: '🌊', grossscheier: '🐄', schmitt: '⚒️', farmhouse: '🏡', bankbarn: '🐄', corncrib: '🌽',
+    vendu: '🔨', schulhaus: '🔔', mill: '🌊', grossscheier: '🐄', schmitt: '⚒️', farmhouse: '🏡', bankbarn: '🐄', corncrib: '🌽', dawdihaus: '🏠', tobacco: '🍂', schop: '🔧',
     p_quilting: '🧵', p_laundry: '👗', p_barnraising: '🔨', p_stand: '🥧', p_windpump: '🌬️', p_haystack: '🌾', p_garden: '🥕',
   }],
 ];
@@ -312,6 +312,7 @@ export const TUTORIAL = [
 const BRAND_LOGO = { en: '🏙️', pdc: '🐴' };
 let menuSaved = null;
 export function applyTheme(mapId) {
+  document.body.classList.toggle('desert', !!MAPS[mapId]?.desert);
   const want = MAPS[mapId]?.lang === 'pdc';
   if (want === on) return;
   on = want;

@@ -89,8 +89,8 @@ Object.assign(BUILDINGS, {
   stmichel:    LM('Sint-Michiels- en Sint-Goedelekathedraal', 'cathedral', 6, 'Twin-towered Gothic cathedral.', { twin: true }),
   royalpalace: LM('Koninklijk Paleis', 'palace', 6, 'The Royal Palace facing the Warandepark.', { long: true }),
   justice:     LM('Justitiepaleis', 'palace', 5, 'Massive domed Palace of Justice on the Poelaert square.', { dome: true }),
-  midi:        LM('Brussel-Zuid', 'station', 4, 'Brussels-South: trains to Paris, London and Amsterdam.', { plain: true }),
-  nord:        LM('Brussel-Noord', 'station', 3, 'Brussels-North station.', { plain: true }),
+  midi:        LM('Brussel-Zuid', 'station', 4, 'Brussels-South as Auguste Payen built it in 1869, with its great arched train hall. Trains to Paris, London and Amsterdam.', { hist: 'midi' }),
+  nord:        LM('Brussel-Noord', 'station', 3, 'Brussels-North as it stood on the Rogierplein from 1846: a neoclassical palace with a clock.', { hist: 'nord' }),
   berlaymont:  LM('Berlaymont', 'berlaymont', 4, 'Star-shaped HQ of the European Commission.'),
   arcade:      LM('Jubelpark Arcade', 'arch', 5, 'Triumphal arch in the Cinquantenaire park.'),
   gravensteen: LM('Gravensteen', 'castle', 8, 'The Castle of the Counts, with moat and battlements.'),
@@ -99,8 +99,8 @@ Object.assign(BUILDINGS, {
   stniklaas:   LM('Sint-Niklaaskerk', 'tower', 5, 'First of the three towers, in Scheldt Gothic.', { church: true }),
   belfort:     LM('Belfort', 'tower', 6, 'The 91 m belfry with its golden dragon.', { dragon: true }),
   stbaafs:     LM('Sint-Baafskathedraal', 'cathedral', 8, 'Home of the Ghent Altarpiece.'),
-  stpieters:   LM('Gent-Sint-Pieters', 'station', 4, "Ghent's main station by the Citadelpark."),
-  // Oasis Bay (a made-up desert town)
+  stpieters:   LM('Gent-Sint-Pieters', 'station', 4, "Ghent's station by the Citadelpark, built for the 1913 World Fair, with its clock tower.", { hist: 'stpieters' }),
+  // Nahr al-Tamr (a made-up desert town)
   qasr:        LM('The Old Qasr', 'castle', 7, 'A sand-coloured fortress watching over the fishing harbour.', { desert: true }),
   souk:        LM('Grand Souk', 'guild', 8, 'Covered market streets full of spices, lanterns and carpets.', { gold: true, desert: true }),
   minaret:     LM('Lantern Tower', 'tower', 6, 'A slender white tower lit up every evening.', { desert: true }),
@@ -110,18 +110,21 @@ Object.assign(BUILDINGS, {
   mountB:      LM('Twin Peaks', 'mountain', 2, 'Rocky peaks where the goats go climbing.', { desert: true }),
   mountC:      LM('Dune Rock', 'mountain', 2, 'A lonely rock outcrop south of town.', { desert: true }),
   lighthouse:  LM('Harbour Light', 'tower', 3, 'A striped lighthouse guiding the fishing boats home.', { desert: true }),
-  // Gnadedaal (a made-up Amish valley). Only ever seen on that map, so they are named in Pennsylvania Dutch.
+  // Friedensdaal (a made-up Amish valley). Only ever seen on that map, so they are named in Pennsylvania Dutch.
   vendu:        LM('Die Vendu-Scheier', 'vendu', 8, 'Die grossi Scheier wu jede Samschdaag Geil, Debbich un Kuche verschteegert werre.'),
   schulhaus:    LM('Es Schulhaus', 'schoolhouse', 6, 'Ee Schtubb, acht Glasse un ee Schulmeeschdern. In der Pause schpiele die Kinner Balle.'),
   mill:         LM('Die Mill an der Grick', 'watermill', 6, 'Es Wasserraad dreht sich un mahlt es Weezemehl fer es ganze Daal.'),
   grossscheier: LM('Die Grossi Scheier', 'bankbarn', 5, 'Die eldscht Scheier im Daal, mit zwee Silos un eme Hexeschtann am Giwwel.', { big: true }),
   schmitt:      LM('Die Schmitt', 'smithy', 4, 'Do kriegge die Geil neie Eise un die Buggys neie Reeder.'),
 });
-// the farm that was already there in Gnadedaal (like the old town in the cities)
+// the farm that was already there in Friedensdaal (like the old town in the cities)
 const FARM = (name, style, desc) => ({ name, kind: 'fun', style, cost: 0, upkeep: 0, power: 0, happy: 0, color: '#c9b79c', group: '#8b5a2b', unlock: 1e9, base: true, desc });
 Object.assign(BUILDINGS, {
   farmhouse: FARM('Bauerehaus', 'farmhouse', 'En weiss Bauerehaus mit griene Rolllaade un eme Grossdaadi-Haus hinne draa. Reiss es ab fer der Blatz frei zu mache.'),
   bankbarn:  FARM('Scheier', 'bankbarn', 'En rodi Scheier fer Hoi, Kieh un Geil. Reiss sie ab fer der Blatz frei zu mache.'),
+  dawdihaus: FARM('Grossdaadi-Haus', 'dawdihaus', 'Es glee Haus fer die Grosseldre newich em Bauerehaus. Reiss es ab fer der Blatz frei zu mache.'),
+  tobacco:   FARM('Duwackschupp', 'tobaccoshed', 'En hochi Schupp mit Lufdbredder, wu der Duwack drin dreckelt. Reiss sie ab fer der Blatz frei zu mache.'),
+  schop:     FARM('Schop', 'workbarn', 'Der Schmidd odder der Gscharmacher schafft do an Waage un Gscharr. Reiss es ab fer der Blatz frei zu mache.'),
   corncrib:  FARM('Welschkannkischt', 'corncrib', 'En Lattekischt voll Welschkann zum Dreckle. Reiss sie ab fer der Blatz frei zu mache.'),
   p_quilting:    FARM('Debbich-Frolic', 'quilting', 'Die Weibsleit hocke um der Raahme un neehe zamme an eme Debbich.'),
   p_laundry:     FARM('Weschlein', 'laundry', 'Mundaag is Weschdaag: Hemmer, Kleeder un Schatze hengge in der Sunn.'),

@@ -20,7 +20,7 @@ if ('ResizeObserver' in window) new ResizeObserver(setHudBottom).observe(hudEl);
 else window.addEventListener('resize', setHudBottom);
 
 if (!G.load()) G.newGame();
-applyTheme(G.S.map);   // Gnadedaal: Pennsylvania Dutch and the plain look, before anything is drawn
+applyTheme(G.S.map);   // Friedensdaal: Pennsylvania Dutch and the plain look, before anything is drawn
 initRender(cv);
 document.getElementById('s-city').textContent = MAPS[G.S.map].name;
 UI.initPanel();

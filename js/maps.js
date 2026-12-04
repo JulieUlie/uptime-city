@@ -50,6 +50,8 @@ export const MAPS = {
       ['road', [0, 13], [1, 13]],                                      // ferry landing, left bank
       ['road', [0, 3], [1, 3]], ['road', [0, 7], [1, 7]], ['road', [0, 20], [1, 20]],  // side streets between the towers
     ],
+    // railway: straight runs in board coordinates (24 x 24); stations are the landmarks next to the track
+    rail: [[[21, 4.4], [21, 23]]],                  // comes out of the tunnel under Centraal in the north
     landmarks: [
       { type: 'hetsteen', x: 7, y: 7 },
       { type: 'stadhuisA', x: 7, y: 10 },
@@ -86,6 +88,7 @@ export const MAPS = {
       ['road', [9, 5], [9, 0]],                                        // towards Laeken
       ['road', [23, 0], [23, 23]],                                     // middle ring
     ],
+    rail: [[[13.6, 0], [13.6, 6]], [[11, 19.6], [11, 23]]],   // the gap between them is the North–South tunnel
     landmarks: [
       { type: 'atomium', x: 2, y: 2 },
       { type: 'grandplace', x: 13, y: 12 },
@@ -127,6 +130,7 @@ export const MAPS = {
       ['road', [9, 12], [4, 12]],                                                  // Coupure side
       ['road', [6, 4], [8, 9]],                                                    // Patershol
     ],
+    rail: [[[0, 21.4], [23, 21.4]]],
     landmarks: [
       { type: 'gravensteen', x: 9, y: 8 },
       { type: 'korenlei', x: 9, y: 10 },
@@ -134,13 +138,13 @@ export const MAPS = {
       { type: 'stniklaas', x: 12, y: 11 },
       { type: 'belfort', x: 13, y: 11 },
       { type: 'stbaafs', x: 14, y: 11 },
-      { type: 'stpieters', x: 13, y: 20 },
+      { type: 'stpieters', x: 13, y: 21 },
     ],
   },
 
   // A made-up desert town on the coast (not a real place): sand, palms, a fishing harbour and an oasis.
   oasis: {
-    name: 'Oasis Bay',
+    name: 'Nahr al-Tamr',
     tagline: 'Dunes, palms & the old souk',
     color: '#c98a3e',
     fictional: true,
@@ -195,7 +199,7 @@ export const MAPS = {
   // A made-up Amish farming valley (not a real place), in the style of Lancaster County, Pennsylvania.
   // While this map is played the whole game speaks Pennsylvania Dutch (see js/amish.js).
   amish: {
-    name: 'Gnadedaal',
+    name: 'Friedensdaal',
     tagline: 'Fields, barns & buggies',
     color: '#3d4f7a',
     fictional: true,
@@ -238,7 +242,26 @@ export const MAPS = {
 export const MAP_ORDER = ['antwerpen', 'brussel', 'gent', 'oasis', 'amish'];
 
 // Terrain codes
-export const T_LOT = 0, T_ROAD = 1, T_WATER = 2, T_PARK = 3, T_BRIDGE = 4, T_MOUNT = 5;
+export const T_LOT = 0, T_ROAD = 1, T_WATER = 2, T_PARK = 3, T_BRIDGE = 4, T_MOUNT = 5, T_RAIL = 6;
+
+// Railways (only the Belgian cities have one). Each run is a straight line on the board. Over a lot or park the
+// tile becomes track, over water a rail bridge, over a street a level crossing (the street stays a street).
+// Between two runs the line is underground (Brussels' North–South junction). Returns null on maps without one.
+const railCache = {};
+export function railOf(id, N) {
+  const runs = MAPS[id].rail;
+  if (!runs) return null;
+  if (railCache[id + N]) return railCache[id + N];
+  const sc = scaleTo(N), out = { runs: [], tiles: new Map() };
+  for (const [a, b] of runs) {
+    const A = [sc(a[0]), sc(a[1])], B = [sc(b[0]), sc(b[1])];
+    const axis = A[0] === B[0] ? 'y' : 'x', cells = [];
+    path([A, B], (x, y) => cells.push([x, y]));
+    out.runs.push({ a: A, b: B, axis, cells, edgeA: A[0] === 0 || A[1] === 0, edgeB: B[0] === N - 1 || B[1] === N - 1 });
+    for (const [x, y] of cells) out.tiles.set(x + y * N, { x, y, axis });
+  }
+  return (railCache[id + N] = out);
+}
 
 function path(pts, fn) {
   for (let k = 0; k < pts.length - 1; k++) {
@@ -315,6 +338,12 @@ export function buildTerrain(id, N) {
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) set(x, y, v);
     } else if (kind === 'water') path(a.map(([x, y]) => [sc(x), sc(y)]), (x, y) => set(x, y, T_WATER));
     else if (kind === 'road') path(a.map(([x, y]) => [sc(x), sc(y)]), (x, y) => set(x, y, get(x, y) === T_WATER || get(x, y) === T_BRIDGE ? T_BRIDGE : T_ROAD));
+  }
+  const rail = railOf(id, N);
+  if (rail) for (const r of rail.tiles.values()) {
+    const v = t[r.x + r.y * N];
+    r.kind = v === T_ROAD || v === T_BRIDGE ? 'cross' : v === T_WATER ? 'bridge' : 'track';
+    if (r.kind !== 'cross') t[r.x + r.y * N] = T_RAIL;
   }
   const blocks = placeBlocks(id, N, t);
   blockCache[id + N] = blocks;

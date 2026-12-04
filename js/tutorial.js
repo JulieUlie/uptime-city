@@ -34,7 +34,7 @@ function finish() { put('done'); clearHl(); el?.remove(); el = null; }
 function render() {
   clearHl();
   if (step >= STEPS.length) return finish();
-  // in Gnadedaal the cards speak Pennsylvania Dutch (same steps, same checks)
+  // in Friedensdaal the cards speak Pennsylvania Dutch (same steps, same checks)
   const s = { ...STEPS[step], ...(isAmish() ? TUTORIAL[step] : {}) };
   if (!el) { el = document.createElement('div'); el.className = 'tutorial'; document.body.appendChild(el); }
   el.innerHTML = `<div class="tut-band">Tutorial · ${step + 1}/${STEPS.length}</div>
