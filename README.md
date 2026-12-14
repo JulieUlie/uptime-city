@@ -54,7 +54,7 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **Land:** patchwork fields (corn, wheat shocks, hay, tobacco, ploughed land, pasture with cows) behind rail fences, red covered bridges over the creek, farmhouses with a Grossdaadi Haus, bank barns with silos, no street lights.
 - **Buildings:** what you build is drawn as its farm counterpart (a lantern post for the 5G Lamppost, a sawmill, a dairy, silos, an auction barn, a water mill) and the resources become wheat, wood, milk, flour, butter, quilts and buggies.
 
-## Refinements (14 Dec 2026): buttons and cards
+## What changed in v15 (14 Dec 2026): buttons and cards
 
 - **One rule for depth:** only things you can click cast the small ink shadow. Build cards, icon buttons, the Demolish chip and the speed buttons lift a little under the mouse and press flat when clicked; a picked build card stays pressed, a locked one lies flat.
 - **Unavailable buttons** (for example "Craft" without the resources) are a flat, dashed tile in paper colours instead of a faded colour that looked broken.
