@@ -36,6 +36,8 @@ python -m http.server
 
 ## Tests
 
+GitHub Actions (`.github/workflows/tests.yml`) runs the whole suite on every push, against a local copy of the app.
+
 Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game with `wrangler dev`, like Cloudflare does). The live weather from Open-Meteo is faked in the tests.
 
 - `tests/logic/`: the simulation in `js/game.js`, driven directly: new cities in all four maps, placing and demolishing (with every refusal), power, the market, loans, the clock and autosave, crafting, disasters, saving and loading (also old or damaged saves).
