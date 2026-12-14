@@ -54,6 +54,14 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **Land:** patchwork fields (corn, wheat shocks, hay, tobacco, ploughed land, pasture with cows) behind rail fences, red covered bridges over the creek, farmhouses with a Grossdaadi Haus, bank barns with silos, no street lights.
 - **Buildings:** what you build is drawn as its farm counterpart (a lantern post for the 5G Lamppost, a sawmill, a dairy, silos, an auction barn, a water mill) and the resources become wheat, wood, milk, flour, butter, quilts and buggies.
 
+## Refinements (14 Dec 2026): buttons and cards
+
+- **One rule for depth:** only things you can click cast the small ink shadow. Build cards, icon buttons, the Demolish chip and the speed buttons lift a little under the mouse and press flat when clicked; a picked build card stays pressed, a locked one lies flat.
+- **Unavailable buttons** (for example "Craft" without the resources) are a flat, dashed tile in paper colours instead of a faded colour that looked broken.
+- **Panel tabs** are as wide as their labels, so "Integrations" and "Automate" no longer run into each other on a phone.
+- **Disaster cards** show their description as plain text, and the fifth city in the menu takes the whole row.
+- 57 tests pass.
+
 ## What's new in v14 (4 Dec 2026): trains
 
 - **Trains where they belong:** NMBS double-deckers behind an HLE 18 loco run through Antwerpen, Brussel and Gent (not in the desert town or the Amish valley). They stop at the stations, reverse at the end of the line, and wait at level crossings with St Andrew's crosses, blinking lights and booms that stop the traffic. Overhead wires, a tunnel portal under Brussels and a rail bridge over the Gent water.

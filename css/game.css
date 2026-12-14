@@ -66,6 +66,15 @@ body.photo #city { filter: contrast(1.07) saturate(1.12); }
 .icon-btn { border: 2px solid var(--ink); background: #fff; border-radius: 10px; padding: 3px 9px; font-size: 16px; }
 .icon-btn.on { background: var(--yellow); }
 .icon-btn.small { padding: 0 6px; font-size: 13px; }
+/* icon buttons and chips feel like the other board-game buttons: a small ink shadow, a lift under the
+   pointer, pressed flat when clicked or switched on */
+.icon-btn, .chip { box-shadow: 0 2px 0 var(--ink); transition: transform .08s, box-shadow .08s; }
+.speed { box-shadow: 0 2px 0 var(--ink); }
+@media (hover: hover) {
+  .icon-btn:hover:not(:disabled):not(.on), .chip:hover:not(.on) { transform: translateY(-1px); box-shadow: 0 3px 0 var(--ink); }
+  .speed button:not(.on):hover, .tabs button:not(.on):hover { background: #fffdf6; }
+}
+.icon-btn:active, .chip:active, .icon-btn.on, .chip.on { transform: translateY(2px); box-shadow: none; }
 
 /* ---------- build bar ---------- */
 /* --hud-bottom: the HUD's real bottom edge, set by main.js (the HUD wraps onto more rows on small screens) */
@@ -78,18 +87,20 @@ body.photo #city { filter: contrast(1.07) saturate(1.12); }
 .bcard {
   display: grid; grid-template-columns: 38px 1fr; gap: 2px 8px; text-align: left; position: relative;
   background: #fff; border: 2px solid var(--ink); border-radius: 10px; padding: 0 8px 6px 0; overflow: hidden;
-  transition: transform .1s; flex-shrink: 0;
+  transition: transform .1s, box-shadow .1s; flex-shrink: 0;
+  box-shadow: 0 2px 0 var(--ink);   /* a game piece like the buttons: only things you can click cast a shadow */
 }
-.bcard:hover { transform: translateX(3px); }
+@media (hover: hover) { .bcard:hover:not(.locked):not(.on) { transform: translateY(-1px); box-shadow: 0 3px 0 var(--ink); } }
+.bcard:active:not(.locked) { transform: translateY(2px); box-shadow: none; }
 .bcard .band { grid-column: 1 / -1; height: 7px; margin-bottom: 4px; border-bottom: 2px solid var(--ink); }
 .bcard .ico { grid-row: span 2; font-size: 24px; display: grid; place-items: center; padding-left: 6px; }
 .bcard .nm { font-family: Fredoka, sans-serif; font-weight: 600; font-size: 14px; line-height: 1.1; }
 .bcard .pr { font-size: 12px; font-weight: 800; color: var(--green-ink); }
 .bcard .pr span { color: var(--muted); font-weight: 700; }
-.bcard.on { background: #fff4c2; box-shadow: inset 0 0 0 2px var(--yellow); }
+.bcard.on { background: #fff4c2; box-shadow: inset 0 0 0 2px var(--yellow); transform: translateY(2px); }   /* picked: pressed flat */
 .bcard.cant .pr { color: var(--red-ink); }
 /* locked: greyed out without opacity, so "🔒 30 residents" stays readable (at opacity .5 it was 2:1) */
-.bcard.locked { background: #f7f3ea; cursor: not-allowed; }
+.bcard.locked { background: #f7f3ea; cursor: not-allowed; box-shadow: none; }
 .bcard.locked .band, .bcard.locked .ico { filter: grayscale(1); opacity: .6; }
 .bcard.locked .nm, .bcard.locked .pr { color: var(--muted); }
 /* built / allowed counter: its own line under the price, in the text column (it used to land in the
@@ -100,9 +111,10 @@ body.photo #city { filter: contrast(1.07) saturate(1.12); }
 /* ---------- side panel ---------- */
 .panel { position: fixed; right: 10px; top: calc(var(--hud-bottom, 76px) + 10px); width: 360px; bottom: 196px; display: flex; flex-direction: column; z-index: 4; overflow: hidden; }
 .tabs { display: flex; border-bottom: 2.5px solid var(--ink); background: var(--paper-2); }
-.tabs button { flex: 1; border: 0; background: none; padding: 8px 2px; font-size: 13px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 1px; }
+/* each tab is as wide as its label (equal widths made "Integrations" and "Automate" run into each other on a phone) */
+.tabs button { flex: 1 1 auto; min-width: 0; border: 0; background: none; padding: 8px 4px; font-size: 13px; font-weight: 600; display: flex; flex-direction: column; align-items: center; gap: 1px; }
 .tabs button + button { border-left: 2px solid var(--ink); }
-.tabs button span { font-size: 11px; }
+.tabs button span { font-size: 11px; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tabs button.on { background: var(--paper); box-shadow: inset 0 -4px 0 var(--yellow); }
 .tabs button .dot { width: 8px; height: 8px; background: var(--red); border-radius: 50%; display: inline-block; }
 .tab-body { overflow-y: auto; padding: 12px; flex: 1; }
@@ -116,7 +128,13 @@ body.photo #city { filter: contrast(1.07) saturate(1.12); }
 .btn.primary { background: #318361; color: #fff; }   /* darker than --green so white text reaches 4.6:1 */
 .btn.warn { background: var(--red-ink); color: #fff; }   /* white on --red was 3.6:1 */
 .btn.small { padding: 2px 8px; font-size: 12px; }
-.btn:disabled { opacity: .45; cursor: not-allowed; }
+/* not available yet: a flat, dashed tile in paper colours (a 45%-faded green "Craft" looked broken, not unavailable) */
+.btn:disabled, .btn.primary:disabled, .btn.warn:disabled { background: var(--paper-2); color: var(--muted); border-style: dashed; border-color: var(--muted); box-shadow: none; cursor: not-allowed; }
+/* board-game buttons: they lift a little under the pointer and press flat when clicked */
+.btn { transition: transform .08s, box-shadow .08s, filter .15s; }
+@media (hover: hover) { .btn:hover:not(:disabled):not(.on) { transform: translateY(-1px); box-shadow: 0 3px 0 var(--ink); filter: brightness(1.04); } }
+.btn:active:not(:disabled) { transform: translateY(2px); box-shadow: none; }
+.btn.small { font-size: 12.5px; padding: 3px 9px; }
 .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 
 .ledger { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -138,6 +156,8 @@ body.photo #city { filter: contrast(1.07) saturate(1.12); }
 .recipe .ins { font-size: 12px; display: flex; gap: 6px; flex-wrap: wrap; grid-column: 1; }
 .recipe .ins span { background: var(--paper-2); border-radius: 6px; padding: 1px 6px; }
 .recipe .ins span.lack { background: #fde2e2; color: var(--red-ink); }
+/* disaster cards: the description is plain text, not a resource tag */
+#dz-list .ins span { background: none; padding: 0; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
 .queue { display: flex; gap: 6px; flex-wrap: wrap; min-height: 44px; background: var(--paper-2); border-radius: 10px; padding: 6px; border: 2px dashed #d8c9a3; }
 .qitem { width: 40px; height: 40px; border: 2px solid var(--ink); border-radius: 9px; background: #fff; position: relative; display: grid; place-items: center; font-size: 18px; overflow: hidden; }
 .qitem i { position: absolute; left: 0; bottom: 0; height: 5px; background: var(--green); }
@@ -288,6 +308,7 @@ body.photo #city { filter: contrast(1.07) saturate(1.12); }
   .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; overflow: visible; }
   .stat { justify-content: center; padding: 2px 6px; }
 }
+@media (max-width: 400px) { .tabs button span { font-size: 10px; } }
 
 /* city picker */
 .pick-title { display: block; font-size: 15px; margin: 4px 18px 6px; }
@@ -301,6 +322,8 @@ body.photo #city { filter: contrast(1.07) saturate(1.12); }
 .city b { display: block; font-size: 16px; }
 .city small { display: block; font-size: 11px; color: var(--muted); padding: 0 4px; line-height: 1.2; }
 .city.current { background: #fff4c2; }
+/* five cities: the last one takes the whole row, a wide card instead of a gap next to it */
+.cities .city:last-child:nth-child(odd) { grid-column: 1 / -1; }
 
 /* tutorial */
 .tutorial { position: fixed; left: 50%; top: calc(var(--hud-bottom, 76px) + 10px); transform: translateX(-50%); width: min(380px, calc(100vw - 32px)); z-index: 12;
@@ -354,6 +377,7 @@ body.amish .stat.money { background: #e6ecd9; }
 body.amish .btn { background: #fbf8ef; }
 body.amish .btn.primary { background: #3d4f7a; color: #fff; }
 body.amish .btn.warn { background: #7a2434; color: #fff; }
+body.amish .btn:disabled, body.amish .btn.primary:disabled, body.amish .btn.warn:disabled { background: var(--paper-2); color: var(--muted); }
 body.amish .tabs button.on { box-shadow: inset 0 -4px 0 #4b2e5a; }
 body.amish .bcard.on { background: #efe6c8; box-shadow: inset 0 0 0 2px #c9a227; }
 body.amish .bcard.new::after { content: 'NEI'; background: #4b2e5a; }
