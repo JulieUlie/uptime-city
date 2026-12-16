@@ -4834,12 +4834,12 @@ const STYLES = {
       // Onze-Lieve-Vrouw, Antwerp: the finished north tower with its 123 m openwork spire, and beside it the south
       // tower that was never finished: it stops a third of the way up under a small slate cap
       const T = box(x - 10, y - 4, 0.26, 0, 64, '#e6dcc6'); masonry(T);
-      for (let r = 0; r < 5; r++) { winR(x - 10, y - 4, 0.26, 0, 0.3, 0.4, 8 + r * 11, 7, lit); }
+      for (let r = 0; r < 5; r++) if (r !== 3) winR(x - 10, y - 4, 0.26, 0, 0.3, 0.4, 8 + r * 11, 7, lit); // the clock takes the 4th
       poly([T.l, T.b, [x - 10, y - 4 - 64 - 36]], '#d0c6b0');
       poly([T.b, T.r, [x - 10, y - 4 - 64 - 36]], '#e6dcc6');
       spireRibs(T.l, T.b, T.r, [x - 10, y - 4 - 64 - 36], 5);
       if (tallK > 1) cathedralTower(x, y, def, lit);
-      ctx.fillStyle = '#f2c94c'; ctx.beginPath(); ctx.arc(x - 10, y - 4 - 100, 2.5, 0, 7); ctx.fill();
+      { const gx = x - 10, gy = y - 4 - 101, g = ctx.createRadialGradient(gx - 0.6, gy - 0.6, 0.1, gx, gy, 1.7); g.addColorStop(0, '#fff6cf'); g.addColorStop(0.35, '#f0c64a'); g.addColorStop(0.8, '#a8781e'); g.addColorStop(1, '#6e4c12'); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(gx, gy, 1.7, 0, 7); ctx.fill(); }
       if (!def.twin && def.landmark) {
         const S0 = box(x - 22, y + 2, 0.22, 0, 40, '#e2d8c1'); masonry(S0);
         for (let r = 0; r < 3; r++) winR(x - 22, y + 2, 0.22, 0, 0.3, 0.4, 8 + r * 11, 7, lit);
@@ -6003,7 +6003,6 @@ function lancet(right, cx, cy, f, z, u, w, v, h, lit, seed = 0) {
 // the cathedral tower's fine detail (clock, stage ledges, belfry, pinnacles, openwork spire), drawn straight after the
 // tower itself so the nave and the south tower in front of it cover it where they should
 function cathedralTower(x, y, def, lit) {
-    clockFace(x - 6.5, y - 4 - 52, 3);
     if (def.baafs) {
       // pierced parapet round the flat top and tall paired belfry openings in the top stage
       ctx.fillStyle = '#efe6d0';
@@ -6034,6 +6033,38 @@ function cathedralTower(x, y, def, lit) {
     // crockets up the spire
     ctx.strokeStyle = 'rgba(120,105,80,0.8)'; ctx.lineWidth = 0.6;
     for (let k = 1; k < 7; k++) { const z = 64 + k * 5, w = 8.3 * (1 - k / 7.3); ctx.beginPath(); ctx.moveTo(x - 10 - w, y - 4 - z); ctx.lineTo(x - 10 - w - 1.2, y - 4 - z - 1); ctx.moveTo(x - 10 + w, y - 4 - z); ctx.lineTo(x - 10 + w + 1.2, y - 4 - z - 1); ctx.stroke(); }
+  if (lod) return;
+  // ---- high-detail pass for the Onze-Lieve-Vrouw tower ----
+  {
+  const tc = [x - 10, y - 4], tf = 0.26, k = HH / HW;
+  const L = [tc[0] - HW * tf, tc[1] - 64], Bt = [tc[0], tc[1] + HH * tf - 64], Rt = [tc[0] + HW * tf, tc[1] - 64], AP = [tc[0], tc[1] - 100];
+  const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  // blind tracery panels: two tall pointed arches per face per stage
+  ctx.strokeStyle = 'rgba(110,95,70,0.55)'; ctx.lineWidth = 0.3;
+  for (const side of [onR, onL]) for (const [z0, hh] of [[3, 17], [25, 17]]) for (const u of [0.22, 0.78]) {
+    const q = side(tc[0], tc[1], tf, u); ctx.beginPath(); ctx.moveTo(q[0] - 1.1, q[1] - z0); ctx.lineTo(q[0] - 1.1, q[1] - z0 - hh + 2); ctx.quadraticCurveTo(q[0], q[1] - z0 - hh - 0.6, q[0] + 1.1, q[1] - z0 - hh + 2); ctx.lineTo(q[0] + 1.1, q[1] - z0); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(q[0], q[1] - z0); ctx.lineTo(q[0], q[1] - z0 - hh + 2.5); ctx.stroke();
+  }
+  // belfry louvres in the top stage
+  for (const side of [onR, onL]) { const q = side(tc[0], tc[1], tf, 0.5); ctx.strokeStyle = 'rgba(90,80,64,0.9)'; ctx.lineWidth = 0.35; for (let n = 0; n < 6; n++) { ctx.beginPath(); ctx.moveTo(q[0] - 1.4, q[1] - 48 - n * 1.3); ctx.lineTo(q[0] + 1.4, q[1] - 48.6 - n * 1.3); ctx.stroke(); } }
+  // clock on the front (right) face, drawn in the plane of the wall so it reads straight on
+  { const q = onR(tc[0], tc[1], tf, 0.5); ctx.save(); ctx.translate(q[0], q[1] - 44); ctx.transform(1, -k, 0, 1, 0, 0);
+    ctx.fillStyle = '#2f3a4a'; ctx.beginPath(); ctx.arc(0, 0, 3.4, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#d4a93a'; ctx.lineWidth = 0.5; ctx.stroke();
+    ctx.fillStyle = '#d4a93a'; for (let h = 0; h < 12; h++) { const a = h / 12 * Math.PI * 2; ctx.fillRect(Math.cos(a) * 2.7 - 0.2, Math.sin(a) * 2.7 - 0.2, 0.4, 0.4); }
+    const hr = hourNow(), a1 = hr / 12 * Math.PI * 2 - Math.PI / 2, a2 = (hr % 1) * Math.PI * 2 - Math.PI / 2;
+    ctx.strokeStyle = '#e8c45a'; ctx.lineWidth = 0.45; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a1) * 1.6, Math.sin(a1) * 1.6); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a2) * 2.5, Math.sin(a2) * 2.5); ctx.stroke();
+    ctx.restore(); }
+  // openwork spire: rows of pierced lancets and quatrefoils on both faces, getting smaller towards the top
+  for (const [a, b, dark] of [[L, Bt, 'rgba(60,50,40,0.75)'], [Bt, Rt, 'rgba(60,50,40,0.6)']]) for (let r = 0; r < 7; r++) {
+    const t = 0.06 + r * 0.12, n = Math.max(1, 4 - Math.floor(r / 2)), sz = 1.5 * (1 - t * 0.7);
+    for (let m = 0; m < n; m++) { const p = lerp(lerp(a, b, (m + 0.5) / n), AP, t); ctx.fillStyle = dark; ctx.beginPath(); ctx.moveTo(p[0] - sz * 0.45, p[1]); ctx.lineTo(p[0] - sz * 0.45, p[1] - sz * 1.2); ctx.lineTo(p[0], p[1] - sz * 1.9); ctx.lineTo(p[0] + sz * 0.45, p[1] - sz * 1.2); ctx.lineTo(p[0] + sz * 0.45, p[1]); ctx.closePath(); ctx.fill(); }
+  }
+  // gallery ring and crown under the cross
+  ctx.strokeStyle = '#efe6d0'; ctx.lineWidth = 0.5; for (const z of [70, 88]) { const t = (z - 64) / 36; const a = lerp(L, AP, t), b = lerp(Bt, AP, t), c = lerp(Rt, AP, t); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); }
+  ctx.strokeStyle = '#d4a93a'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(AP[0], AP[1]); ctx.lineTo(AP[0], AP[1] - 6); ctx.moveTo(AP[0] - 1.6, AP[1] - 4.2); ctx.lineTo(AP[0] + 1.6, AP[1] - 4.2); ctx.stroke();
+  }
+
 }
 const DETAIL = {
   cathedral(x, y, def, seed, lit) {
