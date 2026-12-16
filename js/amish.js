@@ -114,6 +114,10 @@ const WORDS = {
   'Population': 'Leit', 'Power balance': 'Graft iwwerich', 'Compute used / available': 'Kopprechne gebraucht / do', 'Jobs filled': 'Arewet besetzt', 'Live weather': 'Wedder graad nau',
   'Game speed': 'Wie schnell', 'Pause (Space)': 'Halt (Leerdaschde)', 'Pause': 'Halt', 'Normal speed (1)': 'Gewehnlich (1)', 'Normal speed': 'Gewehnlich',
   'Fast (2)': 'Schnell (2)', 'Fast': 'Schnell', 'Super fast (3)': 'Arig schnell (3)', 'Super fast': 'Arig schnell',
+  'Follow a citizen with the camera (C)': 'Ebber nooch gucke mit der Kamera (C)', 'Follow a citizen': 'Ebber nooch gucke', 'City stats': 'Es Daal in Zahle', 'Following a citizen': 'Mer gucke ebber nooch',
+  'Someone else': 'Ebber anners', 'Follow someone else (C)': 'Ebber anners nooch gucke (C)', 'Stop': 'Halt', 'Stop following': 'Nimmi nooch gucke',
+  'Following someone out walking': 'Mer gucke ebber nooch wu laaft', 'Following a cyclist': 'Mer gucke em Radfaahrer nooch', 'Following someone on an e-scooter': 'Mer gucke ebber nooch uffm Schtrom-Roller',
+  'Following someone on a scooter': 'Mer gucke ebber nooch uffm Roller', 'Following someone on a Vespa': 'Mer gucke ebber nooch uff der Vespa', 'Following a motorcyclist': 'Mer gucke em Motorrad-Faahrer nooch',
   'Photo mode: colour grade (P)': 'Bildli-Modus: Farewe (P)', 'Photo mode': 'Bildli-Modus', 'Fit the board to the screen (F)': 'Es ganze Daal zeige (F)',
   'Fit the board to the screen': 'Es ganze Daal zeige', 'Menu': 'Lischt',
   'Build': 'Baue', '🧹 Demolish': '🧹 Abreisse', 'Demolish (B)': 'Abreisse (B)',
@@ -121,7 +125,8 @@ const WORDS = {
   'Hide panel': 'Zumache', 'Side panel': 'Seiteblatt',
   '📟 City log': '📜 Daalbuch', 'City log': 'Daalbuch', 'Show the city log': 'Es Daalbuch weise', 'Hide the city log': 'Es Daalbuch zumache',
   "Mayor's office": 'Em Bariyermeeschder sei Schtubb', 'Start a new city': 'Fang en neies Daal aa',
-  '💾 Save': '💾 Uffhewe', '🎓 Tutorial': '🎓 Lanning', 'Continue ▶': 'Weiter ▶',
+  '💾 Save': '💾 Uffhewe', 'Graphics': 'Bilder', 'Auto (lighter when the game runs slow)': 'Vun selwer (leichder wann es Schpiel langsam lauft)',
+  'Full detail': 'Alles ganz genau', 'Light': 'Leicht', 'Lightest (TV, old phones)': 'Gans leicht (Fernseh, alde Telefons)', '🎓 Tutorial': '🎓 Lanning', 'Continue ▶': 'Weiter ▶',
   'City symbols: Wikimedia Commons (public domain). Weather: Open-Meteo.': 'Schtadtwappe: Wikimedia Commons (frei). Wedder: Open-Meteo.',
   'New here? Pick a city and a short tutorial will guide you. The game autosaves every in-game day.': 'Nei do? Nemm en Daal, no weist dir die Lanning wie es geht. Es Schpiel hebt jede Daag selwer uff.',
   'Scheldt, Leien & the port': 'Schelde, Leie un der Haffe', 'The pentagon & the Atomium': 'Es Fimfeck un es Atomium',
@@ -291,7 +296,8 @@ const observer = new MutationObserver((muts) => {
 const MENU_P = 'Baue Bauereheiser, Graft un Laddernposchde. Dresch Weeze, saag Holz un melk die Kieh, mach Sache in der Schreinerschap, verbinn die Heef mit Nochberhilf, un loss Regle es Daal fer dich schaffe.';
 const MENU_HOWTO = `
         <li><b>Klick</b> uff en Gebei in der Lischt, no uff en griener Blatz.</li>
-        <li><b>Zieh</b> fer rumgucke, <b>scroll</b> fer nooch, <b>Esc</b> hert uff.</li>
+        <li><b>Zieh</b> fer rumgucke, <b>scroll</b> odder petz mit zwee Finger fer nooch, <b>Esc</b> hert uff.</li>
+        <li><b>Klick</b> uff ebber uff der Schtrooss (odder <b>C</b>) un guck ne nooch.</li>
         <li>Es Wedder uffm Daal is es <b>echt Wedder</b> in Lancaster County graad nau.</li>
         <li>Was Graft braucht 🔌 schafft nimmi wann die Graft net langt. Schtende, Scheiere un Silos schaffe net ohne Laddernschein 📵, die Mills nur halwer.</li>
         <li>En rot <b>!</b> is Druwwel. Klick druff fer es flicke.</li>`;

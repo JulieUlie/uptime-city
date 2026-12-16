@@ -1,7 +1,7 @@
 // Canvas renderer: a toy board-game city in isometric view.
 import { GRID, TILE_W, TILE_H, BUILDINGS, DISASTERS } from './config.js';
 import { weather } from './weather.js';
-import { ferryRoute, marinaOf, railOf, landmarksOf } from './maps.js';
+import { ferriesOf, marinaOf, railOf, landmarksOf } from './maps.js';
 import { S, D, isRoad, isWater, isPark, isLot, buildingsList, efficiency, mapInfo, terrain } from './game.js';
 
 // HH is a let: while a building is drawn it is shrunk by TALL and the drawing is stretched back,
@@ -17,6 +17,10 @@ export const sim = { speed: 1 };
 let frameDt = 0.016;
 export const ui = { hover: null, tool: null, selected: null };
 const particles = [];
+// Smoke, exhaust and sparks given off while an object is drawn take that object's depth, so they are painted in the
+// depth order with everything else: a building in front hides the smoke of what stands behind it.
+let curD = null;
+particles.push = function (...ps) { if (curD != null) for (const p of ps) if (p.d == null) p.d = curD; return Array.prototype.push.apply(this, ps); };
 export const taxis = [];
 const boats = [];
 let time = 0;
@@ -68,6 +72,44 @@ function box(cx, cy, f, z0, h, col) {
     const A = up(l, z1 - 1), Bq = up(b, z1 - 1), C = up(r, z1 - 1); ctx.moveTo(A[0], A[1]); ctx.lineTo(Bq[0], Bq[1]); ctx.lineTo(C[0], C[1]); ctx.stroke();
   }
   return { t: up(t, z1), r: up(r, z1), b: up(b, z1), l: up(l, z1), lb: up(l, z0), bb: up(b, z0), rb: up(r, z0), z1 };
+}
+// Dressed stone for churches and towers (B: what box() returned): thin mortar courses with staggered joints on
+// both visible faces, a lit front arris and shaded side arrises, weathering darker towards the foot. Baked with the
+// building, so it costs nothing per frame.
+function masonry(B, step = 2.4) {
+  if (lod || Q.flat) return;
+  const L = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+  const H = B.bb[1] - B.b[1];
+  if (H < 6) return;
+  const n = Math.floor(H / step);
+  ctx.lineWidth = 0.16; ctx.strokeStyle = 'rgba(70,52,34,0.2)'; ctx.beginPath();
+  for (let k = 1; k < n; k++) {
+    const u = k / n, A = L(B.lb, B.l, u), C = L(B.bb, B.b, u), D = L(B.rb, B.r, u);
+    ctx.moveTo(A[0], A[1]); ctx.lineTo(C[0], C[1]); ctx.lineTo(D[0], D[1]);
+    // head joints, every other course shifted half a block
+    const u2 = (k + 1) / n;
+    for (const [P, Q2] of [[A, C], [C, D]]) for (let j = (k % 2 ? 0.5 : 1); j < 6; j += 1) {
+      const t = j / 6, p = L(P, Q2, t), dz = (u2 - u) * H;
+      ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0], p[1] - dz);
+    }
+  }
+  ctx.stroke();
+  const wg = ctx.createLinearGradient(0, B.bb[1], 0, B.b[1]);
+  wg.addColorStop(0, 'rgba(60,50,35,0.16)'); wg.addColorStop(0.3, 'rgba(60,50,35,0.04)'); wg.addColorStop(1, 'rgba(255,255,255,0.05)');
+  ctx.fillStyle = wg;
+  ctx.beginPath(); ctx.moveTo(B.lb[0], B.lb[1]); ctx.lineTo(B.bb[0], B.bb[1]); ctx.lineTo(B.rb[0], B.rb[1]); ctx.lineTo(B.r[0], B.r[1]); ctx.lineTo(B.b[0], B.b[1]); ctx.lineTo(B.l[0], B.l[1]); ctx.closePath(); ctx.fill();
+  ctx.lineWidth = 0.5;
+  ctx.strokeStyle = 'rgba(255,250,235,0.55)'; ctx.beginPath(); ctx.moveTo(B.bb[0], B.bb[1]); ctx.lineTo(B.b[0], B.b[1]); ctx.stroke();
+  ctx.strokeStyle = 'rgba(40,30,20,0.35)'; ctx.beginPath(); ctx.moveTo(B.lb[0], B.lb[1]); ctx.lineTo(B.l[0], B.l[1]); ctx.moveTo(B.rb[0], B.rb[1]); ctx.lineTo(B.r[0], B.r[1]); ctx.stroke();
+}
+// a spire's two visible faces (apex ap over the corners l, b, r): slate or stone ribs and courses, lit on the right
+function spireRibs(l, b, r, ap, n = 6) {
+  if (lod || Q.flat) return;
+  ctx.lineWidth = 0.2; ctx.strokeStyle = 'rgba(50,40,30,0.3)'; ctx.beginPath();
+  for (const [a, c] of [[l, b], [b, r]]) for (let k = 1; k < n; k++) { const u = k / n, p = [a[0] + (c[0] - a[0]) * u, a[1] + (c[1] - a[1]) * u]; ctx.moveTo(p[0], p[1]); ctx.lineTo(ap[0], ap[1]); }
+  for (let k = 1; k < 10; k++) { const u = k / 10, f = (p) => [p[0] + (ap[0] - p[0]) * u, p[1] + (ap[1] - p[1]) * u], A = f(l), B2 = f(b), C = f(r); ctx.moveTo(A[0], A[1]); ctx.lineTo(B2[0], B2[1]); ctx.lineTo(C[0], C[1]); }
+  ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,250,235,0.5)'; ctx.lineWidth = 0.45; ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(ap[0], ap[1]); ctx.stroke();
 }
 // window on the right face (u along face 0..1, v height px from base)
 function winR(cx, cy, f, z, u, w, v, h, lit) {
@@ -159,7 +201,7 @@ function initTraffic() {
     if (isWater(x, y)) water.push([x, y]);
   }
   // maps with their own fleet (Nahr al-Tamr) have no ordinary private cars, only what the fleet lists
-  const nT = mapInfo().fleet ? 0 : Math.min(22, Math.floor(roads.length / 7));
+  const nT = mapInfo().fleet ? 0 : Math.round(Q.traffic * Math.min(22, Math.floor(roads.length / 7)));
   const used = new Set();
   const spawnTile = () => {
     for (let k = 0; k < 30; k++) { const r = roads[Math.floor(Math.random() * roads.length)]; if (!used.has(r[1] * GRID + r[0])) { used.add(r[1] * GRID + r[0]); return r; } }
@@ -179,7 +221,7 @@ function initTraffic() {
     ['moto', 3, 1.1, null], ['vespa', 2, 0.85, null], ['escooter', 2, 0.55, null], ['taxi', 3, 0.9, null],
     ['police', 1, 1.0, '#f4f4f2'], ['ambulance', 1, 1.0, '#f2d230'], ['fire', 1, 0.8, '#c8202f'],
   ];
-  for (const [kind, n, sp, col] of fleet) for (let i = 0; i < n && roads.length; i++) {
+  for (const [kind, n0, sp, col] of fleet) for (let i = 0, n = n0 && Math.max(1, Math.round(n0 * Q.traffic)); i < n && roads.length; i++) {
     const [x, y] = spawnTile();
     const m = mover(x, y, isRoad, sp + Math.random() * 0.15, col || carColour());
     m.kind = kind; m.lane = kind === 'tank' ? 0.5 : kind === 'bike' || kind === 'scooter' || kind === 'escooter' ? 0.37 : kind === 'goat' || kind === 'patrol' || kind === 'plain' || kind === 'walker' ? 0.43 : kind === 'cart' ? 0.32 : kind === 'buggy' || kind === 'wagon' ? 0.24 : 0.2; m.seed = Math.random() * 7;
@@ -194,7 +236,7 @@ function initTraffic() {
     boats.push(mover(x, y, isWater, 0.35 + Math.random() * 0.25, null, i));
   }
 }
-// ferries sail their route and back, waiting at each end (the car ferry loads cars there)
+// ferries sail between their landing stages (see the water traffic section below)
 let ferries = [];
 // moored yachts along the pontoon in the marina
 let marina = null;
@@ -212,97 +254,396 @@ function initMarina() {
   }
   marina = { x0: m.x0, x1: m.x1, ym, yachts };
 }
+// moored yachts: a sloop (mast, boom with the furled mainsail under its cover, stays) or a motor cruiser, built on the
+// rig, rocking gently at the pontoon. The bow points away from the pontoon.
 function yacht(y) {
-  const bob = Math.sin(time * 1.6 + y.seed) * 0.6;
-  const pose = { gx: y.gx, gy: y.gy, dx: 0, dy: y.side };      // bow points away from the pontoon
-  const pt = frameAng(pose, 0.3, 0.12, WD - bob - waterLift(y.gx, y.gy));
-  const deck = [[-1, -1], [0.4, -1], [1, 0], [0.4, 1], [-1, 1]];
-  const mid = pt(0, 0, 0);
-  for (let k = 0; k < deck.length; k++) {
-    const [ua, va] = deck[k], [ub, vb] = deck[(k + 1) % deck.length];
-    const A = pt(ua, va, 0), B = pt(ub, vb, 0);
-    if ((A[1] + B[1]) / 2 - mid[1] < 0) continue;
-    poly([pt(ua, va, 0), pt(ub, vb, 0), pt(ub, vb, 3.5), pt(ua, va, 3.5)], shade(y.hull, (A[0] + B[0]) / 2 > mid[0] ? -0.04 : -0.18));
+  const lift = waterLift(y.gx, y.gy), rd = ride(y.gx, y.gy, 0, y.side, y.seed, 0.15);   // tied up: only a slow, gentle bob
+  const pose = { gx: y.gx, gy: y.gy, dx: 0, dy: y.side, sink: WD - lift - rd.rise, pitch: rd.pitch, roll: rd.roll };
+  const R = rig(y.gx, y.gy, { seed: y.seed }, pose);
+  const WL = [[-9, -3], [-2, -3.4], [4, -2.8], [8.6, 0], [4, 2.8], [-2, 3.4], [-9, 3]];
+  const DK = [[-9.8, -3.6], [-2, -4.0], [4.4, -3.4], [10.6, 0], [4.4, 3.4], [-2, 4.0], [-9.8, 3.6]];
+  const ZD = 3.2;
+  for (let i = 0; i < WL.length - 1; i++) {
+    const a = WL[i], c = WL[i + 1], A = DK[i], C = DK[i + 1], ex = c[0] - a[0], ey = c[1] - a[1];
+    const n = [ey, -ex, 0.4 * Math.hypot(ex, ey)];
+    R.face([[a[0], a[1], 0], [c[0], c[1], 0], [C[0], C[1], 0.6], [A[0], A[1], 0.6]], n, '#8f2a22', { layer: 1 });
+    R.face([[a[0], a[1], 0.6], [c[0], c[1], 0.6], [C[0], C[1], ZD], [A[0], A[1], ZD]], n, y.hull, { layer: 1 });
   }
-  poly(deck.map(([u, v]) => pt(u, v, 3.5)), '#c9a87a');      // teak deck
-  obox(pt, -0.7, 0.05, 3.5, 6.5, '#f4f2ec', 0.65);          // cabin
-  poly([pt(0.06, -0.45, 4.2), pt(0.06, 0.45, 4.2), pt(0.06, 0.45, 6), pt(0.06, -0.45, 6)], '#4f7d99', null);
+  R.face([[-9, -3, 0], [-9, 3, 0], [-9.8, 3.6, ZD], [-9.8, -3.6, ZD]], [-1, 0, 0.2], y.hull, { layer: 1 });
+  R.face(DK.map(([x, v]) => [x, v * 0.97, ZD + 0.05]), [0, 0, 1], '#c9a87a', { layer: 1 });
+  for (let i = 0; i < DK.length - 1; i++) R.line([DK[i][0], DK[i][1], ZD + 0.4], [DK[i + 1][0], DK[i + 1][1], ZD + 0.4], '#9aa0a6', 0.3, { layer: 2, keep: true });
   if (y.sail) {
-    const m0 = pt(-0.1, 0, 6.5), m1 = pt(-0.1, 0, 30);
-    ctx.strokeStyle = '#d8d8d8'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(m0[0], m0[1]); ctx.lineTo(m1[0], m1[1]); ctx.stroke();
-    // furled sail on the boom
-    const b0 = pt(-0.1, 0, 9), b1 = pt(-0.95, 0, 9);
-    ctx.strokeStyle = '#2f5fa8'; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.moveTo(b0[0], b0[1]); ctx.lineTo(b1[0], b1[1]); ctx.stroke();
-    if (night()) glow(m1, 4, '255,60,50', 0.9);
+    // low coachroof with portlights, cockpit, mast, boom with the sail cover, fore- and backstay
+    R.box(-4, 3, -2.2, 2.2, ZD, ZD + 2, '#f4f2ec', { layer: 1 });
+    for (const v of [-1, 1]) for (let k = 0; k < 3; k++) R.face([[-3.2 + k * 2, v * 2.22, ZD + 0.8], [-2.2 + k * 2, v * 2.22, ZD + 0.8], [-2.2 + k * 2, v * 2.22, ZD + 1.4], [-3.2 + k * 2, v * 2.22, ZD + 1.4]], [0, v, 0], '#3f5566', { layer: 2, flat: true, bias: 0.02 });
+    R.box(-8.6, -4.2, -2.4, 2.4, ZD - 0.9, ZD + 0.02, '#a88a62', { layer: 1 });
+    R.box(1.2, 1.8, -0.3, 0.3, ZD + 2, ZD + 27, '#d8d8d8', { layer: 2 });
+    R.box(-6.8, 1.4, -0.55, 0.55, ZD + 4.4, ZD + 5.6, '#2f5fa8', { layer: 2 });
+    R.line([1.5, 0, ZD + 27], [10.4, 0, ZD + 0.4], 'rgba(200,204,210,0.8)', 0.18, { layer: 2 });
+    R.line([1.5, 0, ZD + 27], [-9.6, 0, ZD + 0.4], 'rgba(200,204,210,0.8)', 0.18, { layer: 2 });
+    for (const v of [-1, 1]) R.line([1.5, 0, ZD + 16], [1.5, v * 3.8, ZD + 0.4], 'rgba(200,204,210,0.6)', 0.15, { layer: 2 });
+  } else {
+    // motor cruiser: saloon with a long window band, flybridge with a rail and a little canopy
+    R.box(-6.5, 3, -2.9, 2.9, ZD, ZD + 3.6, '#f4f2ec', { layer: 1 });
+    for (const v of [-1, 1]) R.face([[-6, v * 2.92, ZD + 1.6], [2.4, v * 2.92, ZD + 1.6], [2.4, v * 2.92, ZD + 3.0], [-6, v * 2.92, ZD + 3.0]], [0, v, 0], '#2f4a5e', { layer: 2, flat: true, bias: 0.02 });
+    R.face([[3, -2.9, ZD + 3.6], [3, 2.9, ZD + 3.6], [4.6, 2.6, ZD], [4.6, -2.6, ZD]], [1, 0, 0.6], '#4f7d99', { layer: 1, flat: true });
+    R.box(-6, 0.5, -2.4, 2.4, ZD + 3.6, ZD + 4, '#e3e1da', { layer: 2 });
+    if (!lod) { for (const [x, v] of [[-6, -2.3], [-6, 2.3], [0.4, -2.3], [0.4, 2.3]]) R.line([x, v, ZD + 4], [x, v, ZD + 5.6], '#c9ccd1', 0.25, { layer: 2 }); R.line([-6, -2.3, ZD + 5.6], [0.4, -2.3, ZD + 5.6], '#c9ccd1', 0.25, { layer: 2 }); R.line([-6, 2.3, ZD + 5.6], [0.4, 2.3, ZD + 5.6], '#c9ccd1', 0.25, { layer: 2 }); }
+    R.box(-4.5, -1.6, -1.6, 1.6, ZD + 6.4, ZD + 6.8, '#2b3a4a', { layer: 2 });
   }
+  if (!lod) for (const x of [-6, 1]) R.ball([x, 4.1, 1.6], 0.7, '#f4f2ec', { layer: 2 });   // fenders on the pontoon side
+  R.draw();
+  if (y.sail && night()) glow(R.P(1.5, 0, ZD + 27), 4, '255,60,50', 0.9);
+  if (!y.sail && night()) glow(R.P(-2, 0, ZD + 2.3), 7, LIGHT.warm, 0.5);
 }
-function makeFerry(r, car) {
-  const seg = [];
-  let total = 0;
-  for (let i = 0; i < r.length - 1; i++) { const L = Math.hypot(r[i + 1][0] - r[i][0], r[i + 1][1] - r[i][1]); seg.push(L); total += L; }
-  return { r, seg, total, s: car ? 0 : Math.random() * total, dir: 1, wait: car ? 4 : 0, car, cars: car ? carLoad() : null };
+// ---------- water traffic: ferries between landing stages, boats that queue ----------
+// Everything afloat reserves the half-tile cells its hull covers and the water just ahead of it, and slows down
+// smoothly (to a stop if need be) when that water is taken: two vessels never overlap, they wait for each other.
+// Ferries sail fixed routes between real landing stages; river boats roam but keep clear of pontoons, berths and
+// moored boats, and give ferries a wide berth.
+const wslots = new Map();
+const mooredTiles = new Set();               // Gent's moored tour boats (filled while the scenery is laid out)                    // cell -> vessel
+let dockCells = new Set();                   // cells boats keep out of (pontoons, berths, moored boats)
+const CELL = 2;                              // cells per tile
+const cellAt = (x, y) => { const cx = Math.floor(x * CELL), cy = Math.floor(y * CELL); return cx < 0 || cy < 0 || cx >= GRID * CELL || cy >= GRID * CELL ? -1 : cx + cy * GRID * CELL; };
+const HD = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] };
+const FERRY = {
+  veer: { half: 0.62, beam: 0.24, vmax: 0.5, acc: 0.16, dwell: 7 },
+  waterbus: { half: 0.7, beam: 0.24, vmax: 0.75, acc: 0.18, dwell: 5, off: 9 },
+  watertram: { half: 0.36, beam: 0.16, vmax: 0.32, acc: 0.14, dwell: 5 },
+};
+let docks = [];
+// Chaikin corner cutting: a smooth line through the waypoints that keeps its ends
+function smoothLine(pts, n = 3) {
+  for (let k = 0; k < n; k++) {
+    const o = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) { const a = pts[i], b = pts[i + 1]; o.push([a[0] * 0.75 + b[0] * 0.25, a[1] * 0.75 + b[1] * 0.25], [a[0] * 0.25 + b[0] * 0.75, a[1] * 0.25 + b[1] * 0.75]); }
+    o.push(pts[pts.length - 1]); pts = o;
+  }
+  return pts;
 }
-const carLoad = () => [carColour(), carColour(), carColour()];
+function makeLeg(pts, from, to) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+  return { pts, cum, L: cum[cum.length - 1], from, to };
+}
+function legAt(g, s) {
+  s = Math.max(0, Math.min(g.L, s));
+  let i = 1; while (i < g.cum.length - 1 && g.cum[i] < s) i++;
+  const a = g.pts[i - 1], b = g.pts[i], l = g.cum[i] - g.cum[i - 1] || 1, u = (s - g.cum[i - 1]) / l;
+  return { x: a[0] + (b[0] - a[0]) * u, y: a[1] + (b[1] - a[1]) * u, dx: (b[0] - a[0]) / l, dy: (b[1] - a[1]) / l };
+}
+// the legs of a route, out and back: berth → pull away from the quay → waypoints → line up → berth
+function routeLegs(F) {
+  const stops = [], vias = [];
+  for (const p of F.route) { if (Array.isArray(p)) vias[stops.length - 1] = [...(vias[stops.length - 1] || []), p]; else stops.push(p); }
+  // hd = heading when it comes in to a stop on the way out, out = heading when it leaves (it turns at the berth);
+  // on the way back both are reversed. A berth is approached and left along the pontoon, pulling off it sideways.
+  const flip = { n: 's', s: 'n', e: 'w', w: 'e' };
+  const away = (st) => (st.quay ? HD[flip[st.quay]] : [0, 0]);
+  const at = (P, h, k, a, j) => [P.at[0] + h[0] * k + a[0] * j, P.at[1] + h[1] * k + a[1] * j];
+  const leg = (A, B, via, back) => {
+    const ha = HD[back ? flip[A.hd] : A.out || A.hd], hb = HD[back ? flip[B.out || B.hd] : B.hd], aa = away(A), ab = away(B);
+    const p = [A.at];
+    if (!A.off) p.push(at(A, ha, 0.45, aa, 0), at(A, ha, 1.4, aa, 0.6));
+    p.push(...via);
+    if (!B.off) p.push(at(B, hb, -1.4, ab, 0.6), at(B, hb, -0.45, ab, 0));
+    p.push(B.at);
+    return makeLeg(smoothLine(p), A, B);
+  };
+  const legs = [];
+  for (let i = 0; i < stops.length - 1; i++) legs.push(leg(stops[i], stops[i + 1], vias[i] || [], false));
+  for (let i = stops.length - 1; i > 0; i--) legs.push(leg(stops[i], stops[i - 1], (vias[i - 1] || []).slice().reverse(), true));
+  return legs;
+}
+function canalLegs(F) {
+  const legs = [], S0 = F.stops, c = F.canal;
+  const piece = (i, j) => { const p = i < j ? c.slice(i, j + 1) : c.slice(j, i + 1).reverse(); return smoothLine(p, 2); };
+  for (let k = 0; k < S0.length - 1; k++) legs.push(makeLeg(piece(S0[k].i, S0[k + 1].i), { stop: S0[k].name }, { stop: S0[k + 1].name }));
+  for (let k = S0.length - 1; k > 0; k--) legs.push(makeLeg(piece(S0[k].i, S0[k - 1].i), { stop: S0[k].name }, { stop: S0[k - 1].name }));
+  return legs;
+}
 function initFerry() {
-  ferries = [];
-  const a = ferryRoute(S.map, GRID), b = ferryRoute(S.map, GRID, 'carFerry');
-  if (a) ferries.push(makeFerry(a, false));
-  if (b) ferries.push(makeFerry(b, true));
+  ferries = []; wslots.clear(); dockCells = new Set();
+  const D = ferriesOf(S.map, GRID);
+  docks = D.docks.slice();
+  for (const F of D.ferries) {
+    const legs = F.canal ? canalLegs(F) : routeLegs(F), spec = FERRY[F.kind];
+    const f = { ferry: true, kind: F.kind, spec, legs, leg: Math.floor(Math.random() * legs.length), s: 0, v: 0, wait: 2 + Math.random() * 3, cells: new Set(), ang: 0, seed: ferries.length + 1, blocked: 0 };
+    const p = legAt(legs[f.leg], 0); f.ang = Math.atan2(p.dy, p.dx); f.fx = p.x; f.fy = p.y;
+    if (F.canal) for (const st of F.stops) {
+      // a small landing stage on the quay side of the canal at every stop
+      const [x, y] = F.canal[st.i], t = [[1, 0], [-1, 0], [0, 1], [0, -1]].find(([dx, dy]) => !isWater(Math.floor(x + dx), Math.floor(y + dy)));
+      if (t) docks.push({ name: st.name, jetty: true, x0: x - 0.5 + (t[0] > 0 ? 0.8 : t[0] < 0 ? 0 : 0.15), x1: x - 0.5 + (t[0] > 0 ? 1 : t[0] < 0 ? 0.2 : 0.85), y0: y - 0.5 + (t[1] > 0 ? 0.8 : t[1] < 0 ? 0 : 0.15), y1: y - 0.5 + (t[1] > 0 ? 1 : t[1] < 0 ? 0.2 : 0.85) });
+    }
+    ferries.push(f);
+    // the fairway and the berths stay clear of roaming boats
+    for (const g of legs) for (let s = 0; s <= g.L; s += 0.25) { const p = legAt(g, s); for (const o of [-1, 0, 1]) { const c = cellAt(p.x - p.dy * o * spec.beam, p.y + p.dx * o * spec.beam); if (c >= 0 && (s < 1.6 || s > g.L - 1.6)) dockCells.add(c); } }
+  }
+  for (const d of docks) for (let y = d.y0 - 0.25; y <= d.y1 + 0.25; y += 0.25) for (let x = d.x0 - 0.25; x <= d.x1 + 0.25; x += 0.25) { const c = cellAt(x, y); if (c >= 0) dockCells.add(c); }
+  if (marina) for (let y = marina.ym - 1.4; y <= marina.ym + 1.6; y += 0.5) for (let x = marina.x0; x <= marina.x1 + 1; x += 0.5) { const c = cellAt(x, y); if (c >= 0) dockCells.add(c); }
+  mooredTiles.clear();
+}
+// cells a ferry's hull covers at s on its leg, from stern to bow plus `ahead` tiles of water in front
+function hullCells(f, g, s, ahead, out) {
+  const { half, beam } = f.spec;
+  for (let u = s - half; u <= s + half + ahead; u += 0.2) {
+    const p = legAt(g, u);
+    for (const o of [-1, 0, 1]) { const c = cellAt(p.x - p.dy * o * beam, p.y + p.dx * o * beam); if (c >= 0) out.push([c, u]); }
+  }
+  return out;
+}
+function stepFerry(f, dt) {
+  const g = f.legs[f.leg], sp = f.spec;
+  if (f.wait > 0) {
+    f.wait -= dt;
+    // swing round at the berth to face the way out, slowly (bow thruster), the shorter way round
+    const p = legAt(g, 0); let da = Math.atan2(p.dy, p.dx) - f.ang;
+    da = Math.atan2(Math.sin(da), Math.cos(da));
+    f.ang += Math.sign(da) * Math.min(Math.abs(da), dt * 0.55);
+  }
+  // reserve the hull and the water ahead (the braking distance plus a margin); stop short of the first taken cell
+  const look = f.wait > 0 ? 0 : f.v * f.v / (2 * sp.acc) + 0.5;
+  const want = hullCells(f, g, f.s, look, []), mine = new Set();
+  let limit = g.L;
+  for (const [c, u] of want) {
+    const o = wslots.get(c);
+    if (o && o !== f) { limit = Math.min(limit, u - sp.half - 0.15); break; }
+    wslots.set(c, f); mine.add(c);
+  }
+  for (const c of f.cells) if (!mine.has(c) && wslots.get(c) === f) wslots.delete(c);
+  f.cells = mine;
+  if (f.wait > 0) return;
+  // accelerate gently, brake for the berth (and for anything in the way)
+  const room = Math.max(0, limit - f.s), vStop = Math.sqrt(2 * sp.acc * room);
+  const target = Math.min(sp.vmax, vStop);
+  f.v = f.v < target ? Math.min(target, f.v + sp.acc * dt) : target;
+  f.s = Math.min(limit < g.L ? Math.max(f.s, limit) : g.L, f.s + f.v * dt);
+  f.blocked = limit < g.L && f.v < 0.02 ? f.blocked + dt : 0;
+  if (f.blocked > 8) {                       // boxed in: let go of the water ahead for a moment so others can move
+    for (const c of f.cells) wslots.delete(c); f.cells.clear(); f.blocked = 0; f.wait = 1.5;
+  }
+  const p = legAt(g, f.s); f.ang = Math.atan2(p.dy, p.dx); f.fx = p.x; f.fy = p.y;
+  if (f.s >= g.L - 0.001) {                  // berthed: passengers off and on, then the next leg
+    f.leg = (f.leg + 1) % f.legs.length; f.s = 0; f.v = 0;
+    f.wait = g.to.off ? sp.off : sp.dwell * (0.8 + Math.random() * 0.4);
+    if (g.to.off) { for (const c of f.cells) wslots.delete(c); f.cells.clear(); }
+  }
 }
 function ferryPose(f, dt) {
-  if (f.wait > 0) f.wait -= dt;
-  else {
-    f.s += f.dir * dt * (f.car ? 0.4 : 0.55);
-    const arrived = f.s >= f.total || f.s <= 0;
-    if (arrived) {
-      f.s = Math.max(0, Math.min(f.total, f.s)); f.dir = -f.dir;
-      f.wait = f.car ? 5 : 3;
-      if (f.car) f.cars = carLoad(); // unload and load new cars
-    }
-  }
-  let s = f.s, i = 0;
-  while (i < f.seg.length - 1 && s > f.seg[i]) { s -= f.seg[i]; i++; }
-  const a = f.r[i], b = f.r[i + 1], u = Math.min(1, s / f.seg[i]);
-  let dx = (b[0] - a[0]) / f.seg[i], dy = (b[1] - a[1]) / f.seg[i];
-  // a car ferry is double-ended: it never turns, it just sails back
-  if (f.dir < 0 && !f.car) { dx = -dx; dy = -dy; }
-  return { gx: a[0] + (b[0] - a[0]) * u + 0.5, gy: a[1] + (b[1] - a[1]) * u + 0.5, dx, dy, f };
+  stepFerry(f, dt);
+  const g = f.legs[f.leg], p = legAt(g, f.s);
+  // off the board at the end of a route: fades out there and in again on the way back
+  const offA = g.from.off ? f.s : 9, offB = g.to.off ? g.L - f.s : 9, gone = g.from.off && f.wait > 0;
+  const alpha = gone ? 0 : Math.max(0, Math.min(1, Math.min(offA, offB) / 1.5));
+  return { gx: p.x, gy: p.y, dx: Math.cos(f.ang), dy: Math.sin(f.ang), f, alpha, docked: f.wait > 0 || f.v < 0.05 };
 }
 function drawFerry(pose) {
-  if (pose.f.car) return drawCarFerry(pose);
-  const pt = frameAng(pose, 0.85, 0.32, WD - swell(pose.gx, pose.gy) - waterLift(pose.gx, pose.gy));
-  // wake
-  ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.4;
-  for (const v of [-1, 1]) { const A = pt(-1, v * 0.8, 0), B = pt(-2.4, v * 1.8, 0); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); }
-  obox(pt, -1, 1, 0, 6, '#2f4f7a');            // hull
-  obox(pt, -0.95, 0.95, 6, 7.5, '#e9e6de');    // car deck
-  // two cars on the deck
-  obox(pt, -0.7, -0.2, 7.5, 11, '#b8bcc1', 0.45);
-  obox(pt, 0.05, 0.5, 7.5, 11, '#8b1e22', 0.45);
-  // wheelhouse on the side, with a funnel
-  obox(pt, -0.25, 0.25, 7.5, 17, '#f4f2ec', 0.4, 0.55);
-  const top = pt(0, 0.55, 17);
-  ctx.fillStyle = '#e05a5a'; ctx.fillRect(top[0] - 1.5, top[1] - 6, 3, 6);
-  if (nightFactor(S.hour) > 0.2) { const h = pt(1, 0, 8); lights.push({ glow: true, x: h[0], y: h[1], r: 18 }); }
+  if (pose.alpha <= 0) return;
+  const a0 = ctx.globalAlpha; ctx.globalAlpha = a0 * pose.alpha;
+  try { (FERRY_MODEL[pose.f.kind] || FERRY_MODEL.veer)(pose); } finally { ctx.globalAlpha = a0; }
 }
-function drawCarFerry(pose) {
-  const f = pose.f, pt = frameAng(pose, 0.95, 0.42, WD - swell(pose.gx, pose.gy) * 0.6 - waterLift(pose.gx, pose.gy));
-  const moving = f.wait <= 0, fwd = f.dir > 0 ? 1 : -1;
-  if (moving) {
-    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.3;
-    for (const v of [-1, 1]) { const A = pt(-fwd, v * 0.8, 0), B = pt(-fwd * 2.2, v * 1.5, 0); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); }
+function wakeLines(W0, K, sp, len, beam) {
+  if (sp <= 0.02) return;
+  const w = (x, y) => W0(x / K, y / K, 0), a = Math.min(1, sp * 1.6);
+  ctx.strokeStyle = `rgba(255,255,255,${0.55 * a})`; ctx.lineWidth = 0.9; ctx.lineCap = 'round';
+  for (const v of [-1, 1]) { ctx.beginPath(); const A = w(-len, v * beam), M = w(-len - 10, v * (beam + 3)), B = w(-len - 22 * a, v * (beam + 8)); ctx.moveTo(A[0], A[1]); ctx.quadraticCurveTo(M[0], M[1], B[0], B[1]); ctx.stroke(); }
+  ctx.strokeStyle = `rgba(255,255,255,${0.7 * a})`; ctx.lineWidth = 0.8;
+  for (const v of [-1, 1]) { ctx.beginPath(); const A = w(len + 1, 0), B = w(len - 6, v * (beam + 2.5)); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); }
+  ctx.lineCap = 'butt';
+}
+// a hull plan pushed up from the waterline: plan [[x, y], ...] clockwise, sides lit by their normal
+function hullBands(R, WL, DK, bands) {
+  for (const [z0, z1, col] of bands) for (let i = 0; i < WL.length; i++) {
+    const j = (i + 1) % WL.length, lerp = (k, z) => [WL[k][0] + (DK[k][0] - WL[k][0]) * z / bands.top, WL[k][1] + (DK[k][1] - WL[k][1]) * z / bands.top, z];
+    const ex = WL[j][0] - WL[i][0], ey = WL[j][1] - WL[i][1];
+    R.face([lerp(i, z0), lerp(j, z0), lerp(j, z1), lerp(i, z1)], [ey, -ex, 0.3 * Math.hypot(ex, ey)], col, { layer: 1 });
   }
-  obox(pt, -1, 1, 0, 5, '#e2b23a');               // yellow hull
-  obox(pt, -1, 1, 5, 6, '#7e818a');               // car deck
-  // loading ramps at both ends, down when docked
-  const ramp = moving ? 6 : 1;
-  for (const e of [-1, 1]) poly([pt(e, -0.7, 6), pt(e, 0.7, 6), pt(e * 1.12, 0.7, ramp), pt(e * 1.12, -0.7, ramp)], '#5d6168');
-  // the cars it carries, in two lanes
-  const slots = [[-0.6, -0.45], [0.05, -0.45], [-0.3, 0.45]];
-  f.cars.forEach((col, k) => { const [u, v] = slots[k]; obox(pt, u, u + 0.42, 6, 9.5, col, 0.32, v); });
-  // bridge on the side
-  obox(pt, -0.15, 0.15, 6, 15, '#f4f2ec', 0.2, 0.85);
-  if (night()) { glow(pt(0, 0.85, 15), 5, '255,214,140', 0.8); glow(pt(fwd, 0, 6), 9, '235,242,255', 0.7); }
+}
+const FERRY_MODEL = {
+  // the Sint-Annaveer: a compact passenger and bike ferry with an open deck fore and aft, a glazed saloon
+  // amidships and the wheelhouse on top of it
+  veer(pose) {
+    const lift = waterLift(pose.gx, pose.gy), rd = ride(pose.gx, pose.gy, pose.dx, pose.dy, 3, pose.docked ? 0.2 : 0.8);
+    const P0 = { ...pose, sink: WD - lift - rd.rise, pitch: rd.pitch, roll: rd.roll }, R = rig(pose.gx, pose.gy, { seed: 3 }, P0), K = R.K;
+    wakeLines(frameAng(pose, 1, 1, WD - lift - rd.rise), K, pose.f.v, 22, 6);
+    const WL = [[-21, -6.6], [12, -6.6], [19, -3.2], [21.5, 0], [19, 3.2], [12, 6.6], [-21, 6.6]], DK = [[-22, -7.4], [12, -7.4], [20, -3.6], [23, 0], [20, 3.6], [12, 7.4], [-22, 7.4]];
+    const B = [[0, 1, '#8f2a22'], [1, 4.2, '#24406a'], [4.2, 5, '#f1f1ee']]; B.top = 5; hullBands(R, WL, DK, B);
+    R.face(DK.map(([x, y]) => [x, y * 0.98, 5.05]), [0, 0, 1], '#9aa3ab', { layer: 1 });
+    // saloon: white walls, a band of windows all round, doors; wheelhouse with a wraparound window; mast
+    R.box(-11, 7, -5.2, 5.2, 5, 11, '#f4f2ec', { layer: 1 });
+    for (const v of [-1, 1]) for (let k = 0; k < 6; k++) R.face([[-10.3 + k * 2.9, v * 5.22, 7.2], [-8 + k * 2.9, v * 5.22, 7.2], [-8 + k * 2.9, v * 5.22, 10], [-10.3 + k * 2.9, v * 5.22, 10]], [0, v, 0], '#3f6077', { layer: 2, flat: true, bias: 0.02 });
+    for (const x of [-11, 7]) R.face([[x, -4, 7.2], [x, 4, 7.2], [x, 4, 10], [x, -4, 10]], [Math.sign(x), 0, 0], '#3f6077', { layer: 2, flat: true, bias: 0.02 });
+    R.box(-12, 8, -5.8, 5.8, 11, 11.6, '#e3e1da', { layer: 2 });
+    R.box(-3, 4, -3, 3, 11.6, 15.6, '#f4f2ec', { layer: 2 });
+    R.face([[4.02, -2.8, 12.8], [4.02, 2.8, 12.8], [4.02, 2.8, 15], [4.02, -2.8, 15]], [1, 0, 0], '#2f4a5e', { layer: 2, flat: true, bias: 0.03 });
+    for (const v of [-1, 1]) R.face([[-2.5, v * 3.02, 12.8], [3.5, v * 3.02, 12.8], [3.5, v * 3.02, 15], [-2.5, v * 3.02, 15]], [0, v, 0], '#2f4a5e', { layer: 2, flat: true, bias: 0.03 });
+    R.box(-3.4, 4.4, -3.4, 3.4, 15.6, 16.2, '#24406a', { layer: 2 });
+    R.box(-0.6, 0, -0.3, 0.3, 16.2, 21, '#3a3d42', { layer: 2 });
+    if (!lod) {
+      // railings round the open decks, bikes parked aft, a few people waiting at the bow
+      for (const [a, b] of [[[-21.5, -7, 5], [-11, -7, 5]], [[-21.5, 7, 5], [-11, 7, 5]], [[7, -7, 5], [12, -7, 5]], [[7, 7, 5], [12, 7, 5]], [[12, -7, 5], [20, -3.5, 5]], [[12, 7, 5], [20, 3.5, 5]]]) {
+        R.line([a[0], a[1], 7.4], [b[0], b[1], 7.4], '#c9ccd1', 0.35, { layer: 2 });
+        for (let u = 0; u <= 1.001; u += 0.25) R.line([a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, 5], [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u, 7.4], '#c9ccd1', 0.25, { layer: 2 });
+      }
+      for (let k = 0; k < 4; k++) { const x = -19 + k * 2.2; const c = ['#2f6fb0', '#1e1f22', '#c0392b', '#3d6b4f'][k]; R.line([x, -2.6, 7.2], [x, 2.4, 7.4], c, 0.45, { layer: 2 }); for (const v of [-2.8, 2.6]) R.line([x, v, 5.1], [x, v, 7.6], '#1e1f22', 0.9, { layer: 2 }); }
+      for (let k = 0; k < 3; k++) R.ball([10 + k * 2.4, (k - 1) * 2.6, 7.6], 1.0, ['#e0b48a', '#c68c5e', '#8d5a3b'][k], { layer: 2, cap: k === 1 ? 'cap' : 'hair', capCol: ['#3b2f2a', '#c0392b', '#1e1f22'][k] });
+    }
+    R.draw();
+    if (night()) { glow(R.P(-0.3, 0, 21), 4, '255,250,235', 0.9); glow(R.P(0, 5.8, 11.5), 3, '80,230,120', 0.9); glow(R.P(0, -5.8, 11.5), 3, '255,60,50', 0.9); glow(R.P(-2, 0, 9), 12, LIGHT.warm, 0.55); }
+  },
+  // DeWaterbus: a fast catamaran, two slim hulls under one long glazed cabin, the wheelhouse raised at the front
+  waterbus(pose) {
+    const lift = waterLift(pose.gx, pose.gy), rd = ride(pose.gx, pose.gy, pose.dx, pose.dy, 5, pose.docked ? 0.2 : 0.6);
+    const P0 = { ...pose, sink: WD - lift - rd.rise, pitch: rd.pitch, roll: rd.roll }, R = rig(pose.gx, pose.gy, { seed: 5 }, P0), K = R.K;
+    wakeLines(frameAng(pose, 1, 1, WD - lift - rd.rise), K, pose.f.v, 24, 7);
+    for (const v of [-1, 1]) {
+      const c = v * 5.2, WL = [[-23, c - 1.4], [20, c - 1.4], [24, c], [20, c + 1.4], [-23, c + 1.4]], DK = [[-24, c - 1.8], [21, c - 1.8], [25.5, c], [21, c + 1.8], [-24, c + 1.8]];
+      const B = [[0, 1, '#3a3d42'], [1, 4, '#f1f1ee']]; B.top = 4; hullBands(R, WL, DK, B);
+    }
+    R.box(-24, 21, -7, 7, 4, 5.2, '#e3e1da', { layer: 1 });
+    R.box(-21, 13, -6.2, 6.2, 5.2, 11.4, '#f4f2ec', { layer: 1 });
+    R.face([[13, -6.2, 5.2], [17, -5.4, 5.2], [17, 5.4, 5.2], [13, 6.2, 5.2]], [0, 0, 1], '#e3e1da', { layer: 1 });
+    R.face([[13, -6.2, 11.4], [13, 6.2, 11.4], [17, 5.4, 5.2], [17, -5.4, 5.2]], [1, 0, 0.7], '#2f4a5e', { layer: 1, flat: true });
+    for (const v of [-1, 1]) {
+      R.face([[-20, v * 6.22, 7], [12, v * 6.22, 7], [12, v * 6.22, 10.4], [-20, v * 6.22, 10.4]], [0, v, 0], '#2f4a5e', { layer: 2, flat: true, bias: 0.02 });
+      R.side(-22, 12.5, 5.6, 6.4, v * 6.24, '#1f8a8a', { flat: true, bias: 0.03 });
+      if (!lod) for (let x = -16; x < 12; x += 4) R.line([x, v * 6.25, 7], [x, v * 6.25, 10.4], 'rgba(230,232,236,0.85)', 0.35, { layer: 2, bias: 0.04 });
+    }
+    R.box(-22, 14, -6.8, 6.8, 11.4, 12.1, '#e3e1da', { layer: 2 });
+    R.box(4, 12, -3.6, 3.6, 12.1, 15.4, '#f4f2ec', { layer: 2 });
+    R.face([[12.02, -3.4, 13], [12.02, 3.4, 13], [12.02, 3.4, 15], [12.02, -3.4, 15]], [1, 0, 0], '#2f4a5e', { layer: 2, flat: true, bias: 0.03 });
+    R.box(7.4, 8, -0.3, 0.3, 15.4, 19.5, '#3a3d42', { layer: 2 });
+    R.draw();
+    if (night()) { glow(R.P(7.7, 0, 19.5), 4, '255,250,235', 0.9); glow(R.P(-4, 0, 9), 14, LIGHT.warm, 0.6); glow(R.P(25, 0, 4), 6, LIGHT.head, 0.6); }
+  },
+  // the Ghent watertram: a long open launch under a flat canopy on posts, benches with passengers
+  watertram(pose) {
+    const lift = waterLift(pose.gx, pose.gy), rd = ride(pose.gx, pose.gy, pose.dx, pose.dy, 7, pose.docked ? 0.15 : 0.35);
+    const P0 = { ...pose, sink: WD - lift - rd.rise, pitch: rd.pitch, roll: rd.roll }, R = rig(pose.gx, pose.gy, { seed: 7 }, P0), K = R.K;
+    wakeLines(frameAng(pose, 1, 1, WD - lift - rd.rise), K, pose.f.v, 13, 4);
+    const WL = [[-12, -3.6], [8, -3.6], [11.5, -1.6], [12.5, 0], [11.5, 1.6], [8, 3.6], [-12, 3.6]], DK = [[-12.6, -4.2], [8, -4.2], [12.2, -1.9], [13.5, 0], [12.2, 1.9], [8, 4.2], [-12.6, 4.2]];
+    const B = [[0, 0.7, '#2b2d31'], [0.7, 3, '#2f5e3a'], [3, 3.6, '#e8e4da']]; B.top = 3.6; hullBands(R, WL, DK, B);
+    R.face(DK.map(([x, y]) => [x, y * 0.97, 3.65]), [0, 0, 1], '#b08a5a', { layer: 1 });
+    for (let k = 0; k < 4; k++) { const x = -9 + k * 4.4; for (const v of [-1, 1]) { R.box(x - 1.2, x + 1.2, v * 3.4 - 0.9 * v - 0.9, v * 3.4 - 0.9 * v + 0.9, 3.6, 5.2, '#8b5a2b', { layer: 1 }); if (!lod && (k + (v > 0 ? 1 : 0)) % 3) R.ball([x, v * 2.4, 7.4], 0.95, ['#e0b48a', '#c68c5e', '#8d5a3b', '#f0c9a0'][(k + v + 4) % 4], { layer: 2, cap: 'hair', capCol: ['#3b2f2a', '#6b4a2b', '#1e1f22', '#c8a060'][(k * 3 + v + 4) % 4] }); } }
+    for (const [x, v] of [[-11.5, -3.5], [-11.5, 3.5], [6.5, -3.5], [6.5, 3.5], [-2.5, -3.5], [-2.5, 3.5]]) R.box(x - 0.2, x + 0.2, v - 0.2, v + 0.2, 3.6, 10, '#3a3d42', { layer: 2 });
+    R.box(-12.4, 7.4, -4.1, 4.1, 10, 10.5, '#e9e6de', { layer: 2 });
+    R.side(-12, 7, 10.05, 10.45, 4.12, '#2f5e3a', { flat: true, bias: 0.03 });
+    R.ball([9, 0, 6.2], 0.9, '#e0b48a', { layer: 2, cap: 'cap', capCol: '#1e2a44' });
+    R.draw();
+    if (night()) { glow(R.P(-2, 0, 9.6), 10, LIGHT.warm, 0.5); glow(R.P(12.5, 0, 3.5), 4, LIGHT.head, 0.6); }
+  },
+};
+// landing stages: a pontoon that rises and falls with the water, a gangway up to the quay, a shelter and the stop sign
+// A long pontoon is depth-sorted in short pieces (u0..u1 along it), so a ferry or a car beside one end is drawn
+// in front of or behind the right part of it; the gangway, shelter and sign are one more item (part 'furn').
+function dockItems(d, items) {
+  const long = d.y1 - d.y0 > d.x1 - d.x0, L = long ? d.y1 - d.y0 : d.x1 - d.x0, n = Math.max(1, Math.ceil(L / 0.5));
+  for (let k = 0; k < n; k++) {
+    const u0 = k / n, u1 = (k + 1) / n, gx = long ? (d.x0 + d.x1) / 2 : d.x0 + L * (u0 + u1) / 2, gy = long ? d.y0 + L * (u0 + u1) / 2 : (d.y0 + d.y1) / 2;
+    items.push({ d: gx + gy - 0.1, gx, gy, fn: () => drawDock(d, u0, u1) });
+  }
+  const gx = (d.x0 + d.x1) / 2, gy = (d.y0 + d.y1) / 2;
+  items.push({ d: gx + gy + 0.05, gx, gy, fn: () => drawDock(d, 'furn') });
+}
+function drawDock(d, u0, u1) {
+  const lift = waterLift((d.x0 + d.x1) / 2, (d.y0 + d.y1) / 2), z = -(WD - lift) + 1.6;
+  const at = (x, y, h = 0) => { const p = toScreen(x, y); return [p.x, p.y - z - h]; };
+  const long = d.y1 - d.y0 > d.x1 - d.x0;
+  if (u0 !== 'furn') {
+    const x0 = long ? d.x0 : d.x0 + (d.x1 - d.x0) * u0, x1 = long ? d.x1 : d.x0 + (d.x1 - d.x0) * u1;
+    const y0 = long ? d.y0 + (d.y1 - d.y0) * u0 : d.y0, y1 = long ? d.y0 + (d.y1 - d.y0) * u1 : d.y1;
+    const top = [at(x0, y0), at(x1, y0), at(x1, y1), at(x0, y1)];
+    const down = (q) => [q[0], q[1] + 2.2];
+    poly([top[3], top[2], down(top[2]), down(top[3])], '#5b5f66', null);
+    poly([top[1], top[2], down(top[2]), down(top[1])], '#4a4e55', null);
+    poly(top, d.jetty ? '#8a6a44' : '#7d848c', null);
+    // outline only on the outer edges of the whole pontoon
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.7; ctx.beginPath();
+    const seg = (a, b) => { ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); };
+    if (long) { seg(top[0], top[3]); seg(top[1], top[2]); seg(down(top[1]), down(top[2])); seg(down(top[3]), down(top[2])); if (u0 === 0) seg(top[0], top[1]); if (u1 >= 1) { seg(top[3], top[2]); seg(top[2], down(top[2])); } }
+    else { seg(top[0], top[1]); seg(top[3], top[2]); seg(down(top[3]), down(top[2])); if (u0 === 0) seg(top[0], top[3]); if (u1 >= 1) { seg(top[1], top[2]); seg(top[2], down(top[2])); } }
+    ctx.stroke();
+    if (lod) return;
+    // edge rail on the water side, posts every so often
+    ctx.strokeStyle = '#c9ccd1'; ctx.lineWidth = 0.35;
+    const rail = long ? [[d.x0 + 0.03, y0], [d.x0 + 0.03, y1]] : [[x0, d.y1 - 0.03], [x1, d.y1 - 0.03]];
+    ctx.beginPath(); const r0 = at(...rail[0], 2.6), r1 = at(...rail[1], 2.6); ctx.moveTo(r0[0], r0[1]); ctx.lineTo(r1[0], r1[1]); ctx.stroke();
+    for (let u = 0; u <= 1.001; u += 0.5) { const x = rail[0][0] + (rail[1][0] - rail[0][0]) * u, y = rail[0][1] + (rail[1][1] - rail[0][1]) * u, a = at(x, y), b = at(x, y, 2.6); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
+    return;
+  }
+  if (lod) return;
+  // gangway up to the quay (a sloping bridge with handrails)
+  const mx = (d.x0 + d.x1) / 2, my = (d.y0 + d.y1) / 2;
+  const qx = long ? (isWater(Math.floor(d.x1 + 0.3), Math.floor(my)) ? d.x0 - 0.35 : d.x1 + 0.35) : mx, qy = long ? my : (isWater(Math.floor(mx), Math.floor(d.y1 + 0.3)) ? d.y0 - 0.35 : d.y1 + 0.35);
+  const ex = long ? (qx > mx ? d.x1 : d.x0) : mx, ey = long ? my : (qy > my ? d.y1 : d.y0);
+  const g0 = at(ex, ey), q = toScreen(qx, qy), g1 = [q.x, q.y];
+  const w = long ? [0, 0.12] : [0.12, 0], s0 = toScreen(w[0], w[1]), s = [s0.x - toScreen(0, 0).x, s0.y - toScreen(0, 0).y];
+  poly([[g0[0] - s[0], g0[1] - s[1]], [g0[0] + s[0], g0[1] + s[1]], [g1[0] + s[0], g1[1] + s[1]], [g1[0] - s[0], g1[1] - s[1]]], '#9aa0a6', 'rgba(30,26,22,0.5)', 0.3);
+  // shelter and the stop sign with its name
+  if (!d.jetty) {
+    const sx = d.x0 + (d.x1 - d.x0) * 0.5, sy = d.y0 + (d.y1 - d.y0) * 0.7;
+    const b0 = at(sx - 0.1, sy - 0.3), b1 = at(sx - 0.1, sy - 0.3, 9);
+    ctx.fillStyle = 'rgba(190,220,232,0.55)'; ctx.fillRect(b0[0] - 3, b1[1], 6, b0[1] - b1[1]);
+    ctx.fillStyle = '#2b2d31'; ctx.fillRect(b0[0] - 3.4, b1[1] - 1, 6.8, 1.2);
+  }
+  const p0 = at(mx, my), p1 = at(mx, my, 11);
+  ctx.strokeStyle = '#8a8d92'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p1[0], p1[1]); ctx.stroke();
+  ctx.font = '700 2.2px Nunito, sans-serif';
+  const tw = Math.max(8, ctx.measureText(d.name).width + 2);
+  ctx.fillStyle = '#1e2a44'; ctx.fillRect(p1[0] - tw / 2, p1[1] - 3.4, tw, 3.4);
+  ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(d.name, p1[0], p1[1] - 1.6);
+  if (night()) glow(at(mx, my, 10), 7, LIGHT.warm, 0.5);
+}
+// roaming boats: one tile at a time, the next tile reserved before the bow reaches it, waiting (and then trying
+// another way) when it is taken; they keep out of berths, pontoons and moored boats and keep clear of ferries
+function boatTileFree(x, y, b) {
+  if (!isWater(x, y)) return false;
+  for (const [ox, oy] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+    const c = cellAt(x + ox, y + oy);
+    if (c < 0 || dockCells.has(c)) return false;
+    const o = wslots.get(c); if (o && o !== b) return false;
+  }
+  if (mooredTiles.has(x + y * GRID)) return false;
+  for (const f of ferries) if (Math.hypot(f.fx - x - 0.5, f.fy - y - 0.5) < 1.7) return false;
+  return true;
+}
+function boatTile(x, y, b, on) {
+  for (const [ox, oy] of [[0.25, 0.25], [0.75, 0.25], [0.25, 0.75], [0.75, 0.75]]) {
+    const c = cellAt(x + ox, y + oy); if (c < 0) continue;
+    if (on) wslots.set(c, b); else if (wslots.get(c) === b) wslots.delete(c);
+  }
+}
+function pickBoatTile(b, me, avoidBack) {
+  const opts = [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([dx, dy]) => [b.px + dx, b.py + dy]).filter(([x, y]) => boatTileFree(x, y, me));
+  let fwd = opts.filter(([x, y]) => !(x === b.ox && y === b.oy));
+  if (!fwd.length && !avoidBack) fwd = opts;
+  if (!fwd.length) return null;
+  const straight = fwd.find(([x, y]) => x - b.px === b.px - b.ox && y - b.py === b.py - b.oy);
+  return straight && Math.random() < 0.6 ? straight : fwd[Math.floor(Math.random() * fwd.length)];
+}
+function stepBoat(b, dt) {
+  if (!b.init) {
+    b.init = true; b.v = 0; b.waitT = 0; b.hasQ = false;
+    if (!boatTileFree(b.px, b.py, b)) { b.hidden = true; return; }   // spawned in a berth or on a moored boat: sits this one out
+    boatTile(b.px, b.py, b, true); b.t = 1; b.nx = b.px; b.ny = b.py; b.ox = -1;
+  }
+  if (b.hidden || !dt) return;
+  // between px and nx (both held); half-way along, it reserves the tile after that, or slows to wait at nx
+  if (!b.hasQ && b.t >= 0.4) {
+    const q = pickBoatTile({ px: b.nx, py: b.ny, ox: b.px, oy: b.py }, b, (b.waitT += dt) < 5);
+    if (q) { [b.qx, b.qy] = q; boatTile(b.qx, b.qy, b, true); b.hasQ = true; b.waitT = 0; }
+  }
+  const target = b.hasQ ? 1 : Math.max(0, Math.min(1, (1 - b.t) / 0.45));
+  b.v += (target - b.v) * Math.min(1, dt * (target < b.v ? 5 : 1.2));
+  b.t = Math.min(b.hasQ ? 2 : 1, b.t + b.sp * b.v * dt);
+  if (b.rel && b.t >= 0.5) { boatTile(b.rel[0], b.rel[1], b, false); b.rel = null; }
+  if (b.t >= 1 && b.hasQ) {
+    if (b.rel) boatTile(b.rel[0], b.rel[1], b, false);
+    b.rel = b.px !== b.nx || b.py !== b.ny ? [b.px, b.py] : null;   // the stern is still over it until half-way
+    b.t -= 1; b.ox = b.px; b.oy = b.py; b.px = b.nx; b.py = b.ny; b.nx = b.qx; b.ny = b.qy; b.hasQ = false;
+    if (b.ox === b.px && b.oy === b.py) b.ox = -1;
+  }
 }
 // oriented box: u along the heading, v across; v0 shifts it sideways
 function obox(pt, u0, u1, z0, z1, col, vw = 1, v0 = 0) {
@@ -340,10 +681,62 @@ function initLamps() {
 }
 let streetTrees = [];
 // soft shadow on the ground under a tree or bush (sun from the upper left)
+// Trees sway in the wind. While a tree is baked into the atlas the sway is off; the copy is then sheared
+// each frame so the crown moves and the foot stays put (see swayBlit). [dx, h]: sideways offset at height h.
+let swayOff = false;
+const swayAt = (seed, f, d, a, b) => { if (swayOff) return 0; const w = weather.wind || 0; return Math.sin(time * (f + w / d) + seed) * (a + w / b); };
+const palmSway = (seed, s) => [swayAt(seed, 1.2, 15, 1, 10), 22 * s];
+const streetTreeSway = (t) => mapInfo().desert ? palmSway(t.seed, 0.5) : [swayAt(t.seed, 1.5, 12, 0.8, 10), 13 * (0.55 + (hash(t.seed) % 20) / 100)];
+const parkTreeSway = (seed) => mapInfo().desert ? palmSway(seed, 0.85 + (hash(seed) % 30) / 100) : [swayAt(seed, 1.2, 15, 0.8, 12), 24 * (1 + (hash(seed) % 30) / 100)];
+const treeSway = (seed) => mapInfo().desert ? palmSway(seed, 0.75 + (hash(seed) % 30) / 100) : [swayAt(seed, 1.5, 12, 1.2, 8), 16 * (0.8 + (hash(seed) % 40) / 100)];
+// A leafy crown built up in layers: branches from the top of the trunk out into the crown, then clumps of leaves
+// from the shaded back (dark) to the sunlit front and top (light). Every layer is a little see-through, so the
+// branches and the layer behind show through the thin parts, and loose leaves speckle the edge. Seeded, so a tree
+// always looks the same; trees are baked once into the picture atlas, so the detail costs nothing per frame.
+function crown(x, y, rx, ry, col, seed, o = {}) {
+  let r = (hash(seed * 7 + 3) % 2147483646) + 1;
+  const rnd = () => (r = (r * 16807) % 2147483647) / 2147483647;
+  const ty = o.trunkTop ?? y + ry * 0.85;
+  // branches
+  ctx.strokeStyle = o.bark || '#5e4128'; ctx.lineCap = 'round';
+  const nb = o.branches ?? 5;
+  for (let k = 0; k < nb; k++) {
+    const a = -Math.PI / 2 + (k - (nb - 1) / 2) * 0.6 + (rnd() - 0.5) * 0.3, ex = x + Math.cos(a) * rx * 0.78, ey = y + Math.sin(a) * ry * 0.7;
+    ctx.lineWidth = Math.max(0.45, rx * 0.085); ctx.beginPath(); ctx.moveTo(x, ty); ctx.quadraticCurveTo(x + (ex - x) * 0.25, ty - (ty - ey) * 0.6, ex, ey); ctx.stroke();
+    ctx.lineWidth = Math.max(0.3, rx * 0.04); ctx.beginPath(); ctx.moveTo(x + (ex - x) * 0.6, ty - (ty - ey) * 0.75); ctx.lineTo(ex + (rnd() - 0.5) * rx * 0.5, ey - ry * 0.25); ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
+  // leaf layers: shade, opacity, how far out the clumps reach, how many clumps
+  const L = Q.flat ? [[-0.3, 0.92, 1, 6], [0.02, 0.86, 0.75, 5], [0.22, 0.8, 0.45, 3]]
+    : [[-0.36, 0.86, 1.0, 13], [-0.18, 0.76, 0.92, 11], [0.02, 0.7, 0.74, 9], [0.16, 0.66, 0.52, 6], [0.3, 0.6, 0.3, 4]];
+  for (const [sh, a, spread, n] of L) {
+    const lift = (sh + 0.34) / 0.66;                     // lighter layers sit higher and towards the light (left)
+    const ox = -lift * rx * 0.2, oy = -lift * ry * 0.28;
+    ctx.fillStyle = shade(col, sh); ctx.globalAlpha = a; ctx.beginPath();
+    for (let k = 0; k < n; k++) {
+      const ang = rnd() * Math.PI * 2, d = Math.sqrt(rnd()) * spread;
+      const cx = x + ox + Math.cos(ang) * rx * d * 0.6, cy = y + oy + Math.sin(ang) * ry * d * 0.6;
+      const rr = (0.24 + rnd() * 0.14) * Math.min(rx, ry) * (0.7 + spread * 0.35);
+      ctx.moveTo(cx + rr, cy); ctx.arc(cx, cy, rr, 0, 7);
+    }
+    ctx.fill();
+  }
+  // loose leaves round the edge and a few bright ones on top
+  if (!lod && !Q.flat) {
+    const dots = Math.round(10 + rx * 1.4);
+    for (let k = 0; k < dots; k++) {
+      const ang = rnd() * Math.PI * 2, d = 0.62 + rnd() * 0.26, top = Math.sin(ang) < -0.2;
+      ctx.globalAlpha = 0.8; ctx.fillStyle = shade(col, top ? 0.3 : -0.25);
+      const lx = x + Math.cos(ang) * rx * d, ly = y + Math.sin(ang) * ry * d, w = Math.max(0.5, rx * 0.09);
+      ctx.beginPath(); ctx.ellipse(lx, ly, w, w * 0.6, ang, 0, 7); ctx.fill();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
 function groundShadow(x, y, rx) { ctx.fillStyle = 'rgba(25,35,20,0.22)'; ctx.beginPath(); ctx.ellipse(x + rx * 0.25, y + 0.8, rx, rx * 0.42, 0, 0, 7); ctx.fill(); }
 // tropical palm for desert maps: curved ringed trunk, drooping fronds, a bunch of dates
 function palm(px, py, s, seed) {
-  const wind = weather.wind || 0, sway = Math.sin(time * (1.2 + wind / 15) + seed) * (1 + wind / 10);
+  const sway = swayAt(seed, 1.2, 15, 1, 10);
   const h = 22 * s, lean = ((seed % 7) - 3) * 0.9;
   const tx = px + lean + sway, ty = py - h;
   groundShadow(px + 3 * s, py, 9 * s);
@@ -368,14 +761,10 @@ function streetTree(t) {
   if (mapInfo().desert) return palm(toScreen(t.gx, t.gy).x, toScreen(t.gx, t.gy).y, 0.5, t.seed);
   const p = toScreen(t.gx, t.gy), s = 0.55 + (hash(t.seed) % 20) / 100;
   ctx.fillStyle = '#6b4a2b'; ctx.fillRect(p.x - 0.8, p.y - 9 * s, 1.6, 9 * s);
-  const sway = Math.sin(time * (1.5 + (weather.wind || 0) / 12) + t.seed) * (0.8 + (weather.wind || 0) / 10);
+  const sway = swayAt(t.seed, 1.5, 12, 0.8, 10);
   groundShadow(p.x, p.y, 4.5 * s);
   const sc = (mapInfo().farm ? ['#3f6e34', '#4a7a3a', '#3a6630'] : ['#4f8a3c', '#5a9444', '#4a8238'])[hash(t.seed) % 3];
-  ctx.fillStyle = shade(sc, -0.3); ctx.beginPath(); ctx.arc(p.x + sway + 0.6, p.y - 12.4 * s, 5.6 * s, 0, 7); ctx.fill();
-  ctx.fillStyle = sc; ctx.strokeStyle = INK; ctx.lineWidth = 0.6;
-  ctx.beginPath(); ctx.arc(p.x + sway, p.y - 13 * s, 5.5 * s, 0, 7); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = shade(sc, -0.3); ctx.beginPath(); ctx.arc(p.x + sway + 1.2 * s, p.y - 11.6 * s, 3.6 * s, 0, 7); ctx.fill();
-  ctx.fillStyle = 'rgba(255,255,255,0.12)'; ctx.beginPath(); ctx.arc(p.x + sway - 1.5, p.y - 15 * s, 2.5 * s, 0, 7); ctx.fill();
+  crown(p.x + sway, p.y - 14 * s, 6.2 * s, 6.4 * s, sc, t.seed, { trunkTop: p.y - 8 * s, bark: '#6b4a2b', branches: 4 });
 }
 function streetLamp(L) {
   const p = toScreen(L.gx, L.gy), q = toScreen(L.lx, L.ly);
@@ -390,7 +779,7 @@ function streetLamp(L) {
     lights.push({ glow: true, x: hx, y: hy, r: 5, col: '255,236,190', a: 0.9 });
   }
 }
-export const resetWorld = () => { worldGen++; if (dust.on) endDust(); gunshipEngine(false); outposts.length = 0; gunship = null; nextRun = 40; wrecks.length = 0; effects.length = 0; ufos.length = 0; shake.t = 0; initTraffic(); initFerry(); initLamps(); initMarina(); };
+export const resetWorld = () => { worldGen++; if (dust.on) endDust(); gunshipEngine(false); outposts.length = 0; gunship = null; nextRun = 40; wrecks.length = 0; effects.length = 0; ufos.length = 0; shake.t = 0; initTraffic(); initMarina(); initFerry(); initLamps(); };
 
 // ---------- demolition: the screen shakes, a fireball goes off, the building pancakes down in a cascade of rubble ----------
 const wrecks = [];                       // buildings that are still collapsing (already gone from the game state)
@@ -1158,9 +1547,15 @@ function stepTraffic(m, dt) {
     const k = slotKey(m, m.nx, m.ny, m.q[0], m.q[1]);
     if (claim(k, m)) { m.kq = k; m.wait = 0; }
   }
-  // speed: full when the way is reserved, otherwise brake to stand still at the tile centre
-  const target = m.kq >= 0 || !m.q && m.t < 0.35 ? 1 : Math.max(0.05, (1 - m.t) / 0.4);
-  m.v = target < m.v ? target : m.v + (target - m.v) * Math.min(1, dt * 2.5);
+  // speed: cruise when the way is reserved, slower through a bend or a turn (two-wheelers a little less so,
+  // people not at all), and brake to stand still at the tile centre when the way ahead is taken.
+  // Pulling away and slowing for a corner are eased; a stop ahead brakes on distance, so it never overshoots.
+  const stop = m.kq >= 0 || !m.q && m.t < 0.35 ? 1 : Math.max(0.05, (1 - m.t) / 0.4);
+  const corner = FOOT[m.kind] ? 1 : TWO[m.kind] ? 0.72 : LONG[m.kind] || m.kind === 'tram' ? 0.5 : 0.6;
+  const bend = (turnsAt(m, 'n') && m.t > 0.2) || (turnsAt(m, 'p') && m.t < 0.5);
+  const cruise = bend ? corner : 1;
+  m.v += (cruise - m.v) * Math.min(1, dt * (cruise < m.v ? 3.2 : 1.4));
+  if (stop < m.v) m.v = stop;
   m.t = Math.min(m.kq >= 0 ? 9 : 1, m.t + m.sp * m.v * dt);
   // let go of the tile behind once the vehicle is clear of it (long ones and trams hold on longer)
   if (m.kp >= 0 && m.kind !== 'tram' && m.t >= (LONG[m.kind] ? 0.8 : 0.55)) { free(m.kp, m); m.kp = -1; }
@@ -1188,32 +1583,156 @@ function stepTraffic(m, dt) {
 }
 // debug from the console: how many pairs of road vehicles overlap right now
 sim.overlaps = () => {
-  const pos = taxis.filter((t) => !FOOT[t.kind]).map((t) => moverPos(t, t.lane || 0.2));
+  // where they are drawn (on their curved line through bends) when they have been drawn, else on the tile grid
+  const pos = taxis.filter((t) => !FOOT[t.kind]).map((t) => t.rp || moverPos(t, t.lane || 0.2));
   let n = 0;
   for (let i = 0; i < pos.length; i++) for (let j = i + 1; j < pos.length; j++) if (Math.hypot(pos[i].gx - pos[j].gx, pos[i].gy - pos[j].gy) < 0.3) n++;
   return n;
 };
+// vessels whose hulls overlap (ferries: their length along the heading; boats and moored ones about half a tile)
+sim.waterOverlaps = () => {
+  const hulls = [];
+  for (const f of ferries) { const p = ferryPose(f, 0); if (p.alpha > 0) hulls.push({ x: p.gx, y: p.gy, dx: p.dx, dy: p.dy, h: f.spec.half, w: f.spec.beam }); }
+  for (const b of boats) if (!b.hidden && b.init) { const p = curvePose(b, b.t, 0); hulls.push({ x: p.gx, y: p.gy, dx: p.dx, dy: p.dy, h: 0.3, w: 0.14 }); }
+  if (marina) for (const y of marina.yachts) hulls.push({ x: y.gx, y: y.gy, dx: 0, dy: 1, h: 0.28, w: 0.1 });
+  let n = 0;
+  // sample points along each hull's centre line; two hulls overlap when any two samples are closer than their beams
+  const pts = hulls.map((H) => [-1, -0.5, 0, 0.5, 1].map((u) => [H.x + H.dx * H.h * u, H.y + H.dy * H.h * u]));
+  for (let i = 0; i < hulls.length; i++) for (let j = i + 1; j < hulls.length; j++) {
+    const lim = hulls[i].w + hulls[j].w;
+    if (pts[i].some((a) => pts[j].some((b) => Math.hypot(a[0] - b[0], a[1] - b[1]) < lim))) n++;
+  }
+  return n;
+};
+sim.water = () => ({ ferries, docks, boats });
+// which pictures could not be baked (drawn live every frame), for checking performance from the console
+sim.bakeStats = () => { const dyn = {}; for (const [id, r] of bakes) if (r.dyn) { const b = typeof id === 'number' ? S.tiles[id] : null; const k = b ? b.type : String(id).replace(/[\d.,-]+$/, ''); dyn[k] = (dyn[k] || 0) + 1; } return { baked: bakes.size, dyn }; };
+// Does the route bend at the tile it starts from (p, coming from o) or the one it drives into (n, going on to q)?
+const TWO = { bike: 1, moto: 1, vespa: 1, escooter: 1, scooter: 1 };
+function turnsAt(m, at) {
+  if (at === 'n') { const q = m.q; if (!q) return false; const ax = m.nx - m.px, ay = m.ny - m.py, bx = q[0] - m.nx, by = q[1] - m.ny; return ax * bx + ay * by === 0; }
+  if (m.ox < 0) return false;
+  const ax = m.px - m.ox, ay = m.py - m.oy, bx = m.nx - m.px, by = m.ny - m.py; return ax * bx + ay * by === 0;
+}
+// Pose of a road user: position, heading, the slope it drives on and how far it leans. Through a bend it follows a
+// quarter arc from the middle of one tile edge to the next (the lane offset makes the outer lane the wider arc), so
+// nothing pivots on the spot. Two-wheelers lean into the bend, cars and buses roll a little out of it.
+function drivePose(m, laneW, dt) {
+  if (dt > 0) {
+    const v = m.v ?? 1;
+    m.wa = (m.wa ?? (m.seed || 0) * 5) + dt * m.sp * v * Math.hypot(HW, HH) / 2.35;
+    if (v > 0.06 && v >= (m.pv ?? 0) - 1e-4) m.ca = (m.ca ?? (m.seed || 0) * 3) + dt * (4.2 + 3.7 * Math.min(1, v));
+    m.pv = v;
+  }
+  const tq = Math.min(1, m.t);
+  let a, c, b, s = -1;
+  if (tq >= 0.5 && turnsAt(m, 'n')) { a = [(m.px + m.nx) / 2, (m.py + m.ny) / 2]; c = [m.nx, m.ny]; b = [(m.nx + m.q[0]) / 2, (m.ny + m.q[1]) / 2]; s = tq - 0.5; }
+  else if (tq < 0.5 && turnsAt(m, 'p')) { a = [(m.ox + m.px) / 2, (m.oy + m.py) / 2]; c = [m.px, m.py]; b = [(m.px + m.nx) / 2, (m.py + m.ny) / 2]; s = tq + 0.5; }
+  let x, y, dx, dy, lean = 0;
+  if (s >= 0) {
+    const v = 1 - s;
+    x = v * v * a[0] + 2 * v * s * c[0] + s * s * b[0]; y = v * v * a[1] + 2 * v * s * c[1] + s * s * b[1];
+    dx = 2 * v * (c[0] - a[0]) + 2 * s * (b[0] - c[0]); dy = 2 * v * (c[1] - a[1]) + 2 * s * (b[1] - c[1]);
+    const L = Math.hypot(dx, dy) || 1; dx /= L; dy /= L;
+    const cross = (c[0] - a[0]) * (b[1] - c[1]) - (c[1] - a[1]) * (b[0] - c[0]);
+    lean = Math.sign(cross) * Math.sin(Math.PI * s) * (TWO[m.kind] ? 0.32 : FOOT[m.kind] ? 0 : -0.05) * Math.min(1, (m.v ?? 1) * 1.3);
+  } else {
+    dx = m.nx - m.px; dy = m.ny - m.py; x = m.px + dx * tq; y = m.py + dy * tq;
+  }
+  const gx = x + 0.5 - dy * laneW, gy = y + 0.5 + dx * laneW;
+  // ease over small jumps (a waiting vehicle that picks another way out of a junction), snap over big ones
+  const r = m.rp;
+  if (r && dt > 0 && Math.hypot(r.gx - gx, r.gy - gy) < 0.4) {
+    const k = Math.min(1, dt * 14);
+    r.gx += (gx - r.gx) * k; r.gy += (gy - r.gy) * k;
+    let hx = r.dx + (dx - r.dx) * k, hy = r.dy + (dy - r.dy) * k; const hl = Math.hypot(hx, hy);
+    if (hl > 0.2) { r.dx = hx / hl; r.dy = hy / hl; } else { r.dx = dx; r.dy = dy; }
+    r.lean += (lean - r.lean) * Math.min(1, dt * 6);
+  } else if (!r || dt > 0) m.rp = { gx, gy, dx, dy, lean };
+  const p = m.rp;
+  // the frame the models are built in: x forward (flipped by t.dir like the axis frames), v towards the camera
+  const fw = m.dir > 0 ? 1 : -1, cam = -p.dy + p.dx >= 0 ? 1 : -1;
+  const vx = -p.dy * cam, vy = p.dx * cam;
+  // slope along the way (px of lift per tile) for the nose-up / nose-down pitch
+  const slope = (roadLift(p.gx + p.dx * 0.2, p.gy + p.dy * 0.2) - roadLift(p.gx - p.dx * 0.2, p.gy - p.dy * 0.2)) / 0.4;
+  m.drive = { bx: p.dx * fw, by: p.dy * fw, vx, vy, slope, lean: p.lean * (vx * (-p.dy) + vy * p.dx) };
+  return p;
+}
 function moverPos(m, laneW) {
   const dx = m.nx - m.px, dy = m.ny - m.py;
   return { gx: m.px + dx * m.t + 0.5 - dy * laneW, gy: m.py + dy * m.t + 0.5 + dx * laneW };
 }
 
 // ---------- setup ----------
+// ---------- graphics quality ----------
+// 2 = full detail (the default), 1 = light, 0 = lightest (TV browsers, very slow devices). main.js picks the level
+// (by hand in the Mayor's office, or automatically: it steps down when frames run slow). Light levels draw at a
+// lower resolution, leave out hairline outlines and small detail, run fewer cars and people, and the lightest
+// level also caps the frame rate at 30 and keeps trees still.
+export const Q = { level: 2, flat: false, lod: false, scale: 2, traffic: 1, fps: 0, sway: true };
+const QUALITY = [
+  { flat: true, lod: true, scale: 0.75, traffic: 0.4, fps: 30, sway: false },
+  { flat: true, lod: true, scale: 1, traffic: 0.65, fps: 0, sway: true },
+  { flat: false, lod: false, scale: 2, traffic: 1, fps: 0, sway: true },
+];
+function resize() {
+  dpr = Math.min(Q.scale, window.devicePixelRatio || 1);
+  W = cv.clientWidth; H = cv.clientHeight;
+  cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+}
+export function setQuality(level) {
+  level = Math.max(0, Math.min(2, level | 0));
+  const traffic = Q.traffic;
+  Object.assign(Q, QUALITY[level], { level });
+  if (!cv) return;
+  resize();
+  if (Q.traffic !== traffic) initTraffic();
+}
 export function initRender(canvas) {
   cv = canvas; ctx = cv.getContext('2d');
-  const resize = () => {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
-    W = cv.clientWidth; H = cv.clientHeight;
-    cv.width = W * dpr; cv.height = H * dpr;
-  };
   window.addEventListener('resize', () => { resize(); fitView(false); }); resize();
   fitView(false);
-  initTraffic(); initFerry(); initLamps(); initMarina();
+  initTraffic(); initMarina(); initFerry(); initLamps();
 }
 
 // ---------- camera: fit the whole board into the free space between the panels ----------
 let camTarget = null;
 export const cancelFit = () => { camTarget = null; };
+// ---------- follow cam: the camera rides along with one citizen (someone walking, a cyclist, any road user) ----------
+export const ZOOM_MAX = 6;
+export const follow = { t: null, z: 0 };
+const CITIZEN = { walker: 1, bike: 1, escooter: 1, scooter: 1, vespa: 1, moto: 1 };
+export const followName = (t) => ({ walker: 'someone out walking', bike: 'a cyclist', escooter: 'someone on an e-scooter', scooter: 'someone on a scooter', vespa: 'someone on a Vespa', moto: 'a motorcyclist' })[t?.kind] || 'a citizen';
+export function stopFollow() { follow.t = null; }
+// a click near someone on the street starts following them (returns false when nobody is there)
+export function followAt(sx, sy) {
+  let best = null, bd = 16;
+  for (const t of taxis) {
+    if (!CITIZEN[t.kind] || !t.rp) continue;
+    const p = toScreen(t.rp.gx, t.rp.gy), x = W / 2 + (p.x + cam.x) * cam.z, y = H / 2 + (p.y - 5 + cam.y) * cam.z;
+    const d = Math.hypot(x - sx, y - sy) / Math.max(1, cam.z * 0.6);
+    if (d < bd) { bd = d; best = t; }
+  }
+  if (best) startFollow(best);
+  return !!best;
+}
+// the next citizen to follow: someone else on screen if possible, else anyone
+export function followNext() {
+  const all = taxis.filter((t) => CITIZEN[t.kind] && t.rp);
+  if (!all.length) return false;
+  const i = all.indexOf(follow.t);
+  startFollow(i >= 0 ? all[(i + 1 + Math.floor(Math.random() * Math.min(5, all.length - 1))) % all.length] : all[Math.floor(Math.random() * all.length)]);
+  return true;
+}
+function startFollow(t) { follow.t = t; follow.z = Math.max(cam.z, 3.2); camTarget = null; }
+function followCam(dt) {
+  const t = follow.t;
+  if (!t) return;
+  if (!taxis.includes(t) || !t.rp) { follow.t = null; return; }    // the city was reset or they went home
+  const p = toScreen(t.rp.gx, t.rp.gy), k = 1 - Math.pow(0.02, Math.min(0.1, dt)), kz = 1 - Math.pow(0.1, Math.min(0.1, dt));
+  cam.z += (follow.z - cam.z) * kz;
+  cam.x += (-p.x - cam.x) * k; cam.y += (-(p.y - 8) - cam.y) * k;
+}
 export function fitView(animate = true) {
   const r = (sel) => document.querySelector(sel)?.getBoundingClientRect();
   const hud = r('.hud'), build = r('#build'), panel = r('#panel');
@@ -1233,7 +1752,9 @@ export function fitView(animate = true) {
 // ---------- frame ----------
 export function draw(dt) {
   time += dt;
-  lod = cam.z * dpr < 1.25;
+  // full quality keeps every detail down to a very far zoom; the light levels always leave out the small stuff
+  lod = Q.lod || cam.z * dpr < 0.6;
+  followCam(dt);
   if (camTarget) {
     const k = 1 - Math.pow(0.002, dt);
     cam.z += (camTarget.z - cam.z) * k; cam.x += (camTarget.x - cam.x) * k; cam.y += (camTarget.y - cam.y) * k;
@@ -1248,7 +1769,7 @@ export function draw(dt) {
   g.addColorStop(0, mix(mix('#bfe6f5', '#9aa6b2', gloom), '#1d2547', night));
   g.addColorStop(1, mix(mix('#fdf3dc', '#d9d6cf', gloom), '#2c2f55', night));
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-  drawClouds(night);
+  drawClouds(night, dt);
 
   // screen shake after a demolition, fading out
   let sx = 0, sy = 0;
@@ -1280,10 +1801,11 @@ export function draw(dt) {
   }
   drawCoverage();
   frameDt = Math.min(0.05, dt);
+  stepParticles(dt);
   drawObjects();
   drawLinks();
   stepEffects(Math.min(0.05, dt));
-  drawParticles(dt);
+  drawParticles();
   drawUfos();
   drawDrones();
   drawGunship();
@@ -1315,6 +1837,8 @@ export function draw(dt) {
 // model gallery for checking the 3D models up close, from the console: sim.gallery = { items: ['car0', 'taxi', 'bus'], z: 5 }
 // an item is a VEHICLES kind, car0..car2 for the three car bodies, or a key of GALLERY_EXTRA (objects, people, animals)
 const GALLERY_EXTRA = {};
+GALLERY_EXTRA.sloop = (t) => yacht({ gx: 0, gy: 0, side: 1, seed: t.seed * 10, hull: '#f4f2ec', sail: true });
+GALLERY_EXTRA.cruiser = (t) => yacht({ gx: 0, gy: 0, side: 1, seed: t.seed * 10, hull: '#2f4f7a', sail: false });
 function drawGallery(G) {
   const items = G.items || Object.keys(VEHICLES), cols = G.cols || Math.ceil(Math.sqrt(items.length * W / H)), rows = Math.ceil(items.length / cols);
   const sk = ctx.canvas.width / W, cw = W / cols, ch = H / rows, keepLod = lod; lod = false;
@@ -1348,11 +1872,11 @@ function mix(a, b, t) {
 }
 
 const clouds = Array.from({ length: 6 }, (_, i) => ({ x: Math.random(), y: 0.05 + Math.random() * 0.3, s: 0.6 + Math.random() * 0.8, v: 0.004 + Math.random() * 0.006 }));
-function drawClouds(night) {
+function drawClouds(night, dt = 0.016) {
   const gl = weather.gloom || 0, cv_ = Math.round(255 - gl * 95);
   ctx.fillStyle = `rgba(${cv_},${cv_ + 4},${cv_ + 10},${0.85 - night * 0.6 + gl * 0.1})`;
   for (const c of clouds) {
-    c.x += c.v * 0.016 * (1 + (weather.wind || 0) / 10); if (c.x > 1.2) c.x = -0.2;
+    c.x += c.v * Math.min(0.1, dt) * (1 + (weather.wind || 0) / 10); if (c.x > 1.2) c.x = -0.2;
     const x = c.x * W, y = c.y * H, s = 30 * c.s;
     ctx.beginPath();
     ctx.arc(x, y, s, 0, 7); ctx.arc(x + s, y + 6, s * 0.8, 0, 7); ctx.arc(x - s, y + 8, s * 0.7, 0, 7); ctx.arc(x + s * 0.3, y - s * 0.5, s * 0.7, 0, 7);
@@ -1534,8 +2058,8 @@ function drawGround(part) {
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
       if (terrain[x + y * GRID] !== 2 || isFlowing(x, y)) continue;
       const h = hash(x * 31 + y * 17);
-      const ph = (time * 0.35 + (h % 100) / 100) % 1;
-      const xx = x + 0.2 + (h % 5) / 10, yy = y + ph;
+      const ph = (time * 0.11 + (h % 100) / 100) % 1;
+      const xx = x + 0.2 + (h % 5) / 10, yy = y + 0.25 + ph * 0.5;
       ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.9;
       ctx.beginPath(); ctx.moveTo(xx, yy); ctx.quadraticCurveTo(xx + 0.15, yy - 0.08, xx + 0.3, yy); ctx.stroke();
     }
@@ -1713,7 +2237,7 @@ function drawParks() {
 function parkTree(gx, gy, seed) {
   if (mapInfo().desert) { const q = toScreen(gx, gy); return palm(q.x, q.y, 0.85 + (hash(seed) % 30) / 100, seed); }
   const p = toScreen(gx, gy), kind = seed % 6, s = 1 + (hash(seed) % 30) / 100;
-  const wind = (weather.wind || 0), sway = Math.sin(time * (1.2 + wind / 15) + seed) * (0.8 + wind / 12);
+  const sway = swayAt(seed, 1.2, 15, 0.8, 12);
   const farm = mapInfo().farm, deep = (c) => farm && c[0] === '#' ? shade(c, -0.12) : c;
   const blob = (dx, dy, r, col) => {
     col = deep(col);
@@ -1726,9 +2250,7 @@ function parkTree(gx, gy, seed) {
     // oak / plane tree: wide crown made of several blobs
     trunk(14 * s, 3);
     const g = kind ? ['#3f7a34', '#4e8c3e', '#6aa64c'] : ['#466f2e', '#557f36', '#73a04a'];
-    for (const [dx, dy, r] of [[-8, -20, 8], [8, -21, 8], [0, -27, 9], [-4, -32, 7], [5, -31, 6]]) blob(dx * s, dy * s, r * s, g[0]);
-    for (const [dx, dy, r] of [[-5, -23, 6], [6, -24, 6], [0, -30, 6]]) blob(dx * s, dy * s, r * s, g[1]);
-    blob(-3 * s, -30 * s, 3.5 * s, g[2]);
+    crown(p.x + sway, p.y - 25 * s, 15 * s, 12 * s, deep(g[1]), seed, { trunkTop: p.y - 14 * s, bark: '#5e4128', branches: 6 });
   } else if (kind === 2) {
     // Lombardy poplar: tall and narrow
     trunk(8 * s, 2);
@@ -1745,15 +2267,14 @@ function parkTree(gx, gy, seed) {
   } else if (kind === 4) {
     // weeping willow, near water: drooping curtain
     trunk(12 * s, 3);
-    blob(0, -20 * s, 10 * s, '#4f7a32');
-    ctx.strokeStyle = '#5d8a3c'; ctx.lineWidth = 1.2;
+    crown(p.x + sway, p.y - 20 * s, 11 * s, 8 * s, deep('#4f7a32'), seed, { trunkTop: p.y - 12 * s, branches: 5 });
+    ctx.strokeStyle = 'rgba(93,138,60,0.8)'; ctx.lineWidth = 1.2;
     for (let k = -4; k <= 4; k++) { const sx = p.x + k * 2.4 * s + sway; ctx.beginPath(); ctx.moveTo(sx, p.y - 22 * s); ctx.quadraticCurveTo(sx + k * 0.8, p.y - 12 * s, sx + k * 0.6 + sway, p.y - 4 * s); ctx.stroke(); }
   } else {
     // birch: white trunk, light airy crown
     trunk(16 * s, 2, '#ece8e0');
     ctx.fillStyle = '#2b2b2b'; for (let k = 0; k < 4; k++) ctx.fillRect(p.x - 1, p.y - (3 + k * 4) * s, 1.4, 0.8);
-    for (const [dx, dy, r] of [[-4, -20, 5], [4, -22, 5], [0, -27, 6]]) blob(dx * s, dy * s, r * s, '#8cbf5a');
-    blob(-2 * s, -26 * s, 3 * s, '#a8d06c');
+    crown(p.x + sway, p.y - 23 * s, 8 * s, 9 * s, deep('#8cbf5a'), seed, { trunkTop: p.y - 15 * s, bark: '#ece8e0', branches: 4 });
   }
 }
 // a low black railing around every park, with an opening wherever a park path meets the street
@@ -1893,11 +2414,8 @@ function shrub(gx, gy, r, seed, trunk = false) {
   if (trunk) { ctx.fillStyle = '#6b4a2b'; ctx.fillRect(p.x - 0.7, p.y - 7, 1.4, 7); }
   const y = trunk ? p.y - 9 : p.y - r * 0.6;
   ctx.fillStyle = 'rgba(20,40,20,0.2)'; ctx.beginPath(); ctx.ellipse(p.x + 1, p.y + 0.5, r, r * 0.45, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = ['#3f7a34', '#4a8a3c', '#567f36', '#3b6e3a'][seed % 4];
-  ctx.beginPath(); ctx.arc(p.x, y, r, 0, 7); ctx.fill();
-  ctx.strokeStyle = INK; ctx.lineWidth = 0.5; ctx.stroke();
-  ctx.fillStyle = 'rgba(0,0,0,0.18)'; ctx.beginPath(); ctx.arc(p.x + r * 0.3, y + r * 0.3, r * 0.65, 0, 7); ctx.fill();
-  if (!lod) { ctx.fillStyle = 'rgba(255,255,255,0.14)'; ctx.beginPath(); ctx.arc(p.x - r * 0.3, y - r * 0.3, r * 0.45, 0, 7); ctx.fill(); }
+  // leafy, in layers like the trees (no branches showing on a low bush)
+  crown(p.x, y, r * 1.15, r, ['#3f7a34', '#4a8a3c', '#567f36', '#3b6e3a'][seed % 4], seed, { branches: trunk ? 3 : 0, trunkTop: p.y - 7, bark: '#6b4a2b' });
 }
 
 // ---------- the raised Monopoly frame ----------
@@ -2089,11 +2607,18 @@ function boundsTracker(g) {
 
 // texture atlas: a few big canvases, filled shelf by shelf; cleared when the zoom changes or it runs full
 const ATLAS = 2048, MAX_PAGES = 6, SCR_MAX = 2048;
-const atlas = { pages: [], scale: 0, full: false };
+const atlas = { pages: [], scale: 0, full: false, resetAt: -9 };
+// baking costs time: spread it over frames (what misses the budget is drawn live once more), so zooming never stalls
+// Baking a picture costs about as much as drawing it live once, so after a reset (new city, zoom, quality change)
+// the first seconds bake a lot per frame: a slow TV is then fast after a short warm-up instead of drawing
+// everything live for minutes. Later only the odd new picture is baked, a little per frame.
+const BAKE_MS = 8, BAKE_WARM_MS = 120;
+let bakeMiss = 0, bakeHeavy = false;   // many pictures waiting (dusk, a new hour): bake with the warm-up budget too
+let bakeSpent = 0;
 const bakes = new Map();                 // item id -> baked record
 function atlasReset(scale) {
   for (const p of atlas.pages) { p.g.setTransform(1, 0, 0, 1, 0, 0); p.g.clearRect(0, 0, ATLAS, ATLAS); p.x = p.y = p.rowH = 0; }
-  atlas.scale = scale; atlas.full = false; bakes.clear();
+  atlas.scale = scale; atlas.full = false; atlas.resetAt = time; bakes.clear();
 }
 function atlasAlloc(w, h) {
   if (w > ATLAS || h > ATLAS) return null;
@@ -2122,7 +2647,7 @@ function scratch(w, h) {
   return scr;
 }
 // draw fn into the scratch canvas (world coordinates, current zoom) and copy the result into the atlas
-function bakeRun(fn, box, asGhost) {
+function bakeRun(fn, box, asGhost) { 
   const [hw, up, dn, px, py] = box;
   const bw = Math.ceil(2 * hw * SC) + 4, bh = Math.ceil((up + dn) * SC) + 4;
   const OX = Math.round(-(px - hw) * SC) + 2, OY = Math.round(-(py - up) * SC) + 2;
@@ -2131,10 +2656,11 @@ function bakeRun(fn, box, asGhost) {
   if (asGhost) g.globalCompositeOperation = 'destination-out';
   const main = ctx, n0 = lights.length, rnd = Math.random, wasGhost = ghost;
   const T = { dyn: false, hour: false };
-  ctx = g; bakeT = T; ghost = asGhost;
+  ctx = g; bakeT = T; ghost = asGhost; swayOff = true;
   Math.random = function () { T.dyn = true; return rnd(); };
+  const push0 = particles.push;
   particles.push = () => 0;               // a bake must not spawn smoke (animated buildings are drawn live anyway)
-  try { fn(); } finally { ctx = main; bakeT = null; ghost = wasGhost; Math.random = rnd; delete particles.push; }
+  try { fn(); } finally { ctx = main; bakeT = null; ghost = wasGhost; swayOff = false; Math.random = rnd; particles.push = push0; }
   const L = lights.splice(n0);
   const B = g.bounds;
   const rec = { dyn: T.dyn, hour: T.hour, lights: L, w: 0, h: 0 };
@@ -2155,7 +2681,13 @@ function baked(it, nightOn) {
   if (atlas.scale !== SC) atlasReset(SC);
   let rec = bakes.get(bk.id);
   if (rec && rec.key === bk.key && (rec.hour == null || rec.hour === S.hour)) return rec.dyn ? null : rec;
-  if (atlas.full) return null;
+  if (atlas.full) {
+    // panned around at a close zoom until the atlas ran full: start over (at most every few seconds) with what is in view
+    if (time - atlas.resetAt < 3) return null;
+    atlasReset(SC);
+  }
+  if (bakeSpent > (bakeHeavy || time - atlas.resetAt < 12 ? BAKE_WARM_MS : BAKE_MS)) { bakeMiss++; return null; }
+  const t0 = performance.now();
   const k = bk.k, box = [HW * k + 60, 260 * k + 80, HH * k + 40, bk.x, bk.y];
   if (2 * box[0] * SC > SCR_MAX || (box[1] + box[2]) * SC > SCR_MAX) { bakes.set(bk.id, { key: bk.key, dyn: true, hour: null }); return null; }
   rec = bakeRun(bk.body, box, false);
@@ -2168,6 +2700,7 @@ function baked(it, nightOn) {
     else if (pushed && gh.w) rec.ghost = gh;
     if (gh.full) rec.full = true;
   }
+  bakeSpent += performance.now() - t0;
   if (rec.full) { bakes.delete(bk.id); return null; }
   bakes.set(bk.id, rec);
   return rec.dyn ? null : rec;
@@ -2176,6 +2709,23 @@ function baked(it, nightOn) {
 const devOn = new Set();
 function devSpace(c) { if (!devOn.has(c)) { c.setTransform(1, 0, 0, 1, 0, 0); devOn.add(c); } }
 function worldSpace(c) { if (devOn.delete(c)) c.setTransform(SC, 0, 0, SC, TX, TY); }
+function swayBlit(c, r, bk) {
+  if (!r.w) return;
+  const [dx, h] = bk.sway();
+  if (!Q.sway || Math.abs(dx) * SC < 0.05) return blitRec(c, r);
+  devSpace(c);
+  const k = -dx / h, by = TY + bk.y * SC;          // x' = x + k (y - foot): the foot stays, the crown moves dx
+  c.setTransform(1, 0, k, 1, -k * by, 0);
+  c.drawImage(r.page, r.ax, r.ay, r.w, r.h, TX + r.dx, TY + r.dy, r.w, r.h);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+}
+// static things (trees, lamps, wires, shelters, signs): baked like the buildings; key = what the picture depends on
+let DKEY = '';
+function still(it, id, sway) {
+  const p = toScreen(it.gx, it.gy);
+  it.bake = { id, k: 1, x: p.x, y: p.y, body: it.fn, key: DKEY, sway };
+  return it;
+}
 const blitRec = (c, r) => { if (r.w) { devSpace(c); c.drawImage(r.page, r.ax, r.ay, r.w, r.h, TX + r.dx, TY + r.dy, r.w, r.h); } };
 
 // fingerprint of everything the ground layers show (lots in use, trees, terrain)
@@ -2223,6 +2773,7 @@ function drawObjects() {
   const items = [];
   const nfH = nightFactor(S.hour), nightOn = nightFactor(S.hour + (S._frac || 0)) > 0.02;
   const gkey = `${nfH}|${nightOn}|${S.map}|${worldGen}`;
+  DKEY = gkey; bakeSpent = 0; bakeHeavy = bakeMiss > 30; bakeMiss = 0;
   for (const b of buildingsList()) {
     const k = b.size || 1, it = { d: b.x + b.y + k, gx: b.x + k / 2, gy: b.y + k / 2, occ: true, bi: b.i, k, fn: () => drawBuilding(b) };
     // a building that is still popping up is drawn live; afterwards its body comes from the atlas
@@ -2242,14 +2793,14 @@ function drawObjects() {
   }
   for (const w of wrecks) { const k = w.b.size || 1; items.push({ d: w.b.x + w.b.y + k, gx: w.b.x + k / 2, gy: w.b.y + k / 2, fn: () => drawWreck(w) }); }
   for (const i of S.rubble || []) { const x = i % GRID, y = Math.floor(i / GRID); items.push({ d: x + y + 0.7, gx: x + 0.5, gy: y + 0.5, fn: () => drawRubble(i) }); }
-  for (const i of S.trees) { const x = i % GRID, y = Math.floor(i / GRID); if (!S.tiles[i]) items.push({ d: x + y + 1, gx: x + 0.5, gy: y + 0.5, fn: () => tree(x + 0.5, y + 0.5, i) }); }
+  for (const i of S.trees) { const x = i % GRID, y = Math.floor(i / GRID); if (!S.tiles[i]) items.push(still({ d: x + y + 1, gx: x + 0.5, gy: y + 0.5, fn: () => tree(x + 0.5, y + 0.5, i) }, 't' + i, () => treeSway(i))); }
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
     if (!isPark(x, y)) continue;
     const h = hash(x * 7 + y * 131), pk = parkKind(x, y);
-    if (pk === 'tree') items.push({ d: x + y + 0.6, gx: x + 0.3, gy: y + 0.3, occ: true, fn: () => parkTree(x + 0.3, y + 0.3, h) });
-    if (pk === 'tree' && h % 4 === 0) items.push({ d: x + y + 1.47, gx: x + 0.75, gy: y + 0.72, occ: true, fn: () => parkTree(x + 0.75, y + 0.72, h >> 3) });
-    if (pk === 'pond' && h % 2) items.push({ d: x + y + 1.05, gx: x + 0.85, gy: y + 0.2, fn: () => parkTree(x + 0.85, y + 0.2, 4) });
-    if (pk === 'bench') items.push({ d: x + y + 1, gx: x + 0.5, gy: y + 0.5, fn: () => parkBench(x, y) });
+    if (pk === 'tree') items.push(still({ d: x + y + 0.6, gx: x + 0.3, gy: y + 0.3, occ: true, fn: () => parkTree(x + 0.3, y + 0.3, h) }, 'pa' + x + ',' + y, () => parkTreeSway(h)));
+    if (pk === 'tree' && h % 4 === 0) items.push(still({ d: x + y + 1.47, gx: x + 0.75, gy: y + 0.72, occ: true, fn: () => parkTree(x + 0.75, y + 0.72, h >> 3) }, 'pb' + x + ',' + y, () => parkTreeSway(h >> 3)));
+    if (pk === 'pond' && h % 2) items.push(still({ d: x + y + 1.05, gx: x + 0.85, gy: y + 0.2, fn: () => parkTree(x + 0.85, y + 0.2, 4) }, 'pc' + x + ',' + y, () => parkTreeSway(4)));
+    if (pk === 'bench') items.push(still({ d: x + y + 1, gx: x + 0.5, gy: y + 0.5, fn: () => parkBench(x, y) }, 'pd' + x + ',' + y));
     if (pk === 'field') fieldItems(items, x, y, h);
   }
   if (mapInfo().farm) { coveredBridges(items); farmSigns(items); }
@@ -2266,25 +2817,30 @@ function drawObjects() {
       items.push({ d: mid.gx + mid.gy, gx: mid.gx, gy: mid.gy, occ: true, fn: () => lifted(mid.gx, mid.gy, () => tramCurved(front, rear, t)) });
       continue;
     }
-    const { gx, gy } = moverPos(t, t.lane || 0.2);
+    const { gx, gy } = drivePose(t, t.lane || 0.2, dt);
     if (farmMap && insideCoveredBridge(t, gx, gy)) continue;
     items.push({ d: gx + gy, gx, gy, occ: t.kind === 'bus' || t.kind === 'truck' || t.kind === 'fire' || t.kind === 'tank', fn: () => lifted(gx, gy, () => (VEHICLES[t.kind] || car)(gx, gy, t)) });
   }
-  for (const t of streetTrees) items.push({ d: t.gx + t.gy, gx: t.gx, gy: t.gy, fn: () => streetTree(t) });
-  for (const L of streetLamps) items.push({ d: L.gx + L.gy, gx: L.gx, gy: L.gy, fn: () => streetLamp(L) });
-  if (marina) for (const y of marina.yachts) items.push({ d: y.gx + y.gy, gx: y.gx, gy: y.gy, fn: () => yacht(y) });
+  for (const t of streetTrees) items.push(still({ d: t.gx + t.gy, gx: t.gx, gy: t.gy, fn: () => streetTree(t) }, 'st' + t.gx + ',' + t.gy, () => streetTreeSway(t)));
+  for (const L of streetLamps) items.push(still({ d: L.gx + L.gy, gx: L.gx, gy: L.gy, fn: () => streetLamp(L) }, 'sl' + L.gx + ',' + L.gy));
+  // moored yachts bob gently; on the lightest setting they lie still and come from the picture atlas
+  if (marina) for (const y of marina.yachts) { const it = { d: y.gx + y.gy, gx: y.gx, gy: y.gy, fn: () => yacht(y) }; items.push(Q.sway ? it : still(it, 'ya' + y.seed)); }
+  for (const d of docks) dockItems(d, items);
   for (const f of ferries) {
     const fp = ferryPose(f, dt);
-    items.push({ d: fp.gx + fp.gy, gx: fp.gx, gy: fp.gy, occ: true, fn: () => drawFerry(fp) });
+    if (fp.alpha > 0) items.push({ d: fp.gx + fp.gy, gx: fp.gx, gy: fp.gy, occ: true, fn: () => drawFerry(fp) });
   }
   if (isBelgian()) railItems(items, dt);
   for (const b of boats) {
-    stepMover(b, dt);
+    stepBoat(b, dt);
+    if (b.hidden) continue;
     const pose = curvePose(b, b.t, 0);
     items.push({ d: pose.gx + pose.gy, gx: pose.gx, gy: pose.gy, fn: () => boat(pose, b) });
   }
+  for (const p of particles) if (p.d != null) items.push({ d: p.d + 0.001, smoke: p, gx: 0, gy: 0, onScreen: true });
   // skip whatever is off screen (generous margin for tall towers)
   const vis = (it) => {
+    if (it.onScreen) return true;
     const p = toScreen(it.gx, it.gy), sx = W / 2 + (p.x + cam.x) * cam.z, sy = H / 2 + (p.y + cam.y) * cam.z;
     return sx > -120 && sx < W + 120 && sy > -60 && sy < H + 260 * cam.z;
   };
@@ -2300,15 +2856,19 @@ function drawObjects() {
       if (Math.abs(p.x - sp.x) < reach + HW * ((it.k || 1) / 2) && p.y > sp.y && p.y - sp.y < 220) it.fade = true;
     }
   }
+  // Bake first, paint after: a canvas that is changed after the view has drawn from it must be flushed first,
+  // so baking in between paints would make the browser rasterise the whole frame again and again (slow phones, TVs).
+  for (const it of items) if (it.bake) it.rec = baked(it, nightOn);
   // baked items: copy the picture, replay its lights, draw the animated extras live
   const paint = (it) => {
     if (it.fade) { const c0 = ctx, a0 = c0.globalAlpha; c0.globalAlpha = 0.22; try { return paint0(it); } finally { c0.globalAlpha = a0; } }
     return paint0(it);
   };
   const paint0 = (it) => {
-    const r = it.bake && baked(it, nightOn);
-    if (!r) { worldSpace(ctx); it.fn(); return null; }
-    blitRec(ctx, r);
+    if (it.smoke) { worldSpace(ctx); drawParticle(it.smoke); return null; }
+    const r = it.rec;
+    if (!r) { worldSpace(ctx); curD = it.d; try { it.fn(); } finally { curD = null; } return null; }
+    if (it.bake.sway) swayBlit(ctx, r, it.bake); else blitRec(ctx, r);
     for (const L of r.lights) lights.push(L);
     if (it.bake.live) { worldSpace(ctx); it.bake.live(); }
     return r;
@@ -2332,7 +2892,7 @@ function drawObjects() {
         blitRec(lc, r);
         if (r.ghost) { lc.globalCompositeOperation = 'source-over'; blitRec(lc, r.ghost); lc.globalCompositeOperation = 'destination-out'; }
         if (it.bake.live) { worldSpace(lc); it.bake.live(); }
-      } else if (it.occ) { worldSpace(lc); it.fn(); }
+      } else if (it.occ && Q.level > 0) { worldSpace(lc); it.fn(); }
       else worldSpace(lc);
     } catch (e) { console.error('ghost', e); } finally { ghost = false; lights.length = n0; }
     lc.globalCompositeOperation = 'source-over';
@@ -2373,11 +2933,8 @@ function tree(gx, gy, seed) {
   const p = toScreen(gx, gy), s = 0.8 + (hash(seed) % 40) / 100;
   groundShadow(p.x, p.y, 7 * s);
   ctx.fillStyle = '#8b5a2b'; ctx.fillRect(p.x - 1.5, p.y - 10 * s, 3, 10 * s); ctx.fillStyle = 'rgba(0,0,0,0.25)'; ctx.fillRect(p.x, p.y - 10 * s, 1.5, 10 * s);
-  const sway = Math.sin(time * (1.5 + (weather.wind || 0) / 12) + seed) * (1.2 + (weather.wind || 0) / 8);
-  ctx.fillStyle = shade(mapInfo().farm ? '#4f9448' : '#5fae55', -0.28); ctx.beginPath(); ctx.arc(p.x + sway + 1, p.y - 15 * s, 8 * s, 0, 7); ctx.fill();
-  ctx.fillStyle = mapInfo().farm ? '#4f9448' : '#5fae55'; ctx.strokeStyle = INK; ctx.lineWidth = 1.1;
-  ctx.beginPath(); ctx.arc(p.x + sway, p.y - 16 * s, 8 * s, 0, 7); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = '#7cc46a'; ctx.beginPath(); ctx.arc(p.x + sway - 2, p.y - 18 * s, 4 * s, 0, 7); ctx.fill();
+  const sway = swayAt(seed, 1.5, 12, 1.2, 8);
+  crown(p.x + sway, p.y - 17 * s, 9 * s, 8.5 * s, mapInfo().farm ? '#4f9448' : ['#5fae55', '#559f4c', '#68b058'][hash(seed + 1) % 3], seed, { trunkTop: p.y - 9 * s, bark: '#7a4f28' });
 }
 
 // ---------- high-detail road vehicles: a small 3D model per vehicle, built like the gunship ----------
@@ -2386,14 +2943,20 @@ function tree(gx, gy, seed) {
 // Layers keep things honest where a plain depth sort would not: 0 wheels and underbody, 1 body shell, 2 trim and details.
 // pose (optional): { gx, gy, dx, dy } for a frame at any heading (trams through curves); x then runs along (dx, dy)
 function rig(gx, gy, t, pose) {
-  const K = Math.hypot(HW, HH), fw = pose ? 1 : t.dir > 0 ? 1 : -1, base = pose ? frameAng(pose, 1, 1) : frameOf(gx, gy, t, 1, 1);
-  const P = (x, y, z) => base(fw * x / K, y / K, z);
-  const VU = pose ? 0.61 * (pose.dx + pose.dy) : 0.61, VV = pose ? 0.61 * (pose.dx - pose.dy) : 0.61, VZ = 0.5;   // towards the camera, in frame space
+  const K = Math.hypot(HW, HH), fw = pose ? 1 : t.dir > 0 ? 1 : -1, base0 = pose ? frameAng(pose, 1, 1, pose.sink || 0) : frameOf(gx, gy, t, 1, 1);
+  // floating things pitch (nose up) and roll (towards +y) on the swell: small-angle rotation about the hull centre
+  const th = pose?.pitch || 0, ph = pose?.roll || 0;
+  const base = th || ph ? (u, v, z) => base0(u - z * th / K, v - z * ph / K, z + u * K * th + v * K * ph) : base0;
+  // a driven vehicle pitches with the slope (nose x px ahead rises slope * x / K) and leans or rolls in a bend
+  const D = !pose && t.drive, pitch = D ? D.slope / K : 0, lean = D ? D.lean / K : 0;
+  const P = D ? (x, y, z) => base(fw * x / K, (y + z * lean * K) / K, z + pitch * x) : (x, y, z) => base(fw * x / K, y / K, z);
+  const VU = pose ? 0.61 * (pose.dx + pose.dy) : D ? 0.61 * (D.bx + D.by) : 0.61, VV = pose ? 0.61 * (pose.dx - pose.dy) : D ? 0.61 * (D.vx + D.vy) : 0.61, VZ = 0.5;   // towards the camera, in frame space
   const items = [];
   const nrm = (n) => { const m = Math.hypot(n[0], n[1], n[2]) || 1; return [fw * n[0] / m, n[1] / m, n[2] / m]; };
   const depth = (pts) => pts.reduce((s, p) => s + VU * fw * p[0] + VV * p[1] + VZ * p[2], 0) / pts.length;
   const R = {
     fw, P, K,
+    vis: VV < 0 ? -1 : 1,                // the flank (+y or -y) that faces the camera
     // one flat face; col is a hex colour, lit by its normal unless flat is set
     face(pts, n, col, o = {}) {
       const N = nrm(n), facing = N[0] * VU + N[1] * VV + N[2] * VZ;
@@ -2404,7 +2967,7 @@ function rig(gx, gy, t, pose) {
         const S = pts.map((p) => P(p[0], p[1], p[2]));
         ctx.beginPath(); ctx.moveTo(S[0][0], S[0][1]); for (let i = 1; i < S.length; i++) ctx.lineTo(S[i][0], S[i][1]); ctx.closePath();
         ctx.fillStyle = fill; ctx.fill();
-        if (o.edge !== false) { ctx.strokeStyle = o.edge || 'rgba(30,26,22,0.38)'; ctx.lineWidth = 0.22; ctx.lineJoin = 'round'; ctx.stroke(); }
+        if (o.edge !== false && !Q.flat) { ctx.strokeStyle = o.edge || 'rgba(30,26,22,0.38)'; ctx.lineWidth = 0.22; ctx.lineJoin = 'round'; ctx.stroke(); }
       } });
     },
     box(x0, x1, y0, y1, z0, z1, col, o = {}) {
@@ -2573,8 +3136,12 @@ function person(R, P, c) {
   R.line([sh[0], 0, sh[2]], [head[0] - 0.1, 0, head[2] - 0.8], c.skin, 0.7, k);
   R.ball(head, 1.1, c.skin, { bias: 0.05, cap: P.head?.cap || 'hair', capCol: P.head?.capCol || c.hair, visor: P.head?.visor, long: c.long && !P.head?.cap });
 }
-// pedal stroke: crank angle from speed and seed, feet on the pedals at either side of the bottom bracket
-const crank = (t, k = 7) => time * (sim.speed ? k : 0) * (t.v ?? 1) + (t.seed || 0) * 3;
+// Pedal stroke and wheel turn. On the road both are integrated in drivePose: the wheels roll with the ground speed,
+// the pedals go round forwards at a rider's cadence (about 40 rpm pulling away, 75 at cruising speed) and stand
+// still while the rider freewheels into a stop. Angles decrease going forwards (the top of a wheel moves ahead).
+// Models drawn off the road (the gallery) turn at a steady rate.
+const crank = (t, k = 7) => -(t.ca ?? time * (sim.speed ? k : 0) + (t.seed || 0) * 3);
+const wheelTurn = (t, r) => -(t.wa ?? time * (sim.speed ? 6 : 0)) * 2.35 / r;
 function bikeShadow(R, len, wid) { R.shadow(len, wid); }
 
 const TWO_WHEELS = {
@@ -2584,7 +3151,7 @@ const TWO_WHEELS = {
     const R = rig(gx, gy, t), v = t.variant || 0, c = looks(t.seed || 1), frame = t.col && t.col[0] === '#' ? t.col : pick(['#2f6fb0', '#1e1f22', '#c0392b', '#3d6b4f', '#e8e4da'], t.seed);
     const r = v === 2 ? 2.25 : 2.35, xr = -3.6, xf = 3.7, BB = [-0.4, 0, 2.0], tw = v === 2 ? 0.32 : 0.45;
     R.shadow(5.6, 1.2);
-    const spin = -crank(t, 6) * 1.6;
+    const spin = wheelTurn(t, r);
     for (const x of [xr, xf]) R.ring(x, 0, r, '#1b1c1f', tw, v === 2 ? 0 : 14, spin);
     const seatTop = v === 2 ? [-1.5, 0, 6.3] : [-1.6, 0, 6.0], head = v === 2 ? [2.6, 0, 5.9] : [2.5, 0, 6.3], headLo = [2.85, 0, 4.6];
     const T = (a, b, w = 0.42, col = frame) => R.line(a, b, col, w, { keep: true });
@@ -2784,7 +3351,7 @@ const ANIMALS = {
     R.shadow(10, 3.6);
     // cart: a plank bed with slatted sides, a big spoked wheel each side on one axle, shafts forward to the donkey
     const cx0 = -14, cx1 = -5.5;
-    for (const s of [-1, 1]) R.ring(-9.8, s * 3.6, 2.6, '#4a2f18', 0.55, 10, -crank(t, 3));
+    for (const s of [-1, 1]) R.ring(-9.8, s * 3.6, 2.6, '#4a2f18', 0.55, 10, wheelTurn(t, 2.6));
     R.line([-9.8, -3.6, 2.6], [-9.8, 3.6, 2.6], W1, 0.4);
     R.box(cx0, cx1, -3.0, 3.0, 2.8, 3.4, W0);
     for (const s of [-1, 1]) { R.box(cx0, cx1, s * 3.0 - 0.15, s * 3.0 + 0.15, 3.4, 5.2, W0, { layer: 1 }); for (let x = cx0 + 1.6; x < cx1; x += 1.6) R.line([x, s * 3.16, 3.4], [x, s * 3.16, 5.2], W1, 0.25); }
@@ -3160,29 +3727,34 @@ function flowField() {
   return flowCache;
 }
 // streaks drifting with the current, a few chevrons pointing downstream, foam lines along the banks; in plane units
+// The current's phase is integrated frame by frame. (It used to be time x speed: with the tidal speed changing,
+// that product raced faster the longer the game ran, and after a few minutes the river streamed at light speed.)
+let flowLast = 0;
 function drawFlow() {
-  const F = flowField(), tide = tideNow();
+  const F = flowField(), tide = tideNow(), fdt = Math.max(0, Math.min(0.1, time - flowLast));
+  flowLast = time;
+  for (const B of F.bodies) if (B.flowing) B.ph = (B.ph || 0) + fdt * (B.tidal ? 0.25 + 0.75 * Math.abs(tide.stream) : 0.35) * (sim.speed ? 1 : 0.4);
   ctx.lineCap = 'round';
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
     const i = x + y * GRID, id = F.region[i]; if (id < 0 || !F.bodies[id].flowing) continue;
     const B = F.bodies[id], sgn = B.tidal ? (tide.stream >= 0 ? -1 : 1) : 1, spd = B.tidal ? 0.25 + 0.75 * Math.abs(tide.stream) : 0.35;
     const d = [F.dir[i * 2] * sgn, F.dir[i * 2 + 1] * sgn], p = [-d[1], d[0]], h = hash(x * 31 + y * 17);
     for (let k = 0; k < 2; k++) {
-      const ph = (time * 0.28 * spd * (sim.speed ? 1 : 0.4) + ((h >> (k * 4)) % 100) / 100) % 1, off = ((h >> (k * 3 + 2)) % 7) / 7 - 0.43;
+      const ph = (B.ph * 0.14 + ((h >> (k * 4)) % 100) / 100) % 1, off = ((h >> (k * 3 + 2)) % 7) / 7 - 0.43;
       const cx = x + 0.5 + d[0] * (ph - 0.5) + p[0] * off, cy = y + 0.5 + d[1] * (ph - 0.5) + p[1] * off, L = 0.12 + 0.18 * spd;
       ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.75; ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 0.035;
       ctx.beginPath(); ctx.moveTo(cx - d[0] * L, cy - d[1] * L); ctx.quadraticCurveTo(cx + p[0] * 0.03, cy + p[1] * 0.03, cx + d[0] * L, cy + d[1] * L); ctx.stroke();
     }
     // a chevron every few tiles, drifting a little, pointing downstream
     if ((x * 7 + y * 3) % 9 === 0 && h % 2 === 0) {
-      const ph = (time * 0.12 * spd) % 1, cx = x + 0.5 + d[0] * (ph - 0.5) * 0.4, cy = y + 0.5 + d[1] * (ph - 0.5) * 0.4, s = 0.16;
+      const ph = (B.ph * 0.06) % 1, cx = x + 0.5 + d[0] * (ph - 0.5) * 0.4, cy = y + 0.5 + d[1] * (ph - 0.5) * 0.4, s = 0.16;
       ctx.globalAlpha = 0.45 * (B.tidal ? Math.min(1, Math.abs(tide.stream) * 2) : 1); ctx.strokeStyle = '#eaf6ff'; ctx.lineWidth = 0.05;
       for (const o of [0, -0.16]) { const bx = cx + d[0] * o, by = cy + d[1] * o; ctx.beginPath(); ctx.moveTo(bx - d[0] * s + p[0] * s, by - d[1] * s + p[1] * s); ctx.lineTo(bx, by); ctx.lineTo(bx - d[0] * s - p[0] * s, by - d[1] * s - p[1] * s); ctx.stroke(); }
     }
     // foam where the current runs along a quay
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (wet(x + dx, y + dy) || Math.abs(dx * d[0] + dy * d[1]) > 0.5) continue;
-      const ph = (time * 0.5 * spd + h % 10 / 10) % 1, ex = x + 0.5 + dx * 0.44, ey = y + 0.5 + dy * 0.44;
+      const ph = (B.ph * 0.25 + h % 10 / 10) % 1, ex = x + 0.5 + dx * 0.44, ey = y + 0.5 + dy * 0.44;
       ctx.globalAlpha = 0.35 + 0.25 * Math.sin(ph * Math.PI * 2); ctx.strokeStyle = '#f4fbff'; ctx.lineWidth = 0.03;
       ctx.beginPath(); ctx.moveTo(ex - d[0] * 0.45, ey - d[1] * 0.45); ctx.lineTo(ex + d[0] * 0.45, ey + d[1] * 0.45); ctx.stroke();
     }
@@ -3221,7 +3793,17 @@ function waterLift(gx, gy) {
   const F = flowField(), id = F.region[x + y * GRID];
   return id >= 0 && F.bodies[id].tidal ? tideNow().level * 2 : 0;
 }
-const swell = (gx, gy, seed = 0) => Math.sin(time * 1.7 - gx * 0.9 - gy * 0.6 + seed * 0.3) * 0.7;
+const swell = (gx, gy, seed = 0) => Math.sin(time * 1.7 - gx * 0.9 - gy * 0.6 + seed * 0.3) * 1.4;
+// how a hull rides the swell at (gx, gy) heading (dx, dy): rise (px), pitch and roll (radians), with a slow rock of its own
+function ride(gx, gy, dx, dy, seed, k = 1) {
+  const ph = time * 1.7 - gx * 0.9 - gy * 0.6 + seed * 0.3, c = Math.cos(ph) * 1.4, K = Math.hypot(HW, HH);
+  const sx = -0.9 * c, sy = -0.6 * c;                                  // slope of the water surface, px per tile
+  return {
+    rise: Math.sin(ph) * 1.4 * k,
+    pitch: Math.max(-0.14, Math.min(0.14, (sx * dx + sy * dy) / K * 2.2 * k)),
+    roll: Math.max(-0.12, Math.min(0.12, ((sx * -dy + sy * dx) / K * 1.6 + 0.045 * Math.sin(time * 1.15 + seed * 2.1)) * k)),
+  };
+}
 
 // three car models: 0 = saloon, 1 = hatchback, 2 = SUV. Lengths, widths and heights in screen pixels.
 const CAR_MODEL = [
@@ -3399,7 +3981,7 @@ const VEH3D = {
     R.end(-L - 0.25, -W + 1.5, W - 1.5, 9, 11.2, '#5f86a0', { flat: true });
     R.draw();
     faceText((u, v, z) => R.P(u, v, z), -16, -4, W + 0.1, 3.8, 5.8, 'De Lijn', '#f2c230', '#1e1f22');
-    litBand((u, v, z) => R.P(u, v * W, z), -L + 1, L - 1, 6.6, 11.4);
+    litBand((u, v, z) => R.P(u, v * W, z), -L + 1, L - 1, 6.6, 11.4, R.vis);
     exhaust(R.P, -L - 0.6, W - 2, 1.6, t, 0.08);
     if (night()) { glow(R.P(L, -4, 3.4), 12, LIGHT.head, 0.7); glow(R.P(L, 4, 3.4), 12, LIGHT.head, 0.7); glow(R.P(L, 0, 12), 6, LIGHT.led, 0.9); glow(R.P(-L, 0, 4), 7, LIGHT.tail, 0.7); }
   },
@@ -3496,7 +4078,7 @@ function tramSection(pose, t, end) {
   }
   R.draw();
   faceText((u, v, z) => R.P(u, v, z), e > 0 ? 2 : -L + 4, e > 0 ? L - 4 : -2, W + 0.1, 2.3, 3.5, 'De Lijn', Y, '#1e1f22');
-  litBand((u, v, z) => R.P(u, v * W, z), -L + 1.2, L - 2.4, 5.0, 9.9);
+  litBand((u, v, z) => R.P(u, v * W, z), -L + 1.2, L - 2.4, 5.0, 9.9, R.vis);
   if (night()) { if (e > 0) { glow(R.P(b, -W + 1.4, 3.4), 12, LIGHT.head, 0.7); glow(R.P(b, W - 1.4, 3.4), 12, LIGHT.head, 0.7); glow(R.P(b, 0, 10.8), 6, LIGHT.led, 0.9); } else glow(R.P(b, 0, 3.4), 7, LIGHT.tail, 0.7); }
 }
 function tramCurved(front, rear, t) {
@@ -3519,6 +4101,11 @@ function tramCurved(front, rear, t) {
   if (fs < rs) { secB(front, true); secB(rear, false); } else { secB(rear, false); secB(front, true); }
 }
 function frameOf(gx, gy, t, hl, f) {
+  if (t.drive) {
+    const p = toScreen(gx, gy), D = t.drive, g = (a, b) => [(a - b) * HW, (a + b) * HH];
+    const ex = g(D.bx * hl, D.by * hl), ey = g(D.vx * f, D.vy * f);
+    return (u, v, z) => [p.x + ex[0] * u + ey[0] * v, p.y + ex[1] * u + ey[1] * v - z];
+  }
   const p = toScreen(gx, gy), alongX = t.axis === 'x';
   const ex = alongX ? [HW * hl, HH * hl] : [-HW * hl, HH * hl];
   const ey = alongX ? [-HW * f, HH * f] : [HW * f, HH * f];
@@ -3560,9 +4147,10 @@ function headlight(pt, t, z, kind) {
   glow(pt(-f, 0, z), 7, LIGHT.tail, 0.7);
 }
 // lit passenger windows (warm interior) for buses and trams
-function litBand(pt, u0, u1, z0, z1) {
+// lit windows along the flank v (+1 or -1): only ever the flank the camera sees, or the light floats over the roof
+function litBand(pt, u0, u1, z0, z1, v = 1) {
   if (!night()) return;
-  const g = (u, z) => { const q = pt(u, 1.01, 0); return [q[0], q[1] - z]; };
+  const g = (u, z) => { const q = pt(u, 1.01 * v, 0); return [q[0], q[1] - z]; };
   const L = [g(u0, z0), g(u1, z0), g(u1, z1), g(u0, z1)]; L.fill = '#ffe2a8'; lights.push(L);
 }
 // text painted flat on a vehicle side: a band from u0 to u1 at side v, between heights z0 and z1
@@ -3763,41 +4351,103 @@ const VEHICLES = {
 };
 
 const BOAT_HULLS = ['#2f4f7a', '#8b1e22', '#1e1f22', '#3d6b4f', '#f1f1ee'];
+// A Dutch-style motor launch, built on the rig like the road vehicles: a flared hull with a pointed bow, boot-top and
+// sheer stripes, a teak deck with a rubbing strake, a wheelhouse with a raked windscreen and side windows, a roof with
+// a radar bar that turns, a mast with navigation lights, railings at the bow, a lifebuoy, a fender or two and the
+// ensign at the stern. It sits in the water by its waterline, rises and falls on the swell and pitches and rolls with it.
+// The wake and the bow wave grow with its speed.
+GALLERY_EXTRA.launch = (t) => boat({ gx: 0, gy: 0, dx: 1, dy: 0 }, { lane: Math.floor(t.seed * 10), sp: 0.5 });
 function boat(pose, b) {
-  const bob = swell(pose.gx, pose.gy, b.lane);
-  const pt = frameAng(pose, 0.42, 0.17, WD - bob - waterLift(pose.gx, pose.gy));
-  const hull = BOAT_HULLS[b.lane % BOAT_HULLS.length];
-  // wake trailing behind the stern
-  ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.1;
-  for (const v of [-1, 1]) { const A = pt(-1, v * 0.7, 0), B = pt(-2.2, v * 1.6, 0); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); }
-  // pointed hull: bow at u = +1
-  const deck = [[-1, -1], [0.45, -1], [1, 0], [0.45, 1], [-1, 1]];
-  const mid = pt(0, 0, 0);
-  for (let k = 0; k < deck.length; k++) {
-    const [ua, va] = deck[k], [ub, vb] = deck[(k + 1) % deck.length];
-    const A = pt(ua, va, 0), B = pt(ub, vb, 0);
-    if ((A[1] + B[1]) / 2 - mid[1] < 0) continue;
-    poly([pt(ua, va, 0), pt(ub, vb, 0), pt(ub, vb, 5), pt(ua, va, 5)], shade(hull, (A[0] + B[0]) / 2 > mid[0] ? -0.05 : -0.2));
+  const lift = waterLift(pose.gx, pose.gy), rd = ride(pose.gx, pose.gy, pose.dx, pose.dy, b.lane, 0.3 + 0.7 * (b.v ?? 1));   // waiting: rides the swell less
+  const P0 = { ...pose, sink: WD - lift - rd.rise, pitch: rd.pitch, roll: rd.roll };
+  const R = rig(pose.gx, pose.gy, { seed: b.lane }, P0), hull = BOAT_HULLS[b.lane % BOAT_HULLS.length], light = hull === '#f1f1ee';
+  const sp = Math.min(1, (b.sp || 0.5) * (b.v ?? 1) * (sim.speed ? 1 : 0)), K = R.K;
+  // water around it: wake from the stern, a bow wave and a dark band where the hull meets the water
+  const W0 = frameAng(pose, 1, 1, WD - lift - rd.rise);
+  const w = (x, y) => W0(x / K, y / K, 0);
+  if (sp > 0) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 0.9; ctx.lineCap = 'round';
+    for (const v of [-1, 1]) { ctx.beginPath(); const A = w(-13, v * 3.5), M = w(-24, v * 7), B = w(-36, v * 12); ctx.moveTo(A[0], A[1]); ctx.quadraticCurveTo(M[0], M[1], B[0], B[1]); ctx.stroke(); }
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); const s0 = w(-14, 0), s1 = w(-30, 0); ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s1[0], s1[1]); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 0.8;
+    for (const v of [-1, 1]) { ctx.beginPath(); const A = w(14, 0), B = w(8, v * 6.5); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); }
+    ctx.lineCap = 'butt';
   }
-  poly(deck.map(([u, v]) => pt(u, v, 5)), '#d9cbb0');
-  // wheelhouse towards the stern, with windows facing forward
-  obox(pt, -0.75, -0.15, 5, 11, '#f4f2ec', 0.7);
-  poly([pt(-0.16, -0.5, 7), pt(-0.16, 0.5, 7), pt(-0.16, 0.5, 10), pt(-0.16, -0.5, 10)], '#6f97b0', null);
-  // mast with a little flag
-  const m0 = pt(-0.45, 0, 11), m1 = pt(-0.45, 0, 19);
-  ctx.strokeStyle = '#3a3d42'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(m0[0], m0[1]); ctx.lineTo(m1[0], m1[1]); ctx.stroke();
-  ctx.fillStyle = '#f2c94c'; ctx.fillRect(m1[0], m1[1], 3, 2);
-  if (mapInfo().fishing) {
-    // fishing gear: a boom off the mast with a net trailing behind and a few gulls following
-    const tip = pt(-1.6, 0.9, 6), net0 = pt(-2.2, 0.9, 0), net1 = pt(-2.6, -0.4, 0);
-    ctx.strokeStyle = '#5a3d22'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(m1[0], m1[1] + 3); ctx.lineTo(tip[0], tip[1]); ctx.stroke();
-    ctx.strokeStyle = 'rgba(70,60,50,0.55)'; ctx.lineWidth = 0.5;
-    ctx.beginPath(); ctx.moveTo(tip[0], tip[1]); ctx.lineTo(net0[0], net0[1]); ctx.lineTo(net1[0], net1[1]); ctx.closePath(); ctx.stroke();
-    for (let k = 0; k < 4; k++) { const a = pt(-1.6 - k * 0.25, 0.9 - k * 0.32, 6 - k * 1.5), c = pt(-2.2 - k * 0.1, 0.9 - k * 0.32, 0); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); }
-    const g = pt(-2, 0, 22 + Math.sin(time * 3 + b.lane) * 3);
-    ctx.strokeStyle = '#f4f2ec'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(g[0] - 2.5, g[1]); ctx.quadraticCurveTo(g[0] - 1, g[1] - 1.5, g[0], g[1]); ctx.quadraticCurveTo(g[0] + 1, g[1] - 1.5, g[0] + 2.5, g[1]); ctx.stroke();
+  // hull plan at the waterline (z 0) and at the deck (z 4.4): stern transom, full midships, pointed bow
+  const WL = [[-13, -4.4], [-4, -4.9], [5, -4.4], [10.5, -2.6], [13.2, 0], [10.5, 2.6], [5, 4.4], [-4, 4.9], [-13, 4.4]];
+  const DK = [[-14, -5.1], [-4, -5.6], [5, -5.2], [11, -3.2], [15.2, 0], [11, 3.2], [5, 5.2], [-4, 5.6], [-14, 5.1]];
+  const ZD = (x) => 4.4 + Math.max(0, x - 4) * 0.12;                   // sheer: the deck rises towards the bow
+  const band = (z0, z1, col, o = {}) => {
+    for (let i = 0; i < WL.length - 1; i++) {
+      const lerp = (z, k) => { const u = z / ZD(DK[k][0]); return [WL[k][0] + (DK[k][0] - WL[k][0]) * u, WL[k][1] + (DK[k][1] - WL[k][1]) * u, z]; };
+      const za0 = Math.min(z0, ZD(DK[i][0])), za1 = Math.min(z1, ZD(DK[i][0])), zb0 = Math.min(z0, ZD(DK[i + 1][0])), zb1 = Math.min(z1, ZD(DK[i + 1][0]));
+      const a0 = lerp(za0, i), b0 = lerp(zb0, i + 1), b1 = lerp(zb1, i + 1), a1 = lerp(za1, i);
+      const ex = b0[0] - a0[0], ey = b0[1] - a0[1], n = [ey, -ex, 0.35 * Math.hypot(ex, ey)];   // outward (the plan runs clockwise)
+      R.face([a0, b0, b1, a1], n, col, { layer: 1, ...o });
+    }
+    // transom
+    const t0 = WL[0], t1 = WL[WL.length - 1], d0 = DK[0], d1 = DK[DK.length - 1];
+    const at = (p, q, z) => { const u = Math.min(1, z / 4.4); return [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u, Math.min(z, 4.4)]; };
+    R.face([at(t0, d0, z0), at(t1, d1, z0), at(t1, d1, z1), at(t0, d0, z1)], [-1, 0, 0.2], col, { layer: 1, ...o });
+  };
+  band(0, 0.9, '#8f2a22');                                              // boot-top (antifouling)
+  band(0.9, 3.7, hull);
+  band(3.7, 4.6, light ? '#2f4f7a' : '#f1f1ee', { lift: 0.04 });        // sheer stripe
+  // deck, rubbing strake, toe rail
+  R.face(DK.map(([x, y]) => [x, y * 0.97, ZD(x) + 0.05]), [0, 0, 1], '#c9a87a', { layer: 1 });
+  for (let i = 0; i < DK.length - 1; i++) { const a = DK[i], c = DK[i + 1]; R.line([a[0], a[1], ZD(a[0]) + 0.5], [c[0], c[1], ZD(c[0]) + 0.5], '#8a6a44', 0.45, { layer: 2, keep: true }); }
+  if (!lod) for (let x = -12; x <= 12; x += 3) R.line([x, 0, ZD(x) + 0.08], [x + 2.4, 0, ZD(x) + 0.08], 'rgba(110,80,50,0.35)', 0.15, { layer: 1, bias: 0.02 });
+  // wheelhouse: walls, a raked windscreen, side windows with mullions, a door, the roof with an overhang
+  const C0 = -9.5, C1 = 1.5, CW = 3.9, CZ0 = 4.5, CZ1 = 10;
+  R.box(C0, C1 - 1.4, -CW, CW, CZ0, CZ1, '#f4f2ec', { layer: 1 });
+  R.face([[C1 - 1.4, -CW, CZ0], [C1 + 0.8, -CW, CZ0], [C1 + 0.8, CW, CZ0], [C1 - 1.4, CW, CZ0]], [0, 0, -1], '#f4f2ec', { layer: 1, two: true });
+  R.face([[C1 + 0.8, -CW, CZ0], [C1 + 0.8, CW, CZ0], [C1 - 1.4, CW, CZ1], [C1 - 1.4, -CW, CZ1]], [1, 0, 0.45], '#5d86a0', { layer: 1, flat: true });   // windscreen
+  for (const v of [-1, 1]) R.face([[C1 + 0.8, v * CW, CZ0], [C1 - 1.4, v * CW, CZ0], [C1 - 1.4, v * CW, CZ1]], [0, v, 0], '#f4f2ec', { layer: 1 });
+  for (const v of [-1, 1]) {
+    for (let k = 0; k < 3; k++) { const x0 = C0 + 1 + k * 2.6; R.face([[x0, v * (CW + 0.02), 6.6], [x0 + 2, v * (CW + 0.02), 6.6], [x0 + 2, v * (CW + 0.02), 9.1], [x0, v * (CW + 0.02), 9.1]], [0, v, 0], '#4f7d99', { layer: 2, flat: true, bias: 0.02 }); }
+    R.face([[C1 - 1.2, v * (CW + 0.02), 5], [C1 - 0.2, v * (CW + 0.02), 5], [C1 - 0.2, v * (CW + 0.02), 6.4], [C1 - 1.2, v * (CW + 0.02), 6.4]], [0, v, 0], '#2b2d31', { layer: 2, flat: true, bias: 0.02 });
   }
-  if (night()) { glow(pt(1, 0, 6), 5, '235,242,255', 0.8); glow(m1, 4, '255,60,50', 0.9); }
+  R.face([[C0 - 0.02, -1.2, 4.6], [C0 - 0.02, 1.2, 4.6], [C0 - 0.02, 1.2, 8.8], [C0 - 0.02, -1.2, 8.8]], [-1, 0, 0], '#8b5a2b', { layer: 2, flat: true, bias: 0.02 });   // aft door
+  R.box(C0 - 0.8, C1 + 0.6, -CW - 0.5, CW + 0.5, CZ1, CZ1 + 0.7, '#e3e1da', { layer: 2 });
+  // radar bar on a short arch, turning; mast with the masthead light; navigation light boxes on the roof sides
+  R.box(-6.2, -5.4, -0.4, 0.4, CZ1 + 0.7, CZ1 + 3.2, '#d9d7d0', { layer: 2 });
+  if (!lod) { const a = time * 3.2 * (sim.speed ? 1 : 0) + b.lane; R.line([-5.8 - Math.cos(a) * 2.6, -Math.sin(a) * 2.6, CZ1 + 3.5], [-5.8 + Math.cos(a) * 2.6, Math.sin(a) * 2.6, CZ1 + 3.5], '#2b2d31', 0.7, { layer: 2 }); }
+  R.box(-2.4, -1.9, -0.25, 0.25, CZ1 + 0.7, CZ1 + 7.5, '#3a3d42', { layer: 2 });
+  R.box(-2.6, -1.7, -0.45, 0.45, CZ1 + 7.5, CZ1 + 8.3, '#f4f2ec', { layer: 2 });
+  for (const v of [-1, 1]) R.box(-0.8, 0.6, v * (CW + 0.5) - 0.35, v * (CW + 0.5) + 0.35, CZ1 + 0.7, CZ1 + 1.6, v > 0 ? '#2fa35a' : '#c8202f', { layer: 2, flat: true });
+  // bow: railing (pulpit) on posts, an anchor on the stem, a mooring cleat
+  if (!lod) {
+    const rail = [[3, -4.4], [8, -2.9], [11.6, -1.1], [12.6, 0], [11.6, 1.1], [8, 2.9], [3, 4.4]];
+    for (const [x, y] of rail) R.line([x, y, ZD(x)], [x, y, ZD(x) + 2.4], '#c9ccd1', 0.3, { layer: 2 });
+    for (let i = 0; i < rail.length - 1; i++) { const a = rail[i], c = rail[i + 1]; R.line([a[0], a[1], ZD(a[0]) + 2.4], [c[0], c[1], ZD(c[0]) + 2.4], '#c9ccd1', 0.32, { layer: 2 }); }
+    R.box(12.4, 13.4, -0.5, 0.5, ZD(13) - 2.2, ZD(13) - 0.8, '#55585e', { layer: 2 });
+    // stern rail, fenders on the visible flank, lifebuoy on the wheelhouse
+    for (const y of [-4.2, -1.4, 1.4, 4.2]) R.line([-13.6, y, 4.4], [-13.6, y, 6.4], '#c9ccd1', 0.3, { layer: 2 });
+    R.line([-13.6, -4.6, 6.4], [-13.6, 4.6, 6.4], '#c9ccd1', 0.32, { layer: 2 });
+    R.ring(C0 + 4, CW + 0.15, 1.15, '#f26b3a', 0.9);
+    for (const x of [-7, 2]) R.ball([x, 5.7, 2.2], 0.9, '#2b3a4a', { layer: 2 });
+  }
+  // the ensign at the stern: the national flag on the Belgian maps, a red one elsewhere
+  const fz = 9.5, FL = isBelgian() ? ['#1e1f22', '#f2c230', '#c8202f'] : ['#c8202f', '#c8202f', '#f4f2ec'];
+  R.line([-14.2, 0, 4.4], [-14.6, 0, fz + 1], '#6e4a2a', 0.45, { layer: 2, keep: true });
+  const flap = Math.sin(time * 6 + b.lane) * 0.4;
+  for (let k = 0; k < 3; k++) R.face([[-14.6 - k * 1.1, flap * k, fz - 1.8], [-15.7 - k * 1.1, flap * (k + 1), fz - 1.8], [-15.7 - k * 1.1, flap * (k + 1), fz + 0.6], [-14.6 - k * 1.1, flap * k, fz + 0.6]], [0, 1, 0], FL[k], { layer: 2, flat: true, two: true });
+  // someone at the helm, seen through the windscreen
+  R.ball([C1 - 3.2, 0.6, 8.3], 1.0, '#e0b48a', { layer: 1, bias: 0.3, cap: 'cap', capCol: '#2f4f7a' });
+  if (mapInfo().fishing && !lod) {
+    // fishing gear: a boom off the stern with a net trailing behind
+    R.line([-11, 0, 4.6], [-20, 3, 9], '#5a3d22', 0.6, { layer: 2 });
+    for (let k = 0; k < 4; k++) R.line([-20 + k * 0.6, 3 - k * 0.8, 9 - k * 1.8], [-26 - k, 2 - k * 1.2, 0.2], 'rgba(70,60,50,0.55)', 0.35, { layer: 2 });
+  }
+  R.draw();
+  if (night()) {
+    glow(R.P(-2.15, 0, CZ1 + 8), 4, '255,250,235', 0.9);                // masthead
+    glow(R.P(-0.1, CW + 0.5, CZ1 + 1.2), 3.5, '80,230,120', 0.9);       // starboard
+    glow(R.P(-0.1, -CW - 0.5, CZ1 + 1.2), 3.5, '255,60,50', 0.9);       // port
+    glow(R.P(-14, 0, 5), 3, '255,250,235', 0.8);                        // stern
+    glow(R.P(C0 + 4, 0, 8), 8, LIGHT.warm, 0.5);                        // wheelhouse lights
+  }
 }
 
 // ---------- buildings ----------
@@ -4159,22 +4809,44 @@ const STYLES = {
   cathedral(x, y, def, seed, lit) {
     if (def.twin) {
       for (const [dx, dy] of [[-2, -6], [-14, 2]]) {
-        const T = box(x + dx, y + dy, 0.22, 0, 54, '#e6dcc6');
+        const T = box(x + dx, y + dy, 0.22, 0, 54, '#e6dcc6'); masonry(T);
         battlements(T, '#e6dcc6');
         winR(x + dx, y + dy, 0.22, 0, 0.3, 0.4, 30, 9, lit);
         winR(x + dx, y + dy, 0.22, 0, 0.3, 0.4, 14, 9, lit);
       }
-      const B = box(x + 6, y + 3, 0.55, 0, 24, '#dcd3c0');
+      const B = box(x + 6, y + 3, 0.55, 0, 24, '#dcd3c0'); masonry(B);
       for (let c = 0; c < 4; c++) winR(x + 6, y + 3, 0.55, 0, 0.12 + c * 0.22, 0.1, 6, 12, lit);
       return;
     }
-    // tower + spire stand behind the nave, so they go first
-    const T = box(x - 10, y - 4, 0.26, 0, 64, '#e6dcc6');
-    for (let r = 0; r < 5; r++) { winR(x - 10, y - 4, 0.26, 0, 0.3, 0.4, 8 + r * 11, 7, lit); }
-    poly([T.l, T.b, [x - 10, y - 4 - 64 - 36]], '#d0c6b0');
-    poly([T.b, T.r, [x - 10, y - 4 - 64 - 36]], '#e6dcc6');
-    ctx.fillStyle = '#f2c94c'; ctx.beginPath(); ctx.arc(x - 10, y - 4 - 100, 2.5, 0, 7); ctx.fill();
-    const B = box(x + 6, y + 3, 0.55, 0, 24, '#dcd3c0');
+    // tower (+ spire) stands behind the nave, so it goes first
+    if (def.baafs) {
+      // Sint-Baafs, Ghent: one massive west tower (89 m) of four stages, no spire: it ends in a flat top behind a
+      // pierced parapet, with an octagonal turret on every corner under a small pointed cap
+      const T = box(x - 10, y - 4, 0.28, 0, 74, '#d9cfb6'); masonry(T);
+      if (tallK > 1) { cathedralTower(x, y, def, lit); }
+      for (let r = 0; r < 6; r++) winR(x - 10, y - 4, 0.28, 0, 0.3, 0.4, 8 + r * 11, 7, lit);
+      box(x - 10, y - 4, 0.31, 74, 3, '#cfc4aa');
+      for (const [dx, dy] of [[-HW * 0.28, 0], [0, HH * 0.28], [HW * 0.28, 0], [0, -HH * 0.28]]) {
+        box(x - 10 + dx, y - 4 + dy, 0.05, 60, 26, '#ddd3ba');
+        poly([[x - 10 + dx - 3.2, y - 4 + dy - 86], [x - 10 + dx + 3.2, y - 4 + dy - 86], [x - 10 + dx, y - 4 + dy - 96]], '#7d8a8f', 'rgba(60,50,40,0.5)', 0.5);
+      }
+    } else {
+      // Onze-Lieve-Vrouw, Antwerp: the finished north tower with its 123 m openwork spire, and beside it the south
+      // tower that was never finished: it stops a third of the way up under a small slate cap
+      const T = box(x - 10, y - 4, 0.26, 0, 64, '#e6dcc6'); masonry(T);
+      for (let r = 0; r < 5; r++) { winR(x - 10, y - 4, 0.26, 0, 0.3, 0.4, 8 + r * 11, 7, lit); }
+      poly([T.l, T.b, [x - 10, y - 4 - 64 - 36]], '#d0c6b0');
+      poly([T.b, T.r, [x - 10, y - 4 - 64 - 36]], '#e6dcc6');
+      spireRibs(T.l, T.b, T.r, [x - 10, y - 4 - 64 - 36], 5);
+      if (tallK > 1) cathedralTower(x, y, def, lit);
+      ctx.fillStyle = '#f2c94c'; ctx.beginPath(); ctx.arc(x - 10, y - 4 - 100, 2.5, 0, 7); ctx.fill();
+      if (!def.twin && def.landmark) {
+        const S0 = box(x - 22, y + 2, 0.22, 0, 40, '#e2d8c1'); masonry(S0);
+        for (let r = 0; r < 3; r++) winR(x - 22, y + 2, 0.22, 0, 0.3, 0.4, 8 + r * 11, 7, lit);
+        poly([S0.l, S0.b, [x - 22, y + 2 - 40 - 9]], '#55606a'); poly([S0.b, S0.r, [x - 22, y + 2 - 40 - 9]], '#6b7782'); spireRibs(S0.l, S0.b, S0.r, [x - 22, y + 2 - 40 - 9], 4);
+      }
+    }
+    const B = box(x + 6, y + 3, 0.55, 0, 24, '#dcd3c0'); masonry(B);
     for (let c = 0; c < 4; c++) winR(x + 6, y + 3, 0.55, 0, 0.12 + c * 0.22, 0.1, 6, 12, lit);
     const rh = 14;
     poly([B.t, B.r, [(B.r[0] + B.b[0]) / 2, (B.r[1] + B.b[1]) / 2 - rh], [(B.t[0] + B.l[0]) / 2, (B.t[1] + B.l[1]) / 2 - rh]], '#7c8a9a');
@@ -4192,15 +4864,29 @@ const STYLES = {
     }
   },
   castle(x, y, def, seed, lit) {
+    // Het Steen: the river castle's grey stone hall block with battlements, a round-cornered gate tower with arrow
+    // slits and a pointed slate roof, a gatehouse arch at street level and a pennant. Everything is still (no flag
+    // animation), so the whole castle comes from the picture atlas.
     const stone = '#b9b2a3';
-    const B = box(x, y, 0.72, 0, 22, stone);
+    const B = box(x, y, 0.72, 0, 22, stone); masonry(B, 2.2);
     battlements(B, stone);
-    const T = box(x - 12, y - 2, 0.26, 22, 22, '#c8c1b2');
+    const T = box(x - 12, y - 2, 0.26, 22, 22, '#c8c1b2'); masonry(T, 2.2);
     battlements(T, '#c8c1b2');
     winR(x - 12, y - 2, 0.26, 22, 0.35, 0.3, 4, 7, lit);
     winR(x, y, 0.72, 0, 0.4, 0.18, 0, 10, false);
-    ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x - 12, y - 52); ctx.lineTo(x - 12, y - 66); ctx.stroke();
-    poly([[x - 12, y - 66], [x - 1 + Math.sin(tNow() * 3) * 1.5, y - 63], [x - 12, y - 60]], '#e05a5a', '#3b2f2a', 0.8);
+    if (!lod) {
+      // arrow slits in both faces of the hall and the tower
+      ctx.fillStyle = '#2f2a26';
+      for (const [cx, cy, f, z0, zs] of [[x, y, 0.72, 0, [8, 15]], [x - 12, y - 2, 0.26, 22, [10]]]) for (const side of [onR, onL]) for (const u of (f > 0.5 ? [0.2, 0.8] : [0.5])) for (const z of zs) { const q = side(cx, cy, f, u); ctx.fillRect(q[0] - 0.35, q[1] - z0 - z - 2.6, 0.7, 2.6); }
+      // gatehouse: a pointed arch with a portcullis in the front face
+      const g = onR(x, y, 0.72, 0.4);
+      ctx.fillStyle = '#3a332c'; ctx.beginPath(); ctx.moveTo(g[0] - 2.6, g[1]); ctx.lineTo(g[0] - 2.6, g[1] - 5); ctx.quadraticCurveTo(g[0], g[1] - 9, g[0] + 2.6, g[1] - 6.4); ctx.lineTo(g[0] + 2.6, g[1] - 1.3); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(150,140,120,0.8)'; ctx.lineWidth = 0.25; for (let k = -2; k <= 2; k++) { ctx.beginPath(); ctx.moveTo(g[0] + k, g[1] - k * 0.5); ctx.lineTo(g[0] + k, g[1] - 6.5 - k * 0.5 + Math.abs(k) * 0.5); ctx.stroke(); }
+    }
+    // pointed slate roof on the tower
+    poly([T.l, T.b, [x - 12, y - 2 - 44 - 14]], '#4f5862'); poly([T.b, T.r, [x - 12, y - 2 - 44 - 14]], '#626c77'); spireRibs(T.l, T.b, T.r, [x - 12, y - 2 - 44 - 14], 3);
+    ctx.strokeStyle = INK; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x - 12, y - 58); ctx.lineTo(x - 12, y - 68); ctx.stroke();
+    ctx.fillStyle = '#e05a5a'; ctx.beginPath(); ctx.moveTo(x - 12, y - 68); ctx.quadraticCurveTo(x - 7, y - 69, x - 3, y - 65.5); ctx.quadraticCurveTo(x - 7, y - 66, x - 12, y - 64); ctx.closePath(); ctx.fill();
   },
   crane(x, y, def, seed) {
     // port gantry crane: four legs, a tall frame and a long boom reaching over the water
@@ -4277,17 +4963,41 @@ const STYLES = {
     if (night()) { const a = [x, y - (14 + H2 + 2) / TALL]; lights.push({ glow: true, x: a[0], y: a[1], r: 16, col: '255,236,190', a: 0.5 }); }
   },
   hospital(x, y, def, seed, lit) {
-    // white hospital: main block, lower wing, emergency entrance with a red cross, helipad on the roof
-    box(x + 10, y + 5, 0.4, 0, 18, '#e8ecee');
-    for (let c = 0; c < 3; c++) winR(x + 10, y + 5, 0.4, 0, 0.12 + c * 0.3, 0.18, 5, 7, lit);
+    // white hospital: an emergency wing with a glazed entrance canopy and the red cross, and a main ward block with
+    // floor bands, framed windows, a rooftop plant room and the helipad (yellow H in a circle, edge lights at night)
     const f = 0.55, h = 40;
-    box(x - 4, y - 3, f, 0, h, '#f4f6f6');
+    const M = box(x - 4, y - 3, f, 0, h, '#f4f6f6');
+    // floor bands in pale blue-grey between the window rows
+    const band = (side, z, hz, col) => { const p0 = side(x - 4, y - 3, f, 0), p1 = side(x - 4, y - 3, f, 1); poly([[p0[0], p0[1] - z], [p1[0], p1[1] - z], [p1[0], p1[1] - z - hz], [p0[0], p0[1] - z - hz]], col, null); };
+    for (let r = 0; r <= 5; r++) { band(onR, 2.6 + r * 7, 1.1, 'rgba(120,150,170,0.45)'); band(onL, 2.6 + r * 7, 1.1, 'rgba(100,128,148,0.5)'); }
     for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) { winR(x - 4, y - 3, f, 0, 0.06 + c * 0.23, 0.17, 4 + r * 7, 4.5, lit && (seed + r + c) % 3 === 0); winL(x - 4, y - 3, f, 0, 0.06 + c * 0.23, 0.17, 4 + r * 7, 4.5, lit && (seed + r * 2 + c) % 3 === 0); }
-    poly([[x - 4, y - 3 - h - HH * 0.3], [x - 4 + HW * 0.3, y - 3 - h], [x - 4, y - 3 - h + HH * 0.3], [x - 4 - HW * 0.3, y - 3 - h]], '#3a3d42', null);
-    ctx.fillStyle = '#f4f6f6'; ctx.font = '800 6px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('H', x - 4, y - 3 - h);
+    if (!lod) {
+      // window mullions
+      ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 0.3; ctx.beginPath();
+      for (const side of [onR, onL]) for (let r = 0; r < 5; r++) for (let c = 0; c < 4; c++) { const p = side(x - 4, y - 3, f, 0.06 + c * 0.23 + 0.085); ctx.moveTo(p[0], p[1] - 4 - r * 7); ctx.lineTo(p[0], p[1] - 8.5 - r * 7); }
+      ctx.stroke();
+    }
+    // roof: parapet, plant room with louvres, then the helipad
+    box(x - 4, y - 3, f + 0.01, h, 1.2, '#dfe4e6');
+    box(x - 4 + HW * 0.32, y - 3, 0.13, h + 1.2, 5, '#c9cfd3');
+    if (!lod) { ctx.strokeStyle = 'rgba(60,70,80,0.4)'; ctx.lineWidth = 0.3; for (let k = 0; k < 4; k++) { const p = onR(x - 4 + HW * 0.32, y - 3, 0.13, 0.2 + k * 0.2); ctx.beginPath(); ctx.moveTo(p[0], p[1] - h - 2); ctx.lineTo(p[0], p[1] - h - 5.4); ctx.stroke(); } }
+    const hp = [x - 4 - HW * 0.12, y - 3 - h - 1.2 - HH * 0.05];
+    poly([[hp[0], hp[1] - HH * 0.3], [hp[0] + HW * 0.3, hp[1]], [hp[0], hp[1] + HH * 0.3], [hp[0] - HW * 0.3, hp[1]]], '#3a3d42', 'rgba(20,20,20,0.6)', 0.4);
+    ctx.strokeStyle = '#f2c94c'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.ellipse(hp[0], hp[1], HW * 0.2, HH * 0.2, 0, 0, 7); ctx.stroke();
+    ctx.save(); ctx.translate(hp[0], hp[1]); ctx.scale(1, 0.5); ctx.fillStyle = '#f4f6f6'; ctx.font = '800 6px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('H', 0, 0.4); ctx.restore();
+    if (lit) for (let k = 0; k < 8; k++) { const a2 = k * Math.PI / 4; lights.push({ glow: true, x: hp[0] + Math.cos(a2) * HW * 0.28, y: hp[1] + Math.sin(a2) * HH * 0.28, r: 2.5, col: '120,255,140', a: 0.9 }); }
+    // the emergency wing stands in front of the ward block, so it is drawn after it
+    const W = box(x + 10, y + 5, 0.4, 0, 18, '#e8ecee'); masonry(W, 6);
+    for (let c = 0; c < 3; c++) winR(x + 10, y + 5, 0.4, 0, 0.12 + c * 0.3, 0.18, 7, 7, lit);
+    // emergency entrance: glass canopy on two posts, sliding doors, and the red cross sign above
     const e = onR(x + 10, y + 5, 0.4, 0.5);
-    ctx.fillStyle = '#c8202f'; ctx.fillRect(e[0] - 1, e[1] - 16, 2, 6); ctx.fillRect(e[0] - 3, e[1] - 14, 6, 2);
-    ctx.fillStyle = '#c8202f'; ctx.fillRect(e[0] - 4, e[1] - 6, 8, 1.4);
+    ctx.fillStyle = '#2f4a5e'; ctx.fillRect(e[0] - 3, e[1] - 6, 6, 6);
+    ctx.strokeStyle = 'rgba(220,235,245,0.8)'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(e[0], e[1]); ctx.lineTo(e[0], e[1] - 6); ctx.stroke();
+    ctx.strokeStyle = '#8a8d92'; ctx.lineWidth = 0.5; for (const dx of [-4.5, 4.5]) { ctx.beginPath(); ctx.moveTo(e[0] + dx + 3, e[1] + 2); ctx.lineTo(e[0] + dx + 3, e[1] - 7); ctx.stroke(); }
+    poly([[e[0] - 5, e[1] - 7.5], [e[0] + 5, e[1] - 7.5], [e[0] + 8, e[1] - 6], [e[0] - 2, e[1] - 6]], 'rgba(190,220,235,0.75)', 'rgba(60,70,80,0.6)', 0.4);
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(e[0] - 3.4, e[1] - 16.4, 6.8, 6.8);
+    ctx.fillStyle = '#c8202f'; ctx.fillRect(e[0] - 1, e[1] - 15.6, 2, 5.2); ctx.fillRect(e[0] - 2.6, e[1] - 14, 5.2, 2);
+    if (lit) lights.push({ glow: true, x: e[0], y: e[1] - 13, r: 6, col: '255,80,80', a: 0.6 });
   },
   police(x, y, def, seed, lit) {
     // brick police station with a blue band, POLITIE sign and the blue lamp by the door
@@ -4449,7 +5159,7 @@ const STYLES = {
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.5;
     for (let k = 1; k < 5; k++) { const u = k / 5; ctx.beginPath(); ctx.moveTo(x - HW * f * (1 - u), y - HH * f * u); ctx.lineTo(x + HW * f * u, y + HH * f * (1 - u)); ctx.stroke(); }
     // trees on the back corners first, then the fountain, then front corners
-    const treeAt = (tx, ty) => { ctx.fillStyle = '#6b4a2b'; ctx.fillRect(tx - 0.8, ty - 9, 1.6, 9); ctx.fillStyle = '#4f8a3c'; ctx.beginPath(); ctx.arc(tx, ty - 12, 5, 0, 7); ctx.fill(); };
+    const treeAt = (tx, ty) => { ctx.fillStyle = '#6b4a2b'; ctx.fillRect(tx - 0.8, ty - 9, 1.6, 9); crown(tx, ty - 13, 5.6, 5.8, '#4f8a3c', Math.round(tx * 7 + ty * 13), { trunkTop: ty - 8, bark: '#6b4a2b', branches: 4 }); };
     treeAt(x, y - HH * 0.7);
     box(x, y, 0.3, 0, 2.5, '#cfc5ae');
     ctx.fillStyle = '#7fc4e6'; ctx.beginPath(); ctx.ellipse(x, y - 2.5, HW * 0.26, HH * 0.26, 0, 0, 7); ctx.fill();
@@ -4591,7 +5301,7 @@ const STYLES = {
     ctx.strokeStyle = 'rgba(110,80,20,0.5)'; ctx.lineWidth = 0.4;
     for (const [fx, len, a] of fingers) { const k = len * 0.55; ctx.beginPath(); ctx.moveTo(gx + fx + Math.sin(a) * k - 0.8, gy - 13.5 - Math.cos(a) * k); ctx.lineTo(gx + fx + Math.sin(a) * k + 0.8, gy - 13.5 - Math.cos(a) * k); ctx.stroke(); }
     ctx.fillStyle = 'rgba(255,248,220,0.55)'; ctx.beginPath(); ctx.ellipse(gx - 1.5, gy - 10, 1.2, 2.4, -0.2, 0, 7); ctx.fill();
-    ctx.save(); ctx.translate(x, y - 10); ctx.fillStyle = '#2b2d31'; ctx.fillRect(-7, -2.4, 14, 3.4); ctx.fillStyle = '#e8c96a'; ctx.font = '700 2.4px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('HANDJE', 0, -0.7, 13); ctx.restore();
+    ctx.save(); ctx.translate(x, y - 10); ctx.fillStyle = '#2b2d31'; ctx.fillRect(-7, -2.4, 14, 3.4); ctx.fillStyle = '#e8c96a'; ctx.font = '700 2.1px Nunito, sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('ANTWERPEN', 0, -0.7, 13); ctx.restore();
   },
   comic(x, y, def, seed, lit) {
     // a tall blank side wall painted with a bright comic strip
@@ -4755,28 +5465,115 @@ const STYLES = {
       if (lit) lights.push([[x - 14, y - z + 2], [x + 14, y - z + 2], [x + 14, y - z - 1], [x - 14, y - z - 1]]);
     }
   },
+  // The Atomium (Expo 58, Laeken): an iron crystal blown up 165 billion times. Nine stainless-steel spheres, one at
+  // each corner of a cube standing on one corner plus one in the middle, joined by tubes along the twelve edges and
+  // the four body diagonals (the vertical one holds the lift). Three bipods carry the three lower spheres, the bottom
+  // sphere rests on the entrance pavilion, and the top sphere has the restaurant's band of panorama windows.
   atomium(x, y, def, seed) {
-    const cx = x, cy = y - 58, R = 26;
-    const pts = [[0, -R * 1.15], [0, R * 1.15], [0, 0]];
-    for (let k = 0; k < 6; k++) { const a = k * Math.PI / 3 + Math.PI / 6; pts.push([Math.cos(a) * R, Math.sin(a) * R * 0.75 + (k % 2 ? 8 : -8)]); }
-    ctx.strokeStyle = '#8e99a6'; ctx.lineWidth = 3;
-    for (const [px, py] of [[-14, 24], [14, 24], [0, 30]]) { ctx.beginPath(); ctx.moveTo(cx + pts[1][0], cy + pts[1][1]); ctx.lineTo(x + px, y + py - 30 + 30); ctx.stroke(); }
-    ctx.lineWidth = 2.5;
-    for (let k = 3; k < 9; k++) {
-      ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(cx + pts[k][0], cy + pts[k][1]); ctx.stroke();
-      const n = k === 8 ? 3 : k + 1;
-      ctx.beginPath(); ctx.moveTo(cx + pts[k][0], cy + pts[k][1]); ctx.lineTo(cx + pts[n][0], cy + pts[n][1]); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(cx + pts[k][0], cy + pts[k][1]); ctx.lineTo(cx + pts[k % 2 ? 1 : 0][0], cy + pts[k % 2 ? 1 : 0][1]); ctx.stroke();
+    const A = 22, Hc = 52, Rs = 7.2, yaw = 0.32, fy = HH / HH0;   // fy: the drawing is stretched tall; keep the ground and the spheres true                 // half cube edge, centre height, sphere radius (px)
+    const s3 = Math.sqrt(3), s2 = Math.sqrt(2), s6 = Math.sqrt(6);
+    const place = (v) => {
+      // the cube's diagonal (1,1,1) stands upright; turn it a little about that axis for a good view
+      const c1 = (v[0] - v[1]) / s2, c2 = (v[0] + v[1] - 2 * v[2]) / s6, c3 = (v[0] + v[1] + v[2]) / s3;
+      const X = A * (c1 * Math.cos(yaw) - c2 * Math.sin(yaw)), Y = A * (c1 * Math.sin(yaw) + c2 * Math.cos(yaw)), Z = Hc + A * c3;
+      return { X, Y, Z, sx: x + (X - Y) * 0.72, sy: y + ((X + Y) * 0.36 - Z) * fy, d: X + Y + Z * 0.002 };
+    };
+    const V = [[0, 0, 0]];
+    for (const a of [-1, 1]) for (const b of [-1, 1]) for (const c of [-1, 1]) V.push([a, b, c]);
+    const SP = V.map(place), ground = (X, Y) => [x + (X - Y) * 0.72, y + (X + Y) * 0.36 * fy];
+    const items = [];
+    const proj = (X, Y, Z) => ({ X, Y, Z, sx: x + (X - Y) * 0.72, sy: y + ((X + Y) * 0.36 - Z) * fy, d: X + Y + Z * 0.002 });
+    // A tube runs between two points in 3D; where it meets a sphere it stops at the steel skin with a short, wider
+    // collar (the real joints), so nothing shows across the front of a sphere and every sphere is visibly held.
+    const tube = (p, q, w) => {
+      const dx = q.X - p.X, dy = q.Y - p.Y, dz = q.Z - p.Z, L = Math.hypot(dx, dy, dz) || 1, ux = dx / L, uy = dy / L, uz = dz / L;
+      const at = (o, k) => proj(o.X + ux * k, o.Y + uy * k, o.Z + uz * k);
+      const A0 = p.sph ? at(p, Rs * 0.9) : p, B0 = q.sph ? at(q, -Rs * 0.9) : q;
+      items.push({ d: (p.d + q.d) / 2 - 3, draw() {
+        // polished steel tube: shaded across its width (lit from the upper left), a thin bright edge and a dark one
+        const ex = B0.sx - A0.sx, ey = B0.sy - A0.sy, el = Math.hypot(ex, ey) || 1, nx = -ey / el, ny = ex / el, sgn = nx - ny > 0 ? -1 : 1;
+        const g = ctx.createLinearGradient(A0.sx + nx * w * 0.5 * sgn, A0.sy + ny * w * 0.5 * sgn, A0.sx - nx * w * 0.5 * sgn, A0.sy - ny * w * 0.5 * sgn);
+        g.addColorStop(0, '#f4f7fa'); g.addColorStop(0.22, '#dfe5eb'); g.addColorStop(0.55, '#a2adb8'); g.addColorStop(0.85, '#7b8794'); g.addColorStop(1, '#5d6874');
+        ctx.lineCap = 'round';
+        ctx.strokeStyle = 'rgba(42,34,28,0.85)'; ctx.lineWidth = w + 0.8; ctx.beginPath(); ctx.moveTo(A0.sx, A0.sy); ctx.lineTo(B0.sx, B0.sy); ctx.stroke();
+        ctx.strokeStyle = g; ctx.lineWidth = w; ctx.stroke();
+        if (!lod) {
+          ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = Math.max(0.25, w * 0.14);
+          ctx.beginPath(); ctx.moveTo(A0.sx + nx * w * 0.28 * sgn, A0.sy + ny * w * 0.28 * sgn); ctx.lineTo(B0.sx + nx * w * 0.28 * sgn, B0.sy + ny * w * 0.28 * sgn); ctx.stroke();
+        }
+        ctx.lineCap = 'butt';
+        // collars at the spheres
+        for (const [o, k0, k1] of [[p, Rs * 0.85, Rs * 1.1], [q, -Rs * 0.85, -Rs * 1.1]]) {
+          if (!o.sph) continue;
+          const c0 = at(o, k0), c1 = at(o, k1);
+          ctx.lineCap = 'round'; ctx.strokeStyle = INK; ctx.lineWidth = w + 1.6; ctx.beginPath(); ctx.moveTo(c0.sx, c0.sy); ctx.lineTo(c1.sx, c1.sy); ctx.stroke();
+          ctx.strokeStyle = '#bcc5ce'; ctx.lineWidth = w + 0.8; ctx.stroke(); ctx.lineCap = 'butt';
+        }
+      } });
+    };
+    for (const p of SP) p.sph = true;
+    // edges: corners that differ in one coordinate; diagonals: centre to every corner
+    for (let i = 1; i < 9; i++) for (let j = i + 1; j < 9; j++) if (V[i].filter((c, k) => c !== V[j][k]).length === 1) tube(SP[i], SP[j], 2.6);
+    for (let i = 1; i < 9; i++) tube(SP[0], SP[i], 2.9);
+    // bipods: two legs from the underside of each of the three lower ring spheres down to concrete footings in the
+    // ground, splayed outwards
+    const low = SP.slice(1).filter((p) => p.Z > Hc - A * 0.7 && p.Z < Hc - A * 0.2), feet = [];
+    for (const p of low) {
+      const r = Math.hypot(p.X, p.Y) || 1, ux = p.X / r, uy = p.Y / r;
+      for (const side of [-1, 1]) {
+        const g = proj(p.X * 1.3 - uy * side * 7, p.Y * 1.3 + ux * side * 7, 0);
+        feet.push(g); tube(p, g, 2.2);
+      }
     }
-    ctx.beginPath(); ctx.moveTo(cx, cy + pts[0][1]); ctx.lineTo(cx, cy + pts[1][1]); ctx.stroke();
-    const order = pts.map((p, i) => [p, i]).sort((a, b) => a[0][1] - b[0][1]);
-    for (const [[px, py]] of order) {
-      const g = ctx.createRadialGradient(cx + px - 3, cy + py - 3, 1, cx + px, cy + py, 8);
-      g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#c9d3dd'); g.addColorStop(1, '#7d8a98');
-      ctx.fillStyle = g; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.arc(cx + px, cy + py, 8, 0, 7); ctx.fill(); ctx.stroke();
+    // the feet stand in footings set into the paving (drawn first, on the ground)
+    for (const g of feet) {
+      ctx.fillStyle = 'rgba(30,30,30,0.18)'; ctx.beginPath(); ctx.ellipse(g.sx + 1.2, g.sy + 0.4 * fy, 4.2, 2.1 * fy, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = '#cfc9bc'; ctx.strokeStyle = 'rgba(42,34,28,0.6)'; ctx.lineWidth = 0.5;
+      ctx.beginPath(); ctx.ellipse(g.sx, g.sy, 3, 1.5 * fy, 0, 0, 7); ctx.fill(); ctx.stroke();
     }
-    if (nightFactor(S.hour) > 0.2) for (const [px, py] of pts) lights.push({ glow: true, x: cx + px, y: cy + py, r: 12 });
+    // entrance pavilion under the bottom sphere and the short column up to it
+    const bot = SP.find((p) => p.Z < Hc - A * 1.5);
+    box(x, y, 0.42, 0, 5 * fy, '#e4e0d6');
+    tube(proj(0, 0, 5), bot, 4);
+    const sphere = (p, top) => items.push({ d: p.d, draw() {
+      ctx.save(); ctx.translate(p.sx, p.sy); ctx.scale(1, fy); ctx.translate(-p.sx, -p.sy);
+      // mirror-polished steel: the sky in the upper half, the green park and the paving in the lower half, a crisp
+      // highlight towards the sun and a dark rim where the sphere turns away
+      const g = ctx.createLinearGradient(p.sx, p.sy - Rs, p.sx, p.sy + Rs);
+      g.addColorStop(0, '#eef4f8'); g.addColorStop(0.42, '#bfcdd8'); g.addColorStop(0.5, '#8d99a3'); g.addColorStop(0.62, '#9aa592'); g.addColorStop(1, '#6f786c');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.sx, p.sy, Rs, 0, 7); ctx.fill();
+      const rim = ctx.createRadialGradient(p.sx - Rs * 0.25, p.sy - Rs * 0.25, Rs * 0.4, p.sx, p.sy, Rs);
+      rim.addColorStop(0, 'rgba(255,255,255,0)'); rim.addColorStop(0.75, 'rgba(60,70,82,0.08)'); rim.addColorStop(1, 'rgba(40,48,58,0.55)');
+      ctx.fillStyle = rim; ctx.fill();
+      const hl = ctx.createRadialGradient(p.sx - Rs * 0.38, p.sy - Rs * 0.42, 0, p.sx - Rs * 0.38, p.sy - Rs * 0.42, Rs * 0.42);
+      hl.addColorStop(0, 'rgba(255,255,255,1)'); hl.addColorStop(0.35, 'rgba(255,255,255,0.75)'); hl.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = hl; ctx.fill();
+      if (!lod) {
+        // the steel skin is made of triangular panels: a few latitude and longitude seams, and the bright panel points
+        ctx.save(); ctx.beginPath(); ctx.arc(p.sx, p.sy, Rs, 0, 7); ctx.clip();
+        ctx.strokeStyle = 'rgba(70,82,95,0.28)'; ctx.lineWidth = 0.18;
+        for (const k of [-0.75, -0.5, -0.25, 0, 0.25, 0.5, 0.75]) { ctx.beginPath(); ctx.ellipse(p.sx, p.sy + k * Rs, Rs * Math.sqrt(1 - k * k), Rs * 0.28 * Math.sqrt(1 - k * k), 0, 0, 7); ctx.stroke(); }
+        for (const k of [-0.8, -0.5, -0.17, 0.17, 0.5, 0.8]) { ctx.beginPath(); ctx.ellipse(p.sx + k * Rs, p.sy, Rs * 0.22 * Math.sqrt(1 - k * k), Rs, 0, 0, 7); ctx.stroke(); }
+        ctx.fillStyle = 'rgba(255,255,255,0.7)';
+        for (let k = 0; k < 16; k++) { const a = k * 2.4 + seed, rr = Rs * (0.25 + (k % 4) * 0.18); ctx.fillRect(p.sx + Math.cos(a) * rr - 0.18, p.sy + Math.sin(a) * rr * 0.8 - 0.18, 0.36, 0.36); }
+        ctx.restore();
+      }
+      if (top) {
+        // the restaurant: a band of tall windows round the upper half, a white rail above it
+        ctx.save(); ctx.beginPath(); ctx.arc(p.sx, p.sy, Rs, 0, 7); ctx.clip();
+        ctx.fillStyle = '#2c3e50'; ctx.beginPath(); ctx.ellipse(p.sx, p.sy - Rs * 0.12, Rs, Rs * 0.34, 0, 0, Math.PI); ctx.ellipse(p.sx, p.sy - Rs * 0.48, Rs * 0.94, Rs * 0.3, 0, Math.PI, 0, true); ctx.fill();
+        ctx.strokeStyle = 'rgba(200,215,225,0.8)'; ctx.lineWidth = 0.3;
+        for (let k = -6; k <= 6; k++) { const u = k / 7; ctx.beginPath(); ctx.moveTo(p.sx + u * Rs, p.sy - Rs * 0.5 + Rs * 0.3 * Math.sqrt(1 - u * u)); ctx.lineTo(p.sx + u * Rs, p.sy - Rs * 0.12 + Rs * 0.34 * Math.sqrt(1 - u * u)); ctx.stroke(); }
+        ctx.restore();
+      }
+      ctx.strokeStyle = 'rgba(42,34,28,0.9)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.arc(p.sx, p.sy, Rs, 0, 7); ctx.stroke();
+      ctx.restore();
+    } });
+    const topZ = Math.max(...SP.map((p) => p.Z));
+    for (const p of SP) sphere(p, p.Z === topZ);
+    items.sort((a, b) => a.d - b.d);
+    for (const it of items) it.draw();
+    if (nightFactor(S.hour) > 0.2) for (const p of SP) lights.push({ glow: true, x: p.sx, y: p.sy, r: 12 });
   },
   statue(x, y, def, seed) {
     // Manneken Pis: the small bronze boy on a stone fountain in a corner niche, behind a railing
@@ -4819,15 +5616,15 @@ const STYLES = {
   },
   tower(x, y, def, seed, lit) {
     const H = def.church ? 54 : 70;
-    const T = box(x - 4, y - 2, 0.3, 0, H, '#d8cfbb');
+    const T = box(x - 4, y - 2, 0.3, 0, H, '#d8cfbb'); if (!def.desert) masonry(T);
     for (let r = 0; r < 4; r++) winR(x - 4, y - 2, 0.3, 0, 0.3, 0.4, 10 + r * 14, 8, lit);
-    const T2 = box(x - 4, y - 2, 0.22, H, 14, '#cbc1ab');
+    const T2 = box(x - 4, y - 2, 0.22, H, 14, '#cbc1ab'); if (!def.desert) masonry(T2);
     const top = [x - 4, y - 2 - H - 14 - 26];
-    poly([T2.l, T2.b, top], '#4f6b5e'); poly([T2.b, T2.r, top], '#5f7d6f');
+    poly([T2.l, T2.b, top], '#4f6b5e'); poly([T2.b, T2.r, top], '#5f7d6f'); if (!def.desert) spireRibs(T2.l, T2.b, T2.r, top, 4);
     // the four corner turrets
     for (const p of [T.l, T.b, T.r]) poly([[p[0] - 2, p[1]], [p[0] + 2, p[1]], [p[0], p[1] - 10]], '#5f7d6f', '#3b2f2a', 0.8);
     if (def.church) {
-      const N = box(x + 8, y + 4, 0.5, 0, 22, '#cfc6b4'); const rh = 12;
+      const N = box(x + 8, y + 4, 0.5, 0, 22, '#cfc6b4'); masonry(N); const rh = 12;
       for (let c = 0; c < 3; c++) winR(x + 8, y + 4, 0.5, 0, 0.15 + c * 0.28, 0.1, 5, 11, lit);
       poly([N.t, N.r, [(N.r[0] + N.b[0]) / 2, (N.r[1] + N.b[1]) / 2 - rh], [(N.t[0] + N.l[0]) / 2, (N.t[1] + N.l[1]) / 2 - rh]], '#6c7a8a');
       poly([N.l, N.b, [(N.r[0] + N.b[0]) / 2, (N.r[1] + N.b[1]) / 2 - rh], [(N.t[0] + N.l[0]) / 2, (N.t[1] + N.l[1]) / 2 - rh]], '#7c8a9a');
@@ -4855,7 +5652,7 @@ const STYLES = {
   park(x, y, def, seed) {
     poly([[x, y - HH * 0.85], [x + HW * 0.85, y], [x, y + HH * 0.85], [x - HW * 0.85, y]], '#8fd07a', '#3b2f2a', 1);
     ctx.strokeStyle = '#e9dcc0'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x - 20, y); ctx.lineTo(x + 20, y); ctx.stroke();
-    const t = (dx, dy, s) => { const sw = Math.sin(tNow() * 1.5 + dx) * 1; ctx.fillStyle = '#8b5a2b'; ctx.fillRect(x + dx - 1.5, y + dy - 9, 3, 9); ctx.fillStyle = '#5fae55'; ctx.strokeStyle = INK; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(x + dx + sw, y + dy - 14, s, 0, 7); ctx.fill(); ctx.stroke(); };
+    const t = (dx, dy, s) => { ctx.fillStyle = '#8b5a2b'; ctx.fillRect(x + dx - 1.5, y + dy - 9, 3, 9); crown(x + dx, y + dy - 15, s * 1.15, s * 1.1, '#5fae55', seed * 31 + dx * 7 + dy, { trunkTop: y + dy - 8, bark: '#8b5a2b' }); };
     t(-12, -4, 7); t(10, -6, 6); t(2, 6, 7);
     ctx.fillStyle = '#8b5a2b'; ctx.fillRect(x - 5, y - 2, 10, 2);
   },
@@ -5185,6 +5982,59 @@ function centraalStation(x, y, lit) {
 
   tower(0.4);
 }
+// a Gothic lancet of stained glass over a window drawn by winR/winL: pointed head, coloured panes, mullion and
+// a transom of tracery; it glows warm at night
+function lancet(right, cx, cy, f, z, u, w, v, h, lit, seed = 0) {
+  if (lod) return;
+  const bx = right ? cx + HW * f * u : cx - HW * f + HW * f * u, by = right ? cy + HH * f - HH * f * u - z - v : cy + HH * f * u - z - v;
+  const dx = HW * f * w, dy = right ? -HH * f * w : HH * f * w, top = by - h, mx = bx + dx / 2, my = top + dy / 2;
+  const P = () => { ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(bx + dx, by + dy); ctx.lineTo(bx + dx, top + dy); ctx.quadraticCurveTo(bx + dx, my - h * 0.18, mx, my - h * 0.28); ctx.quadraticCurveTo(bx, my - h * 0.18, bx, top); ctx.closePath(); };
+  const g = ctx.createLinearGradient(0, my - h * 0.3, 0, by);
+  const C = [['#3b5ea8', '#a83b4a', '#d9a63c'], ['#7a3b8f', '#2f7d6b', '#c9583b'], ['#2c4f9a', '#b0473c', '#e0b84a']][seed % 3];
+  g.addColorStop(0, C[0]); g.addColorStop(0.45, C[1]); g.addColorStop(0.8, C[2]); g.addColorStop(1, C[0]);
+  P(); ctx.fillStyle = g; ctx.fill();
+  ctx.strokeStyle = 'rgba(40,32,26,0.75)'; ctx.lineWidth = 0.22; ctx.beginPath();
+  ctx.moveTo(mx, my + h * 0.5); ctx.lineTo(mx, my - h * 0.2);
+  for (let k = 1; k < 5; k++) { const yy = top + (by - top) * k / 5; ctx.moveTo(bx, yy); ctx.lineTo(bx + dx, yy + dy); }
+  ctx.stroke();
+  P(); ctx.strokeStyle = '#efe6d0'; ctx.lineWidth = 0.45; ctx.stroke();
+  if (lit) lights.push({ glow: true, x: mx, y: my + h * 0.3, r: 6, col: '255,190,120', a: 0.45 });
+}
+// the cathedral tower's fine detail (clock, stage ledges, belfry, pinnacles, openwork spire), drawn straight after the
+// tower itself so the nave and the south tower in front of it cover it where they should
+function cathedralTower(x, y, def, lit) {
+    clockFace(x - 6.5, y - 4 - 52, 3);
+    if (def.baafs) {
+      // pierced parapet round the flat top and tall paired belfry openings in the top stage
+      ctx.fillStyle = '#efe6d0';
+      for (let k = 0; k <= 8; k++) for (const side of [onR, onL]) { const q = side(x - 10, y - 4, 0.31, k / 8); ctx.fillRect(q[0] - 0.35, q[1] - 80, 0.7, 3); }
+      for (const side of [onR, onL]) for (const u of [0.35, 0.65]) { const q = side(x - 10, y - 4, 0.28, u); ctx.fillStyle = '#3a3630'; ctx.beginPath(); ctx.moveTo(q[0] - 1.2, q[1] - 58); ctx.lineTo(q[0] - 1.2, q[1] - 70); ctx.quadraticCurveTo(q[0], q[1] - 72.5, q[0] + 1.2, q[1] - 70); ctx.lineTo(q[0] + 1.2, q[1] - 58); ctx.closePath(); ctx.fill(); }
+      ctx.strokeStyle = 'rgba(120,105,80,0.45)'; ctx.lineWidth = 0.5;
+      for (const z of [22, 44, 60]) for (const side of [onR, onL]) { const a = side(x - 10, y - 4, 0.28, 0), b = side(x - 10, y - 4, 0.28, 1); ctx.beginPath(); ctx.moveTo(a[0], a[1] - z); ctx.lineTo(b[0], b[1] - z); ctx.stroke(); }
+      return;
+    }
+    box(x - 10, y - 4, 0.3, 64, 2, '#cfc5ae');
+    for (const c of [[-10 - HW * 0.3, -4], [-10, -4 + HH * 0.3], [-10 + HW * 0.3, -4]]) pinnacle(x + c[0], y + c[1], 66, 9, '#e6dcc6');
+    // tower: stage ledges, tracery panels, belfry openings and corner pinnacles at every stage
+    const tc = [x - 10, y - 4], tf = 0.26;
+    for (const z of [22, 44]) {
+      box(tc[0], tc[1], tf + 0.02, z, 1.6, '#cfc5ae');
+      for (const c of [[-HW * tf, 0], [0, HH * tf], [HW * tf, 0]]) pinnacle(tc[0] + c[0], tc[1] + c[1], z + 1.6, 5, '#e6dcc6');
+    }
+    ctx.strokeStyle = 'rgba(120,105,80,0.45)'; ctx.lineWidth = 0.5;
+    for (const u of [0.15, 0.85]) for (const side of [onR, onL]) { const q = side(tc[0], tc[1], tf, u); ctx.beginPath(); ctx.moveTo(q[0], q[1] - 3); ctx.lineTo(q[0], q[1] - 60); ctx.stroke(); }
+    for (const side of [onR, onL]) {
+      const q = side(tc[0], tc[1], tf, 0.5);
+      ctx.fillStyle = '#3a3630'; ctx.beginPath(); ctx.moveTo(q[0] - 1.6, q[1] - 47); ctx.lineTo(q[0] - 1.6, q[1] - 56); ctx.quadraticCurveTo(q[0], q[1] - 59, q[0] + 1.6, q[1] - 56); ctx.lineTo(q[0] + 1.6, q[1] - 47); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(200,190,170,0.6)'; ctx.lineWidth = 0.4; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(q[0] - 1.6, q[1] - 48.5 - k * 2); ctx.lineTo(q[0] + 1.6, q[1] - 48.5 - k * 2); ctx.stroke(); }
+    }
+    // openwork bands on the spire
+    ctx.strokeStyle = 'rgba(110,95,70,0.7)'; ctx.lineWidth = 0.6;
+    for (const z of [74, 84, 92]) { const w = 8.3 * (1 - (z - 64) / 36); ctx.beginPath(); ctx.moveTo(tc[0] - w, tc[1] - z); ctx.lineTo(tc[0] + w, tc[1] - z); ctx.stroke(); }
+    // crockets up the spire
+    ctx.strokeStyle = 'rgba(120,105,80,0.8)'; ctx.lineWidth = 0.6;
+    for (let k = 1; k < 7; k++) { const z = 64 + k * 5, w = 8.3 * (1 - k / 7.3); ctx.beginPath(); ctx.moveTo(x - 10 - w, y - 4 - z); ctx.lineTo(x - 10 - w - 1.2, y - 4 - z - 1); ctx.moveTo(x - 10 + w, y - 4 - z); ctx.lineTo(x - 10 + w + 1.2, y - 4 - z - 1); ctx.stroke(); }
+}
 const DETAIL = {
   cathedral(x, y, def, seed, lit) {
     const stone = '#d4cab4';
@@ -5205,37 +6055,16 @@ const DETAIL = {
     for (const u of [0.2, 0.5, 0.8]) { const q = onL(x + 6, y + 3, 0.55, u); box(q[0] - 0.8, q[1] + 0.4, 0.045, 0, 20, stone); pinnacle(q[0] - 0.8, q[1] + 0.4, 20, 6, stone); }
     // big rose window on the transept and a clock and gallery on the tower
     rose(x + 15, y - 12, 5);
-    clockFace(x - 6.5, y - 4 - 52, 3);
-    box(x - 10, y - 4, 0.3, 64, 2, '#cfc5ae');
-    for (const c of [[-10 - HW * 0.3, -4], [-10, -4 + HH * 0.3], [-10 + HW * 0.3, -4]]) pinnacle(x + c[0], y + c[1], 66, 9, '#e6dcc6');
-    // tower: stage ledges, tracery panels, belfry openings and corner pinnacles at every stage
-    const tc = [x - 10, y - 4], tf = 0.26;
-    for (const z of [22, 44]) {
-      box(tc[0], tc[1], tf + 0.02, z, 1.6, '#cfc5ae');
-      for (const c of [[-HW * tf, 0], [0, HH * tf], [HW * tf, 0]]) pinnacle(tc[0] + c[0], tc[1] + c[1], z + 1.6, 5, '#e6dcc6');
-    }
-    ctx.strokeStyle = 'rgba(120,105,80,0.45)'; ctx.lineWidth = 0.5;
-    for (const u of [0.15, 0.85]) for (const side of [onR, onL]) { const q = side(tc[0], tc[1], tf, u); ctx.beginPath(); ctx.moveTo(q[0], q[1] - 3); ctx.lineTo(q[0], q[1] - 60); ctx.stroke(); }
-    for (const side of [onR, onL]) {
-      const q = side(tc[0], tc[1], tf, 0.5);
-      ctx.fillStyle = '#3a3630'; ctx.beginPath(); ctx.moveTo(q[0] - 1.6, q[1] - 47); ctx.lineTo(q[0] - 1.6, q[1] - 56); ctx.quadraticCurveTo(q[0], q[1] - 59, q[0] + 1.6, q[1] - 56); ctx.lineTo(q[0] + 1.6, q[1] - 47); ctx.closePath(); ctx.fill();
-      ctx.strokeStyle = 'rgba(200,190,170,0.6)'; ctx.lineWidth = 0.4; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.moveTo(q[0] - 1.6, q[1] - 48.5 - k * 2); ctx.lineTo(q[0] + 1.6, q[1] - 48.5 - k * 2); ctx.stroke(); }
-    }
-    // openwork bands on the spire
-    ctx.strokeStyle = 'rgba(110,95,70,0.7)'; ctx.lineWidth = 0.6;
-    for (const z of [74, 84, 92]) { const w = 8.3 * (1 - (z - 64) / 36); ctx.beginPath(); ctx.moveTo(tc[0] - w, tc[1] - z); ctx.lineTo(tc[0] + w, tc[1] - z); ctx.stroke(); }
     // nave: tracery parapet, extra lancet windows and the baroque crossing turret on the roof
+    for (let c = 0; c < 4; c++) lancet(true, x + 6, y + 3, 0.55, 0, 0.12 + c * 0.22, 0.1, 6, 12, lit, c);
+    for (let c = 0; c < 3; c++) lancet(false, x + 6, y + 3, 0.55, 0, 0.2 + c * 0.25, 0.08, 6, 13, lit, c + 1);
     ctx.fillStyle = '#e6dcc6';
     for (let k = 0; k <= 12; k++) { const q = onR(x + 6, y + 3, 0.55, k / 12); ctx.fillRect(q[0] - 0.4, q[1] - 26.5, 0.8, 2.5); }
-    for (let c = 0; c < 3; c++) winL(x + 6, y + 3, 0.55, 0, 0.2 + c * 0.25, 0.08, 6, 13, lit);
     const ridge = [x + 6, y + 3 - 24 - 14];
     box(ridge[0], ridge[1] + 14 + 24 - 24 - 14, 0.07, 38, 6, '#5f7d6f');
     ctx.fillStyle = '#4f6b5e'; ctx.beginPath(); ctx.ellipse(ridge[0], ridge[1] - 7, 3, 3.6, 0, 0, 7); ctx.fill();
     ctx.beginPath(); ctx.moveTo(ridge[0] - 1.2, ridge[1] - 9.5); ctx.lineTo(ridge[0], ridge[1] - 17); ctx.lineTo(ridge[0] + 1.2, ridge[1] - 9.5); ctx.fill();
     ctx.fillStyle = '#e2b23a'; ctx.beginPath(); ctx.arc(ridge[0], ridge[1] - 17.5, 0.9, 0, 7); ctx.fill();
-    // crockets up the spire
-    ctx.strokeStyle = 'rgba(120,105,80,0.8)'; ctx.lineWidth = 0.6;
-    for (let k = 1; k < 7; k++) { const z = 64 + k * 5, w = 8.3 * (1 - k / 7.3); ctx.beginPath(); ctx.moveTo(x - 10 - w, y - 4 - z); ctx.lineTo(x - 10 - w - 1.2, y - 4 - z - 1); ctx.moveTo(x - 10 + w, y - 4 - z); ctx.lineTo(x - 10 + w + 1.2, y - 4 - z - 1); ctx.stroke(); }
   },
   station(x, y, def, seed, lit) {
     if (def.plain || def.centraal || def.hist) return;
@@ -5365,11 +6194,22 @@ function drawLinks() {
   }
 }
 
-function drawParticles(dt) {
-  for (let i = particles.length - 1; i >= 0; i--) {
+// move and age all particles (drawObjects paints the ones with a depth); draw the rest on top (bursts, effects)
+function stepParticles(dt) {
+  let j = 0;
+  for (let i = 0; i < particles.length; i++) {
     const p = particles[i];
     p.x += p.vx; p.y += p.vy; p.vy += p.g; p.life -= dt * 0.8;
-    if (p.life <= 0) { particles.splice(i, 1); continue; }
+    if (p.life > 0) particles[j++] = p;
+  }
+  particles.length = j;
+}
+function drawParticles() {
+  for (const p of particles) if (p.d == null) drawParticle(p);
+  ctx.globalAlpha = 1;
+}
+function drawParticle(p) {
+  {
     ctx.globalAlpha = Math.min(1, p.life);
     if (p.kind === 'text') {
       ctx.font = 'bold 14px Fredoka, sans-serif'; ctx.textAlign = 'center';
@@ -5652,7 +6492,7 @@ function farmSigns(items) {
     const n = [[1, 0], [-1, 0], [0, 1], [0, -1]].filter(([dx, dy]) => roadAt(x + dx, y + dy)).length;
     if (n < 3) continue;
     const h = hash(x * 31 + y * 977);
-    if (h % 3 === 0) { const gx = x + 1.08, gy = y + 1.08; if (!S.tiles[(x + 1) + (y + 1) * GRID]) items.push({ d: gx + gy, gx, gy, fn: () => buggySign(gx, gy) }); }
+    if (h % 3 === 0) { const gx = x + 1.08, gy = y + 1.08; if (!S.tiles[(x + 1) + (y + 1) * GRID]) items.push(still({ d: gx + gy, gx, gy, fn: () => buggySign(gx, gy) }, 'bs' + gx + ',' + gy)); }
     else if (h % 7 === 1) { const gx = x - 0.25, gy = y + 1.3; if (!S.tiles[(x - 1) + (y + 1) * GRID] && terrain[(x - 1) + (y + 1) * GRID] === 0) items.push({ d: gx + gy, gx, gy, occ: true, fn: () => phoneShanty(gx, gy) }); }
   }
 }
@@ -5712,7 +6552,7 @@ function cityExtras(items) {
   const T = (x, y) => (x >= 0 && y >= 0 && x < GRID && y < GRID ? terrain[x + y * GRID] : -1);
   const stib = S.map === 'brussel', boats = [];
   for (const g of flowField().gauges) items.push({ d: g.x + g.y + 0.3, gx: g.x + 0.5 + g.dx * 0.5, gy: g.y + 0.5 + g.dy * 0.5, fn: () => gaugePost(g) });
-  if (!mapInfo().fleet) for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (T(x, y) === 1 && !(rail() && rail().tiles.has(x + y * GRID))) items.push({ d: x + y + 1.02, gx: x + 0.5, gy: y + 0.5, fn: () => tramWires(x, y) });
+  if (!mapInfo().fleet) for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (T(x, y) === 1 && !(rail() && rail().tiles.has(x + y * GRID))) items.push(still({ d: x + y + 1.02, gx: x + 0.5, gy: y + 0.5, fn: () => tramWires(x, y) }, 'tw' + x + ',' + y));
   for (let y = 1; y < GRID - 1; y++) for (let x = 1; x < GRID - 1; x++) {
     const t = T(x, y), h = hash(x * 53 + y * 1291 + 7);
     if (t === 1 && h % 19 === 0) {
@@ -5724,12 +6564,12 @@ function cityExtras(items) {
       const [px, py] = alongX ? [0, T(x, y + 1) === 0 ? 1 : -1] : [T(x + 1, y) === 0 ? 1 : -1, 0];
       if (T(x + px, y + py) !== 0) continue;
       const gx = x + 0.5 + px * 0.44, gy = y + 0.5 + py * 0.44;
-      items.push({ d: gx + gy, gx, gy, fn: () => stopShelter(gx, gy, alongX, stib, alongX ? py : px, h) });
+      items.push(still({ d: gx + gy, gx, gy, fn: () => stopShelter(gx, gy, alongX, stib, alongX ? py : px, h) }, 'sh' + gx + ',' + gy));
     } else if (t === 2 && S.map === 'gent' && h % 7 === 0 && boats.length < 4) {
       // moored against one quay, never two in a row: at least five tiles from the last boat
       const q = [[-1, 0], [1, 0], [0, -1], [0, 1]].find(([dx, dy]) => T(x + dx, y + dy) === 0);
       if (!q || bendCut(x, y) || boats.some(([bx, by]) => Math.max(Math.abs(bx - x), Math.abs(by - y)) < 5)) continue;
-      boats.push([x, y]);
+      boats.push([x, y]); mooredTiles.add(x + y * GRID);
       const quayX = q[0] !== 0, gx = x + 0.5 + q[0] * 0.24, gy = y + 0.5 + q[1] * 0.24;
       items.push({ d: gx + gy, gx, gy, fn: () => touringBoat(gx, gy, quayX ? 'y' : 'x', h) });
     }
@@ -5738,7 +6578,7 @@ function cityExtras(items) {
 // Gent's open canal tour boat: a low dark hull with a white rub stripe, rows of benches with a few
 // passengers on them and the skipper standing at the wheel in the stern
 function touringBoat(gx, gy, axis, h) {
-  const raw = frameOf(gx, gy, { axis }, 0.4, 0.12), lift = swell(gx, gy, h) * 0.5, pt = (u, v, z) => raw(u, v, z + lift), hull = ['#1f3b5a', '#5a2a2a', '#2c4a3a'][h % 3];
+  const raw = frameOf(gx, gy, { axis }, 0.4, 0.12), lift = swell(gx, gy, h) * 0.2, pt = (u, v, z) => raw(u, v, z + lift), hull = ['#1f3b5a', '#5a2a2a', '#2c4a3a'][h % 3];
   const ring = (z, k = 1) => [pt(-1, -k, z), pt(0.85, -k, z), pt(1.15, 0, z), pt(0.85, k, z), pt(-1, k, z)];
   poly(ring(0, 1.15), 'rgba(20,40,60,0.25)', null);
   vbox(pt, -1, 0.85, 0, 3, hull);
@@ -6426,7 +7266,7 @@ Object.assign(STYLES, {
     poly([[x, y - HH * 0.85], [x + HW * 0.85, y], [x, y + HH * 0.85], [x - HW * 0.85, y]], '#86b45e', null);
     for (const [dx, dy] of [[-12, -2], [0, -7], [12, -2], [-4, 4], [8, 4]]) {
       ctx.fillStyle = '#6b4a2b'; ctx.fillRect(x + dx - 1, y + dy - 7, 2, 7);
-      ctx.fillStyle = '#4f8a3c'; ctx.beginPath(); ctx.arc(x + dx, y + dy - 10, 5, 0, 7); ctx.fill();
+      crown(x + dx, y + dy - 11, 5.4, 5, '#4f8a3c', seed * 17 + dx * 5 + dy, { trunkTop: y + dy - 6, bark: '#6b4a2b', branches: 3 });
       ctx.fillStyle = '#c8202f'; for (let k = 0; k < 5; k++) { ctx.beginPath(); ctx.arc(x + dx + Math.cos(k * 1.3 + seed) * 3, y + dy - 10 + Math.sin(k * 1.3 + seed) * 3, 0.7, 0, 7); ctx.fill(); }
     }
     ctx.strokeStyle = '#a77a46'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(x + 2, y - 1); ctx.lineTo(x + 0.5, y - 12); ctx.moveTo(x + 4, y - 1); ctx.lineTo(x + 2.5, y - 12); for (let k = 1; k < 5; k++) { ctx.moveTo(x + 2 - k * 0.3, y - 1 - k * 2.2); ctx.lineTo(x + 4 - k * 0.3, y - 1 - k * 2.2); } ctx.stroke();
@@ -6688,9 +7528,9 @@ function railItems(items, dt) {
   for (let i = 0; i < R.masts.length; i++) {
     const m = R.masts[i], n = R.masts[i + 1] && Math.abs(R.masts[i + 1].s - m.s) < 2.5 ? R.masts[i + 1] : null;
     const gx = m.x - m.d[1] * 0.47, gy = m.y + m.d[0] * 0.47;
-    items.push({ d: gx + gy, gx, gy, fn: () => mast(m, n) });
+    items.push(still({ d: gx + gy, gx, gy, fn: () => mast(m, n) }, 'ma' + gx + ',' + gy));
   }
-  for (const pl of R.platforms) pl.cells.forEach(([x, y], i) => items.push({ d: x + y + 1.05, gx: x + 0.5, gy: y + 0.5, fn: () => canopy(x, y, pl, i) }));
+  for (const pl of R.platforms) pl.cells.forEach(([x, y], i) => items.push(still({ d: x + y + 1.05, gx: x + 0.5, gy: y + 0.5, fn: () => canopy(x, y, pl, i) }, 'ca' + x + ',' + y)));
   for (const P of R.portals) { const [x, y] = P.cell; items.push({ d: x + y + 1 + 0.5 * (P.d[0] + P.d[1]), gx: x + 0.5, gy: y + 0.5, occ: true, fn: () => portal(P) }); }
 }
 

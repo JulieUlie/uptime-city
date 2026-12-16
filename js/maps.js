@@ -18,8 +18,17 @@ export const MAPS = {
       'Frankrijklei', 'Amerikalei', 'Nationalestraat', 'Kloosterstraat', 'Oudaan', 'Mechelsesteenweg', 'Conscienceplein', 'Londenstraat'],
     corners: ['LINKER-\nOEVER', 'HAVEN', 'START\n➜', 'HET\nZUID'],
     center: [10, 11],  // historic centre: built up most densely
-    ferry: [[4, 0.5], [4, 7], [3, 8.5], [3, 22.5]],  // boat along the Scheldt quays
-    carFerry: [[4.2, 13], [1.8, 13]],                // car ferry across to Linkeroever
+    // Ferries on the Scheldt, berthing at the real landing stages. The Sint-Annaveer (foot passengers and bikes) crosses
+    // between the pontoon at Steenplein by Het Steen (the Ponton Van Dijck) and the Sint-Anna pontoon on Linkeroever.
+    // DeWaterbus comes down from the port (Lillo, Liefkenshoek), calls at Sint-Anna and Steenplein and sails on south
+    // towards Kruibeke and Hemiksem, off the board at both ends. at = berth, hd = heading at the berth (n/e/s/w),
+    // quay = the side of the boat the pontoon is on; plain [x, y] points are waypoints in the channel.
+    docks: [{ name: 'Steenplein', x: [5.77, 6.0], y: [5.76, 7.74] }, { name: 'Sint-Anna', x: [1.8, 2.03], y: [8.28, 10.2] }],
+    ferries: [
+      { kind: 'veer', route: [{ at: [5.65, 6.24], hd: 's', quay: 'e', stop: 'Steenplein' }, { at: [2.15, 9.72], hd: 's', quay: 'w', stop: 'Sint-Anna' }] },
+      { kind: 'waterbus', route: [{ at: [4.5, -0.8], hd: 'n', off: true }, [4.32, 3.6], [4.08, 7.56], { at: [2.15, 8.76], hd: 'n', quay: 'w', stop: 'Sint-Anna' },
+        { at: [5.65, 7.32], hd: 's', quay: 'e', stop: 'Steenplein' }, [3.6, 14.4], { at: [3.48, 24.8], hd: 's', off: true }] },
+    ],
     marina: [13, 1, 16, 3],
     props: [['crane', 17, 3], ['crane', 20, 3], ['crane', 22, 1], ['containers', 18, 3], ['containers', 21, 3], ['containers', 19, 4],
       ['billboard', 15, 10, 0], ['billboard', 7, 16, 1], ['hospital', 7, 2], ['police', 13, 13], ['police', 18, 17], ['library', 17, 10], ['library', 11, 11], ['bank', 12, 10], ['bank', 16, 12], ['bank', 11, 12], ['prison', 12, 16], ['plaza', 9, 9], ['plaza', 13, 13], ['plaza', 16, 8], ['kiosk', 9, 12], ['monument', 8, 11, 0], ['monument', 9, 13, 1], ['flag', 8, 8], ['flag', 11, 8], ['flag', 9, 11], ['handje', 7, 12]],                          // Willemdok yacht harbour next to the MAS
@@ -113,7 +122,10 @@ export const MAPS = {
     center: [12, 11],
     props: [['billboard', 16, 13, 0], ['billboard', 8, 15, 1], ['hospital', 12, 21], ['police', 14, 14], ['police', 9, 9], ['library', 15, 14], ['bank', 13, 14], ['bank', 15, 13], ['bank', 11, 14], ['prison', 6, 8], ['plaza', 10, 11], ['plaza', 15, 9], ['plaza', 13, 17], ['monument', 13, 9, 0], ['monument', 15, 11, 1], ['crane', 19, 3], ['crane', 21, 4], ['containers', 20, 4], ['flag', 11, 12], ['flag', 15, 12], ['kiosk', 13, 13], ['bikerack', 12, 14], ['bikerack', 13, 16], ['bikerack', 14, 19], ['bikerack', 10, 13]],
     bikes: 16,  // Gent is a cycling city
-    ferry: [[21, 23], [18, 15], [17, 10], [18, 4], [18, 0.5]],  // up the Scheldt towards the port
+    // The hop-on hop-off watertram along the Leie through the centre, calling at the real watertram stops that are on
+    // this board (Veldstraat, Graslei-Korenlei, Gravensteen, Sint-Baafskathedraal) at small landing stages on the quay.
+    ferries: [{ kind: 'watertram', canal: [[10, 14], [10, 9], [12, 7], [16, 8]],
+      stops: [['Veldstraat', [10, 13.4]], ['Graslei-Korenlei', [10, 10.2]], ['Gravensteen', [11, 8]], ['Sint-Baafskathedraal', [14.4, 7.6]]] }],
     ops: [
       ['park', 9, 16, 11, 18],            // Citadelpark
       ['waterRect', 0, 14, 4, 14],        // Watersportbaan
@@ -321,9 +333,23 @@ export function marinaOf(id, N) {
   const k = N / BASE;
   return { x0: Math.floor(m[0] * k), y0: Math.floor(m[1] * k), x1: Math.ceil((m[2] + 1) * k) - 1, y1: Math.ceil((m[3] + 1) * k) - 1 };
 }
-export function ferryRoute(id, N, key = 'ferry') {
-  const r = MAPS[id][key];
-  return r ? r.map(([x, y]) => [(x + 0.5) * N / BASE - 0.5, (y + 0.5) * N / BASE - 0.5]) : null;
+// ferries and their landing stages, in board coordinates (N x N; a tile spans [i, i + 1])
+export function ferriesOf(id, N) {
+  const m = MAPS[id], k = N / BASE, sc = scaleTo(N);
+  const docks = (m.docks || []).map((d) => ({ name: d.name, x0: d.x[0] * k, x1: d.x[1] * k, y0: d.y[0] * k, y1: d.y[1] * k }));
+  const ferries = (m.ferries || []).map((F) => {
+    if (!F.canal) return { kind: F.kind, route: F.route.map((p) => (Array.isArray(p) ? [p[0] * k, p[1] * k] : { ...p, at: [p.at[0] * k, p.at[1] * k] })) };
+    // along a canal: the tile centres of the waterway (same staircase as the terrain), stops at the nearest of them
+    const tiles = [];
+    path(F.canal.map(([x, y]) => [sc(x), sc(y)]), (x, y) => { const l = tiles[tiles.length - 1]; if (!l || l[0] !== x || l[1] !== y) tiles.push([x, y]); });
+    const stops = F.stops.map(([name, [x, y]]) => {
+      const gx = (x + 0.5) * k - 0.5, gy = (y + 0.5) * k - 0.5;
+      let best = 0; tiles.forEach((t, i) => { if (Math.hypot(t[0] - gx, t[1] - gy) < Math.hypot(tiles[best][0] - gx, tiles[best][1] - gy)) best = i; });
+      return { name, i: best };
+    }).sort((a, b) => a.i - b.i);
+    return { kind: F.kind, canal: tiles.map(([x, y]) => [x + 0.5, y + 0.5]), stops };
+  });
+  return { docks, ferries };
 }
 export function buildTerrain(id, N) {
   const m = MAPS[id], k = N / BASE, sc = scaleTo(N);

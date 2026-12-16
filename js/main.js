@@ -1,7 +1,7 @@
 // Boot, game loop, input.
 import { GRID, HOUR_MS, BUILDINGS, RESOURCES, CUR } from './config.js';
 import * as G from './game.js';
-import { initRender, draw, cam, ui, screenToGrid, burst, demolish, disasterFx, unlockAudio, shootDroneAt, resetWorld, fitView, cancelFit, photo, togglePhoto, sim } from './render.js';
+import { initRender, draw, cam, ui, screenToGrid, burst, demolish, disasterFx, unlockAudio, shootDroneAt, resetWorld, fitView, cancelFit, follow, followAt, followNext, followName, stopFollow, ZOOM_MAX, photo, togglePhoto, sim, Q, setQuality } from './render.js';
 import { loadWeather, initWeatherBadge } from './weather.js';
 import { MAPS, MAP_ORDER } from './maps.js';
 import * as UI from './ui.js';
@@ -21,6 +21,27 @@ else window.addEventListener('resize', setHudBottom);
 
 if (!G.load()) G.newGame();
 applyTheme(G.S.map);   // Friedensdaal: Pennsylvania Dutch and the plain look, before anything is drawn
+
+// ---------- graphics quality ----------
+// Full detail by default. TV browsers start at the lightest level, small devices (2 cores or 2 GB) at light, and
+// on "Auto" the game steps down a level whenever it keeps running under ~26 frames a second. ?gfx=0|1|2 forces a level.
+const TV = /smart-?tv|tizen|web0s|webos|netcast|hbbtv|bravia|\baft[a-z]{2,}|crkey|googletv|android ?tv|viera|vidaa|philipstv|roku|playstation|xbox|nintendo/i.test(navigator.userAgent);
+const GFX_KEY = 'uptime-city-gfx';
+let gfx = 'auto';
+try { gfx = localStorage.getItem(GFX_KEY) || 'auto'; } catch {}
+{ const q = new URLSearchParams(location.search).get('gfx'); if (q === '0' || q === '1' || q === '2' || q === 'auto') gfx = q; }
+const autoLevel = () => (TV ? 0 : (navigator.hardwareConcurrency || 8) <= 2 || (navigator.deviceMemory || 8) <= 2 ? 1 : 2);
+setQuality(gfx === 'auto' ? autoLevel() : +gfx);
+const perf = { since: performance.now(), frames: 0, t0: 0, changed: performance.now() };
+function watchFrames(now, gap) {
+  if (gfx !== 'auto' || Q.level === 0) return;
+  if (gap > 250 || now - perf.changed < 4000) { perf.frames = 0; perf.t0 = now; return; }   // hidden tab, or still settling
+  perf.frames++;
+  if (now - perf.t0 < 2500) return;
+  const fps = perf.frames / ((now - perf.t0) / 1000);
+  perf.frames = 0; perf.t0 = now;
+  if (fps < 26) { setQuality(Q.level - 1); perf.changed = now; syncGfx(); }
+}
 initRender(cv);
 document.getElementById('s-city').textContent = MAPS[G.S.map].name;
 UI.initPanel();
@@ -74,6 +95,9 @@ G.on((type, d) => {
 
 // ---------- loop ----------
 function frame(now) {
+  // the lightest level draws at most 30 frames a second: steady, and it leaves the slow TV processor some air
+  if (Q.fps && now - last < 1000 / Q.fps - 3) { requestAnimationFrame(frame); return; }
+  watchFrames(now, now - last);
   const dt = Math.min(0.1, (now - last) / 1000); last = now;
   if (speed > 0) {
     acc += dt * 1000 * speed;
@@ -107,13 +131,41 @@ const tileAt = (e) => {
   const x = Math.floor(gx), y = Math.floor(gy);
   return x >= 0 && y >= 0 && x < GRID && y < GRID ? { x, y } : null;
 };
-cv.addEventListener('pointerdown', (e) => { unlockAudio(); drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false }; cv.setPointerCapture(e.pointerId); });
+// pinch with two fingers to zoom (towards the middle of the two)
+const touches = new Map();
+let pinch0 = null;
+function zoomTo(z, sx, sy) {
+  z = Math.max(0.25, Math.min(ZOOM_MAX, z));
+  if (follow.t) { follow.z = z; return; }                    // following someone: stay on them, just change the zoom
+  const wx = sx / cam.z - cam.x, wy = sy / cam.z - cam.y;
+  cam.z = z; cam.x = sx / z - wx; cam.y = sy / z - wy;
+}
+cv.addEventListener('pointerdown', (e) => {
+  unlockAudio();
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (touches.size === 2) {
+    const [a, b] = [...touches.values()];
+    pinch0 = { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, z: follow.t ? follow.z : cam.z };
+    if (drag) drag.pinch = true;
+    return;
+  }
+  drag = { x: e.clientX, y: e.clientY, cx: cam.x, cy: cam.y, moved: false }; cv.setPointerCapture(e.pointerId);
+});
+const dropTouch = (e) => { touches.delete(e.pointerId); if (touches.size < 2) pinch0 = null; };
+cv.addEventListener('pointercancel', (e) => { dropTouch(e); drag = null; });
 cv.addEventListener('pointermove', (e) => {
+  if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinch0 && touches.size === 2) {
+    cancelFit();
+    const [a, b] = [...touches.values()], r = cv.getBoundingClientRect();
+    zoomTo(pinch0.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch0.d, (a.x + b.x) / 2 - r.left - r.width / 2, (a.y + b.y) / 2 - r.top - r.height / 2);
+    return;
+  }
   { const r = cv.getBoundingClientRect(); ui.mouse = { x: e.clientX - r.left, y: e.clientY - r.top }; }   // for drone sounds
   if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 5) { drag.moved = true; cv.classList.add('dragging'); }
-    if (drag.moved) { cancelFit(); cam.x = drag.cx + dx / cam.z; cam.y = drag.cy + dy / cam.z; }
+    if (drag.moved && !drag.pinch) { cancelFit(); endFollow(); cam.x = drag.cx + dx / cam.z; cam.y = drag.cy + dy / cam.z; }
   }
   const t = tileAt(e);
   if (t) {
@@ -125,11 +177,14 @@ cv.addEventListener('pointermove', (e) => {
   } else ui.hover = null;
 });
 cv.addEventListener('pointerup', (e) => {
+  dropTouch(e);
   cv.classList.remove('dragging');
-  const wasDrag = drag?.moved; drag = null;
-  if (wasDrag) return;
+  const wasDrag = drag?.moved || drag?.pinch, had = !!drag; drag = null;
+  if (wasDrag || !had) return;
   // drones overhead can be clicked: they come down and explode (radius 3)
   { const r = cv.getBoundingClientRect(); if (shootDroneAt(e.clientX - r.left, e.clientY - r.top, (x, y) => G.castDisaster('drone', x, y))) { UI.toast('💥 Drone hit! It is coming down…', 'err'); return; } }
+  // no tool in hand: a click on someone in the street follows them with the camera
+  if (!ui.tool) { const r = cv.getBoundingClientRect(); if (followAt(e.clientX - r.left - r.width / 2 + r.width / 2, e.clientY - r.top)) { syncFollow(); return; } }
   const t = tileAt(e);
   if (!t) { UI.showInspector(null); return; }
   if (ui.tool?.startsWith('disaster:')) {
@@ -155,9 +210,7 @@ cv.addEventListener('wheel', (e) => {
   cancelFit();
   // zoom towards the cursor
   const r = cv.getBoundingClientRect(), sx = e.clientX - r.left - r.width / 2, sy = e.clientY - r.top - r.height / 2;
-  const z = Math.max(0.25, Math.min(2.4, cam.z * (e.deltaY < 0 ? 1.1 : 0.9)));
-  const wx = sx / cam.z - cam.x, wy = sy / cam.z - cam.y;
-  cam.z = z; cam.x = sx / z - wx; cam.y = sy / z - wy;
+  zoomTo((follow.t ? follow.z : cam.z) * (e.deltaY < 0 ? 1.1 : 0.9), sx, sy);
 }, { passive: false });
 
 // ---------- keyboard ----------
@@ -170,7 +223,10 @@ window.addEventListener('keydown', (e) => {
   // while the Mayor's office is open the game behind it does not react to keys
   if (!menuEl.hidden) return;
   if (e.key === ' ') { e.preventDefault(); setSpeed(speed ? 0 : 1); }
-  if (e.key === 'f') fitView(true);
+  if (e.key === 'f') { endFollow(); fitView(true); }
+  if (e.key === 'c') { if (followNext()) syncFollow(); }
+  if (e.key === '+' || e.key === '=') zoomTo((follow.t ? follow.z : cam.z) * 1.2, 0, 0);
+  if (e.key === '-') zoomTo((follow.t ? follow.z : cam.z) / 1.2, 0, 0);
   if (e.key === 'p') { togglePhoto(); syncPhoto(); }
   if (e.key === 'b') UI.setTool(ui.tool === 'bulldoze' ? null : 'bulldoze');
   if (e.key === '1') setSpeed(1); if (e.key === '2') setSpeed(3); if (e.key === '3') setSpeed(8);
@@ -178,6 +234,19 @@ window.addEventListener('keydown', (e) => {
 
 // ---------- buttons ----------
 document.getElementById('tool-bulldoze').onclick = () => UI.setTool(ui.tool === 'bulldoze' ? null : 'bulldoze');
+// following a citizen: the camera button lights up and a little badge says who, with a button to stop
+const followBadge = document.getElementById('follow-badge'), followBtn = document.getElementById('btn-follow');
+function syncFollow() {
+  const on = !!follow.t;
+  followBtn.classList.toggle('on', on); followBtn.setAttribute('aria-pressed', on);
+  followBadge.hidden = !on;
+  if (on) document.getElementById('follow-who').textContent = tr('Following ' + followName(follow.t));
+}
+function endFollow() { if (follow.t) { stopFollow(); syncFollow(); } }
+followBtn.onclick = () => { if (follow.t) endFollow(); else if (followNext()) syncFollow(); };
+document.getElementById('follow-next').onclick = () => { if (followNext()) syncFollow(); };
+document.getElementById('follow-stop').onclick = endFollow;
+setInterval(() => { if (!follow.t && !followBadge.hidden) syncFollow(); }, 500);   // they went home, or a new city
 const syncPhoto = () => { const b = document.getElementById('btn-photo'); document.body.classList.toggle('photo', photo.on); b.classList.toggle('on', photo.on); b.setAttribute('aria-pressed', photo.on); };
 syncPhoto();
 document.getElementById('btn-photo').onclick = () => { togglePhoto(); syncPhoto(); };
@@ -186,6 +255,15 @@ document.getElementById('btn-menu').onclick = openMenu;
 document.getElementById('m-close').onclick = () => { closeMenu(); initTutorial(); };
 document.getElementById('m-tut').onclick = () => { closeMenu(); startTutorial(); };
 if (!firstVisit) initTutorial();
+const gfxSel = document.getElementById('m-gfx');
+function syncGfx() { gfxSel.value = gfx === 'auto' ? 'auto' : String(Q.level); }
+syncGfx();
+gfxSel.onchange = () => {
+  gfx = gfxSel.value;
+  try { localStorage.setItem(GFX_KEY, gfx); } catch {}
+  setQuality(gfx === 'auto' ? autoLevel() : +gfx);
+  perf.changed = performance.now();
+};
 document.getElementById('m-save').onclick = () => { const ok = G.save(); UI.toast(ok ? '💾 Saved!' : 'Could not save in this browser', ok ? 'ok' : 'err'); };
 const CITY_ICONS = { antwerpen: '⚓', brussel: '⚛️', gent: '🏰', oasis: '🐐', amish: '🐴' };
 function renderCities() {

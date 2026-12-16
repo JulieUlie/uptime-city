@@ -233,6 +233,9 @@ body.photo #city { filter: contrast(1.07) saturate(1.12); }
 .modal p { margin-top: 0; }
 .howto { padding-left: 18px; font-size: 14px; }
 .modal .row { margin-bottom: 8px; }
+.gfx { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font: 600 14px Fredoka, sans-serif; margin-bottom: 10px; }
+.gfx select { font: 500 14px Fredoka, sans-serif; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); border-radius: 8px; padding: 4px 8px; min-height: 32px; flex: 1; min-width: 0; }
+@media (max-width: 900px) { .gfx select { font-size: 16px; min-height: 44px; } }
 .modal small { display: block; margin-bottom: 14px; }
 
 /* collapsible side panel: a slim tab rail so the board stays the centrepiece */
@@ -269,7 +272,7 @@ body.photo #city { filter: contrast(1.07) saturate(1.12); }
   .stat { gap: 4px; padding: 3px 8px 3px 5px; }
   .stat i { font-size: 17px; }
   .stat b { font-size: 15px; }
-  #btn-photo, #btn-fit { display: none; } /* still on the P and F keys */
+  #btn-photo, #btn-fit, #btn-follow { display: none; } /* still on the P, F and C keys; tap someone in the street to follow them */
   .clock { gap: 6px; }
 }
 
@@ -389,3 +392,9 @@ body.amish .tutorial .tut-band { font-size: 15px; }
 
 /* ---------- Nahr al-Tamr (the desert map): Kufi lettering ---------- */
 body.desert b, body.desert h2, body.desert .tabs button, body.desert .btn, body.desert .chip, body.desert .bcard .nm { font-family: 'Reem Kufi', Fredoka, sans-serif; }
+
+/* follow cam badge: who the camera is riding along with, above the build list */
+.follow-badge { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; background: #fffaf0; border: 2px solid var(--ink); border-radius: 12px; box-shadow: 0 3px 0 var(--ink); font-weight: 700; color: var(--ink); }
+.follow-badge[hidden] { display: none; }
+.follow-badge .chip { min-height: 32px; }
+@media (max-width: 900px) { .follow-badge { bottom: 170px; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; } .follow-badge .chip { min-height: 44px; } }

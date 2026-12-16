@@ -217,7 +217,7 @@ test.describe('The menu as a dialog', () => {
 
 test.describe('Keyboard and screen readers', () => {
   test('the icon-only buttons have names, and the speed buttons say which one is pressed', async ({ city: page }) => {
-    for (const name of ['Menu', 'Pause', 'Normal speed', 'Fast', 'Super fast', 'Photo mode', 'Fit the board to the screen']) {
+    for (const name of ['Menu', 'Pause', 'Normal speed', 'Fast', 'Super fast', 'Photo mode', 'Fit the board to the screen', 'Follow a citizen']) {
       await expect(page.getByRole('button', { name, exact: true })).toHaveCount(1);
     }
     await expect(page.getByRole('button', { name: 'Normal speed' })).toHaveAttribute('aria-pressed', 'true');
@@ -341,5 +341,66 @@ test.describe('Fixes', () => {
     await expect.poll(() => !!pending).toBe(true);
     await pending!.fulfill({ json: { current: { temperature_2m: 7.4, weather_code: 61, wind_speed_10m: 18, cloud_cover: 90 } } });
     await expect(page.locator('#weather')).toContainText('Rain · 7°C');
+  });
+});
+
+test.describe('Water, traffic and camera (v17)', () => {
+  const render = (page: Page) => page.evaluate(() => import('/js/render.js').then(() => true));
+
+  // Ferries sail between their real landing stages and wait for each other; boats queue: no two hulls ever overlap.
+  test('in Antwerpen the ferries call at Steenplein and Sint-Anna and no two vessels ever overlap', async ({ city: page }) => {
+    await render(page);
+    const docks = await page.evaluate(async () => { const R: any = await import('/js/render.js'); return R.sim.water().docks.map((d: any) => d.name); });
+    expect(docks).toEqual(expect.arrayContaining(['Steenplein', 'Sint-Anna']));
+    await page.getByRole('button', { name: 'Super fast' }).click();
+    const worst = await page.evaluate(async () => {
+      const R: any = await import('/js/render.js'); let n = 0;
+      for (let k = 0; k < 40; k++) { await new Promise((r) => setTimeout(r, 200)); n = Math.max(n, R.sim.waterOverlaps()); }
+      return n;
+    });
+    expect(worst).toBe(0);
+  });
+
+  // Regression test: until v17 the pedals' angle was time x speed, so it raced whenever a cyclist sped up or
+  // braked (and turned backwards). Now it is integrated per frame: it only moves on, at a rider's cadence.
+  test('cyclists pedal at a steady, realistic cadence', async ({ city: page }) => {
+    await render(page);
+    const steps = await page.evaluate(async () => {
+      const R: any = await import('/js/render.js');
+      const bikes = () => R.taxis.filter((t: any) => t.kind === 'bike' && t.ca != null);
+      for (let k = 0; k < 30 && !bikes().length; k++) await new Promise((r) => setTimeout(r, 200));
+      const out: number[] = [];
+      for (let k = 0; k < 10; k++) {
+        const a = bikes().map((t: any) => t.ca), t0 = performance.now();
+        await new Promise((r) => setTimeout(r, 250));
+        const dt = (performance.now() - t0) / 1000;
+        bikes().forEach((t: any, i: number) => { if (a[i] != null) out.push((t.ca - a[i]) / dt); });
+      }
+      return out;
+    });
+    expect(steps.length).toBeGreaterThan(0);
+    // never backwards, never faster than about 80 rpm (8.4 rad/s)
+    for (const w of steps) { expect(w).toBeGreaterThanOrEqual(0); expect(w).toBeLessThan(8.5); }
+  });
+
+  test('C follows a citizen with the camera, and Stop ends it', async ({ city: page }) => {
+    await render(page);
+    await page.waitForTimeout(1500);
+    await page.keyboard.press('c');
+    await expect(page.locator('#follow-badge')).toBeVisible();
+    await expect(page.locator('#follow-who')).toContainText('Following');
+    await expect(page.getByRole('button', { name: 'Follow a citizen' })).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#follow-stop').click();
+    await expect(page.locator('#follow-badge')).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Follow a citizen' })).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('the scroll wheel zooms in further than before (up to 6x)', async ({ city: page }) => {
+    const box = (await page.locator('#cv, canvas').first().boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    for (let k = 0; k < 40; k++) await page.mouse.wheel(0, -100);
+    const z = await page.evaluate(async () => { const R: any = await import('/js/render.js'); return R.cam.z; });
+    expect(z).toBeGreaterThan(5);
+    expect(z).toBeLessThanOrEqual(6);
   });
 });

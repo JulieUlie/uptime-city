@@ -45,7 +45,7 @@ Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game 
 - `tests/logic/`: the simulation in `js/game.js`, driven directly: new cities in all four maps, placing and demolishing (with every refusal), power, the market, loans, the clock and autosave, crafting, disasters, saving and loading (also old or damaged saves).
 - `tests/ui/`: the first-visit menu and city picker, the HUD and live weather (also offline), time and pause, the build list, tools, panels, keyboard shortcuts, saving across a reload, and axe scans.
 
-70 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
+74 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
 
 ## Friedensdaal, the Amish valley
 
@@ -55,6 +55,17 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **People at work:** a quilting frolic, a barn raising, wash day, ploughing with mules, hoeing the garden, roadside pie stands, softball at the one-room school, the blacksmith at the anvil.
 - **Land:** patchwork fields (corn, wheat shocks, hay, tobacco, ploughed land, pasture with cows) behind rail fences, red covered bridges over the creek, farmhouses with a Grossdaadi Haus, bank barns with silos, no street lights.
 - **Buildings:** what you build is drawn as its farm counterpart (a lantern post for the 5G Lamppost, a sawmill, a dairy, silos, an auction barn, a water mill) and the resources become wheat, wood, milk, flour, butter, quilts and buggies.
+
+## What's new in v17 (16 Dec 2026): lighter, livelier, more detailed
+
+- **Runs on slow devices and TVs:** a Graphics setting in the Mayor's office (Auto, Full detail, Light, Lightest). TV browsers start on Lightest (lower resolution, 30 fps cap, fewer cars and people, still trees); on Auto any device steps down by itself when it drops below about 26 fps. `?gfx=0` forces Lightest. Trees, lamps, wires, shelters and moored boats are drawn once into a picture atlas instead of every frame, and after a reset the atlas fills in a few seconds.
+- **Driving:** cars ease in and out of speed, slow down for bends and junctions, take corners on a curve and lean (two-wheelers into the bend). Cyclists pedal forwards at a real cadence and freewheel when they brake; wheels roll with the ground speed.
+- **Water:** the current no longer speeds up over time (it raced after a while). Boats ride the swell with pitch and roll; docked and moored boats only bob gently. New modelled motor launches, sailing yachts and motor cruisers.
+- **Ferries between real landing stages:** in Antwerpen the Sint-Annaveer crosses between the Steenplein pontoon by Het Steen and the Sint-Anna pontoon on Linkeroever, and DeWaterbus calls at both on its way from the port to Kruibeke. In Gent the watertram calls at Veldstraat, Graslei-Korenlei, Gravensteen and Sint-Baafskathedraal. Pontoons have a gangway, shelter and stop sign. Every vessel reserves the water ahead of it: boats and ferries queue and give way and never overlap.
+- **Follow a citizen:** click someone in the street (or press C, or the 🚶 button) and the camera rides along; zoom goes up to 6× (pinch on touch screens, + and − keys).
+- **Models:** layered, slightly see-through tree crowns with branches; an Atomium with nine mirror-steel spheres in its real cube layout, tubes and bipods; dressed stone, stained glass and correct overlap for the cathedrals (Sint-Baafs now has its flat-topped tower, the Onze-Lieve-Vrouwekathedraal its unfinished south tower); a detailed hospital and Het Steen.
+- **Fixes:** smoke and lights behind buildings no longer show in front of them; the yellow light bands on trams stay on the side facing you; the Brabo hand's plaque says ANTWERPEN.
+- 74 tests pass (4 new: ferries and boats never overlap, pedalling cadence, the follow camera, deeper zoom).
 
 ## What's new in v16 (16 Dec 2026): a more detailed city
 

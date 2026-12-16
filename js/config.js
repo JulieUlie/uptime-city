@@ -98,7 +98,7 @@ Object.assign(BUILDINGS, {
   graslei:     LM('Graslei', 'guild', 7, 'The postcard row of medieval guild houses.', { gold: true }),
   stniklaas:   LM('Sint-Niklaaskerk', 'tower', 5, 'First of the three towers, in Scheldt Gothic.', { church: true }),
   belfort:     LM('Belfort', 'tower', 6, 'The 91 m belfry with its golden dragon.', { dragon: true }),
-  stbaafs:     LM('Sint-Baafskathedraal', 'cathedral', 8, 'Home of the Ghent Altarpiece.'),
+  stbaafs:     LM('Sint-Baafskathedraal', 'cathedral', 8, 'Home of the Ghent Altarpiece.', { baafs: true }),
   stpieters:   LM('Gent-Sint-Pieters', 'station', 4, "Ghent's station by the Citadelpark, built for the 1913 World Fair, with its clock tower.", { hist: 'stpieters' }),
   // Nahr al-Tamr (a made-up desert town)
   qasr:        LM('The Old Qasr', 'castle', 7, 'A sand-coloured fortress watching over the fishing harbour.', { desert: true }),

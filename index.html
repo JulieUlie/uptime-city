@@ -32,7 +32,7 @@
 
   <header class="hud">
     <div class="brand"><span class="logo">🏙️</span><div><b>Uptime City</b><small id="s-city">Antwerpen</small></div></div>
-    <div class="stats">
+    <div class="stats" tabindex="0" role="group" aria-label="City stats"><!-- focusable: it scrolls sideways when the HUD is narrow -->
       <div class="stat money" title="Treasury"><i>💶</i><div><small>Treasury</small><b id="s-cash">€0</b></div></div>
       <div class="stat" title="Population"><i>👥</i><div><small>Residents</small><b id="s-pop">0</b></div></div>
       <div class="stat" title="Happiness"><i id="s-mood">😊</i><div><small>Happiness</small><b id="s-happy">0%</b></div></div>
@@ -50,11 +50,17 @@
         <button data-speed="8" title="Super fast (3)" aria-label="Super fast" aria-pressed="false">🚀</button>
       </div>
       <button id="btn-photo" class="icon-btn" title="Photo mode: colour grade (P)" aria-label="Photo mode" aria-pressed="true">📷</button>
+      <button id="btn-follow" class="icon-btn" title="Follow a citizen with the camera (C)" aria-label="Follow a citizen" aria-pressed="false">🚶</button>
       <button id="btn-fit" class="icon-btn" title="Fit the board to the screen (F)" aria-label="Fit the board to the screen">⌖</button>
       <button id="btn-menu" class="icon-btn" title="Menu" aria-label="Menu" aria-haspopup="dialog" aria-controls="menu">☰</button>
     </div>
   </header>
 
+  <div class="follow-badge" id="follow-badge" role="status" hidden>
+    <span id="follow-who">Following a citizen</span>
+    <button class="chip" id="follow-next" title="Follow someone else (C)">Someone else</button>
+    <button class="chip" id="follow-stop" title="Stop following">Stop</button>
+  </div>
   <aside class="build" id="build">
     <div class="build-head"><b>Build</b><button class="chip" id="tool-bulldoze" title="Demolish (B)">🧹 Demolish</button></div>
     <div class="build-list" id="build-list"></div>
@@ -89,13 +95,22 @@
       <p>Build homes, power and Wi-Fi lampposts. Mine raw materials, craft gadgets in a Maker Workshop, wire up IT integrations, and let automation rules run the city for you.</p>
       <ul class="howto">
         <li><b>Click</b> a building in the left list, then click a green lot.</li>
-        <li><b>Drag</b> to pan, <b>scroll</b> to zoom, <b>Esc</b> to cancel.</li>
+        <li><b>Drag</b> to pan, <b>scroll</b> or pinch to zoom, <b>Esc</b> to cancel.</li>
+        <li><b>Click</b> someone in the street (or press <b>C</b>) to follow them with the camera.</li>
         <li>The weather on the board is the <b>real weather</b> in your city right now.</li>
         <li>Everything that uses power 🔌 switches off when the grid runs short. Shops, offices and servers stop without Wi-Fi 📵, factories run at half speed.</li>
         <li>Red <b>!</b> means an incident. Click it to patch it.</li>
       </ul>
       <b class="pick-title">Start a new city</b>
       <div class="cities" id="cities"></div>
+      <label class="gfx" for="m-gfx">Graphics
+        <select id="m-gfx">
+          <option value="auto">Auto (lighter when the game runs slow)</option>
+          <option value="2">Full detail</option>
+          <option value="1">Light</option>
+          <option value="0">Lightest (TV, old phones)</option>
+        </select>
+      </label>
       <div class="row">
         <button class="btn" id="m-save">💾 Save</button>
         <button class="btn" id="m-tut">🎓 Tutorial</button>
