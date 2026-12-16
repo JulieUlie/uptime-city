@@ -119,7 +119,7 @@ const WORDS = {
   'Following someone out walking': 'Mer gucke ebber nooch wu laaft', 'Following a cyclist': 'Mer gucke em Radfaahrer nooch', 'Following someone on an e-scooter': 'Mer gucke ebber nooch uffm Schtrom-Roller',
   'Following someone on a scooter': 'Mer gucke ebber nooch uffm Roller', 'Following someone on a Vespa': 'Mer gucke ebber nooch uff der Vespa', 'Following a motorcyclist': 'Mer gucke em Motorrad-Faahrer nooch',
   'Photo mode: colour grade (P)': 'Bildli-Modus: Farewe (P)', 'Photo mode': 'Bildli-Modus', 'Fit the board to the screen (F)': 'Es ganze Daal zeige (F)',
-  'Fit the board to the screen': 'Es ganze Daal zeige', 'Menu': 'Lischt',
+  'Fit the board to the screen': 'Es ganze Daal zeige', 'Zoom': 'Gucke', 'Zoom in': 'Neecher guck', 'Zoom out': 'Weiter weg guck', 'Zoom in (+, PgUp or Channel +)': 'Neecher guck (+)', 'Zoom out (−, PgDn or Channel −)': 'Weiter weg guck (−)', 'Menu': 'Lischt',
   'Build': 'Baue', '🧹 Demolish': '🧹 Abreisse', 'Demolish (B)': 'Abreisse (B)',
   '💶 Finance': '💶 Geld', 'Finance': 'Geld', 'Craft': 'Mache', 'Market': 'Marrick', 'Integrations': 'Nochberhilf', 'Automate': 'Vun selwer', 'Disasters': 'Unglick',
   'Hide panel': 'Zumache', 'Side panel': 'Seiteblatt',

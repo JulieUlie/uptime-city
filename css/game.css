@@ -272,7 +272,7 @@ body.photo #city { filter: contrast(1.07) saturate(1.12); }
   .stat { gap: 4px; padding: 3px 8px 3px 5px; }
   .stat i { font-size: 17px; }
   .stat b { font-size: 15px; }
-  #btn-photo, #btn-fit, #btn-follow { display: none; } /* still on the P, F and C keys; tap someone in the street to follow them */
+  #btn-photo, #btn-fit, #btn-follow, #btn-zoom-in, #btn-zoom-out { display: none; } /* still on the P, F and C keys; tap someone in the street to follow them */
   .clock { gap: 6px; }
 }
 
@@ -398,3 +398,8 @@ body.desert b, body.desert h2, body.desert .tabs button, body.desert .btn, body.
 .follow-badge[hidden] { display: none; }
 .follow-badge .chip { min-height: 32px; }
 @media (max-width: 900px) { .follow-badge { bottom: 170px; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; } .follow-badge .chip { min-height: 44px; } }
+
+/* zoom buttons on the right edge: TV remotes have no scroll wheel (pick with the arrows, press OK) */
+.zoom-side { position: fixed; right: 12px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; z-index: 20; }
+.zoom-side .icon-btn { width: 56px; height: 56px; font-size: 28px; font-weight: 700; padding: 0; box-shadow: 0 3px 0 var(--ink); }
+.zoom-side .icon-btn:focus-visible { outline: 4px solid #f2c94c; outline-offset: 2px; }

@@ -225,8 +225,14 @@ window.addEventListener('keydown', (e) => {
   if (e.key === ' ') { e.preventDefault(); setSpeed(speed ? 0 : 1); }
   if (e.key === 'f') { endFollow(); fitView(true); }
   if (e.key === 'c') { if (followNext()) syncFollow(); }
-  if (e.key === '+' || e.key === '=') zoomTo((follow.t ? follow.z : cam.z) * 1.2, 0, 0);
-  if (e.key === '-') zoomTo((follow.t ? follow.z : cam.z) / 1.2, 0, 0);
+  // zoom: + and −, and for TV remotes (no scroll wheel) Page Up/Down and the channel buttons (Tizen 427/428, webOS 33/34)
+  if (e.key === '+' || e.key === '=' || e.key === 'PageUp' || e.key === 'ChannelUp' || e.keyCode === 427) { e.preventDefault(); zoomStep(1.2); }
+  if (e.key === '-' || e.key === 'PageDown' || e.key === 'ChannelDown' || e.keyCode === 428) { e.preventDefault(); zoomStep(1 / 1.2); }
+  // arrow keys move the map when no button has focus (with a button focused they move between buttons, as remotes expect)
+  const pan = { ArrowLeft: [1, 0], ArrowRight: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+  if (pan && (document.activeElement === document.body || document.activeElement === cv)) {
+    e.preventDefault(); endFollow(); cancelFit(); const step = 80 / cam.z; cam.x += pan[0] * step; cam.y += pan[1] * step;
+  }
   if (e.key === 'p') { togglePhoto(); syncPhoto(); }
   if (e.key === 'b') UI.setTool(ui.tool === 'bulldoze' ? null : 'bulldoze');
   if (e.key === '1') setSpeed(1); if (e.key === '2') setSpeed(3); if (e.key === '3') setSpeed(8);
@@ -251,6 +257,9 @@ const syncPhoto = () => { const b = document.getElementById('btn-photo'); docume
 syncPhoto();
 document.getElementById('btn-photo').onclick = () => { togglePhoto(); syncPhoto(); };
 document.getElementById('btn-fit').onclick = () => fitView(true);
+function zoomStep(f) { zoomTo((follow.t ? follow.z : cam.z) * f, 0, 0); }
+document.getElementById('btn-zoom-in').onclick = () => zoomStep(1.25);
+document.getElementById('btn-zoom-out').onclick = () => zoomStep(1 / 1.25);
 document.getElementById('btn-menu').onclick = openMenu;
 document.getElementById('m-close').onclick = () => { closeMenu(); initTutorial(); };
 document.getElementById('m-tut').onclick = () => { closeMenu(); startTutorial(); };

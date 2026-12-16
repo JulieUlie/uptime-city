@@ -395,6 +395,15 @@ test.describe('Water, traffic and camera (v17)', () => {
     await expect(page.getByRole('button', { name: 'Follow a citizen' })).toHaveAttribute('aria-pressed', 'false');
   });
 
+  test('the side zoom buttons and remote keys zoom without a scroll wheel (TV)', async ({ city: page }) => {
+    const z = () => page.evaluate(async () => (await import('/js/render.js')).cam.z);
+    const z0 = await z();
+    await page.getByRole('button', { name: 'Zoom in' }).click();
+    const z1 = await z(); expect(z1).toBeGreaterThan(z0);
+    await page.locator('body').focus(); await page.keyboard.press('PageDown');
+    expect(await z()).toBeLessThan(z1);
+  });
+
   test('the scroll wheel zooms in further than before (up to 6x)', async ({ city: page }) => {
     const box = (await page.locator('#cv, canvas').first().boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
