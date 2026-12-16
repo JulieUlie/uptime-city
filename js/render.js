@@ -6091,11 +6091,19 @@ const DETAIL = {
     for (let c = 0; c < 3; c++) lancet(false, x + 6, y + 3, 0.55, 0, 0.2 + c * 0.25, 0.08, 6, 13, lit, c + 1);
     ctx.fillStyle = '#e6dcc6';
     for (let k = 0; k <= 12; k++) { const q = onR(x + 6, y + 3, 0.55, k / 12); ctx.fillRect(q[0] - 0.4, q[1] - 26.5, 0.8, 2.5); }
-    const ridge = [x + 6, y + 3 - 24 - 14];
-    box(ridge[0], ridge[1] + 14 + 24 - 24 - 14, 0.07, 38, 6, '#5f7d6f');
-    ctx.fillStyle = '#4f6b5e'; ctx.beginPath(); ctx.ellipse(ridge[0], ridge[1] - 7, 3, 3.6, 0, 0, 7); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(ridge[0] - 1.2, ridge[1] - 9.5); ctx.lineTo(ridge[0], ridge[1] - 17); ctx.lineTo(ridge[0] + 1.2, ridge[1] - 9.5); ctx.fill();
-    ctx.fillStyle = '#e2b23a'; ctx.beginPath(); ctx.arc(ridge[0], ridge[1] - 17.5, 0.9, 0, 7); ctx.fill();
+    // crossing turret seated on the roof ridge: stone base straddling the ridge, copper drum with ribs and
+    // windows, a patinated onion dome, a small lantern and the gilded spike
+    { const cx = x + 6, cy = y + 3;
+      const SB = box(cx, cy, 0.09, 34, 6, '#d8ceb7'); masonry(SB, 2);
+      const D = box(cx, cy, 0.07, 40, 6, '#5f8a78');
+      ctx.strokeStyle = 'rgba(30,60,50,0.6)'; ctx.lineWidth = 0.3; for (const u of [0.25, 0.5, 0.75]) for (const side of [onR, onL]) { const q = side(cx, cy, 0.07, u); ctx.beginPath(); ctx.moveTo(q[0], q[1] - 40); ctx.lineTo(q[0], q[1] - 46); ctx.stroke(); }
+      ctx.fillStyle = '#26322e'; for (const side of [onR, onL]) { const q = side(cx, cy, 0.07, 0.5); ctx.fillRect(q[0] - 0.5, q[1] - 45, 1, 3); }
+      const dy = cy - 46, g = ctx.createLinearGradient(cx - 3, 0, cx + 3, 0); g.addColorStop(0, '#3f6e5d'); g.addColorStop(0.35, '#8fc2a9'); g.addColorStop(1, '#2f5548');
+      ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(cx - 3.1, dy); ctx.bezierCurveTo(cx - 3.6, dy - 3.5, cx - 0.6, dy - 4.5, cx, dy - 7.5); ctx.bezierCurveTo(cx + 0.6, dy - 4.5, cx + 3.6, dy - 3.5, cx + 3.1, dy); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(30,60,50,0.7)'; ctx.lineWidth = 0.3; ctx.stroke(); ctx.beginPath(); ctx.moveTo(cx, dy); ctx.lineTo(cx, dy - 7.3); ctx.moveTo(cx - 1.5, dy); ctx.quadraticCurveTo(cx - 1.4, dy - 4, cx, dy - 7.3); ctx.moveTo(cx + 1.5, dy); ctx.quadraticCurveTo(cx + 1.4, dy - 4, cx, dy - 7.3); ctx.stroke();
+      ctx.fillStyle = '#d8ceb7'; ctx.fillRect(cx - 0.7, dy - 9.5, 1.4, 2.2);
+      ctx.strokeStyle = '#d4a93a'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(cx, dy - 9.5); ctx.lineTo(cx, dy - 14); ctx.stroke();
+      const gg = ctx.createRadialGradient(cx - 0.3, dy - 14.4, 0.1, cx, dy - 14, 0.9); gg.addColorStop(0, '#fff3c4'); gg.addColorStop(1, '#a8781e'); ctx.fillStyle = gg; ctx.beginPath(); ctx.arc(cx, dy - 14, 0.8, 0, 7); ctx.fill(); }
   },
   station(x, y, def, seed, lit) {
     if (def.plain || def.centraal || def.hist) return;
