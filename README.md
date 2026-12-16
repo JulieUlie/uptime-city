@@ -56,6 +56,18 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **Land:** patchwork fields (corn, wheat shocks, hay, tobacco, ploughed land, pasture with cows) behind rail fences, red covered bridges over the creek, farmhouses with a Grossdaadi Haus, bank barns with silos, no street lights.
 - **Buildings:** what you build is drawn as its farm counterpart (a lantern post for the 5G Lamppost, a sawmill, a dairy, silos, an auction barn, a water mill) and the resources become wheat, wood, milk, flour, butter, quilts and buggies.
 
+## What's new in v16 (16 Dec 2026): a more detailed city
+
+- **Two-wheelers redone:** city bikes, e-bikes and racers, a roadster motorcycle, a fuel scooter and electric step scooters, with riders that pedal and lean. People on foot carry bags, phones, backpacks or walk a dog.
+- **Trams and stops:** a modelled low-floor tram with a pantograph, rails along the street and through the corners, overhead wires on poles, and bus/tram shelters with glass, bench, timetable and someone waiting.
+- **Animals and the army:** goats, cows and a donkey cart; a tank with a scanning turret and a Humvee.
+- **Buildings:** every house, flat and office is a little different (colour, bays, balconies, shops, entrances, roof plant) and has its own number of floors. Windows reflect sky, clouds, the facade across the street or a dark room, some with a curtain or a blind. Walls get brick bond, render or cladding; pitched roofs tiles or slate. Roof plant no longer overlaps or hangs over the edge.
+- **Prison:** concrete panel wall with buttresses, anti-climb pipe and razor wire, tall watchtowers with a searchlight at night, a steel gate with a barrier, and a cell block with barred windows, a stair tower and an admin wing.
+- **Water:** the Scheldt flows with the tide: streaks and arrows turn with ebb and flood, gauge posts show the level, and boats rise and fall with it and bob on the waves.
+- **Streets:** gentle humps and dips of at most 2 px at bridge ramps, dikes and level crossings; traffic rides over them.
+- **View:** the map opens a little closer, and a selected building shows through the buildings in front of it.
+- 70 tests pass.
+
 ## What changed in v15 (14 Dec 2026): buttons and cards
 
 - **One rule for depth:** only things you can click cast the small ink shadow. Build cards, icon buttons, the Demolish chip and the speed buttons lift a little under the mouse and press flat when clicked; a picked build card stays pressed, a locked one lies flat.

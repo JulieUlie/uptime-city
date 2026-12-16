@@ -31,8 +31,9 @@ export function screenToGrid(sx, sy) {
   return { gx: (wx / HW + wy / HH) / 2, gy: (wy / HH - wx / HW) / 2 };
 }
 function shade(hex, f) {
-  const n = parseInt(hex.slice(1), 16);
-  let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  let r, g, b;
+  if (hex[0] === 'r') [r, g, b] = hex.match(/\d+/g).map(Number);          // shade of a shade: rgb(...) in, rgb(...) out
+  else { const n = parseInt(hex.slice(1), 16); r = n >> 16; g = (n >> 8) & 255; b = n & 255; }
   if (f < 0) { r *= 1 + f; g *= 1 + f; b *= 1 + f; } else { r += (255 - r) * f; g += (255 - g) * f; b += (255 - b) * f; }
   return `rgb(${r | 0},${g | 0},${b | 0})`;
 }
@@ -92,13 +93,36 @@ lights.push = function (...items) {
   }
   return Array.prototype.push.apply(this, items);
 };
+// every pane catches something different: clear or overcast sky, a warm evening sky, the facade across the
+// street, a dark room behind the glass; some have a curtain drawn or a blind half down, and a sun glint
+const GLASS = [
+  ['#e4f3fa', '#8fbdd6', '#4f7d99'],   // clear sky
+  ['#e4f3fa', '#8fbdd6', '#4f7d99'],
+  ['#f0f2f2', '#c3ccd2', '#7d8a94'],   // overcast
+  ['#8aa3b3', '#3e5566', '#25323d'],   // dark room
+  ['#f6e6cf', '#c9b9a8', '#6f7f8f'],   // warm sky
+  ['#dcecf4', '#9fb8c6', '#7d6a5a'],   // facade across the street in the lower half
+  ['#cfe6f2', '#6f9ec0', '#2f5878'],   // deep blue
+];
+const CURTAINS = ['#c94a3c', '#e8dcc0', '#3d6b4f', '#d9b26a', '#7d5aa8', '#f2efe8'];
 function windowPoly(pts, lit) {
   if (lod) { if (lit) lights.push(pts); return; }   // zoomed out: unlit windows are invisible anyway
-  // glass reflects the sky: light at the top, deeper blue below
-  const g = ctx.createLinearGradient(0, pts[3][1], 0, pts[0][1]);
-  g.addColorStop(0, '#e4f3fa'); g.addColorStop(0.45, '#8fbdd6'); g.addColorStop(1, '#4f7d99');
-  poly(pts, g, 'rgba(250,246,236,0.95)', 0.9);
   const [a, b, c, d] = pts, h = a[1] - d[1];
+  const r = hash(((a[0] * 7.3) | 0) * 131 + ((a[1] * 3.1) | 0) * 71 + ((b[0] * 5.7) | 0) * 13);
+  const kind = r % GLASS.length, G3 = GLASS[kind];
+  const g = ctx.createLinearGradient(0, d[1], 0, a[1]);
+  g.addColorStop(0, G3[0]); g.addColorStop(0.45, G3[1]);
+  if (kind === 5) { g.addColorStop(0.55, G3[1]); g.addColorStop(0.56, '#a8907a'); }
+  g.addColorStop(1, G3[2]);
+  poly(pts, g, 'rgba(250,246,236,0.95)', 0.9);
+  const Q = (u, v) => [a[0] + (b[0] - a[0]) * u + (d[0] - a[0]) * v, a[1] + (b[1] - a[1]) * u + (d[1] - a[1]) * v];   // u across, v up
+  if (h > 3.5) {
+    if (kind === 2 || kind === 0) { ctx.fillStyle = 'rgba(255,255,255,0.4)'; const p = Q(0.35 + ((r >>> 3) % 4) * 0.1, 0.72); ctx.beginPath(); ctx.ellipse(p[0], p[1], Math.abs(b[0] - a[0]) * 0.22, h * 0.08, 0, 0, 7); ctx.fill(); }   // a cloud
+    if (((r >>> 5) & 3) === 0) { const side = (r >>> 7) & 1, u0 = side ? 0.68 : 0, u1 = side ? 1 : 0.32;                  // curtain
+      poly([Q(u0, 0.04), Q(u1, 0.04), Q(u1, 0.96), Q(u0, 0.96)], CURTAINS[(r >>> 8) % CURTAINS.length], null); }
+    else if (((r >>> 5) & 7) === 1) poly([Q(0, 0.62), Q(1, 0.62), Q(1, 0.98), Q(0, 0.98)], '#e6dcc6', null);           // blind half down
+    if ((r >>> 11) & 1) { ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 0.5; ctx.beginPath(); const p = Q(0.15, 0.55), q = Q(0.45, 0.9); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }   // sun glint
+  }
   if (h > 5) {
     // mullion and transom
     ctx.strokeStyle = 'rgba(250,246,236,0.85)'; ctx.lineWidth = 0.6; ctx.beginPath();
@@ -151,14 +175,14 @@ function initTraffic() {
     ['bus', 3, 0.55, '#f2c230'],
     ['tram', 3, 0.5, '#f4f2ec'],
     ['truck', 3, 0.6, null],
-    ['bike', mapInfo().bikes || 7, 0.42, null],
-    ['moto', 3, 1.1, null], ['taxi', 3, 0.9, null],
+    ['bike', mapInfo().bikes || 7, 0.42, null], ['walker', mapInfo().walkers || 12, 0.2, null],
+    ['moto', 3, 1.1, null], ['vespa', 2, 0.85, null], ['escooter', 2, 0.55, null], ['taxi', 3, 0.9, null],
     ['police', 1, 1.0, '#f4f4f2'], ['ambulance', 1, 1.0, '#f2d230'], ['fire', 1, 0.8, '#c8202f'],
   ];
   for (const [kind, n, sp, col] of fleet) for (let i = 0; i < n && roads.length; i++) {
     const [x, y] = spawnTile();
     const m = mover(x, y, isRoad, sp + Math.random() * 0.15, col || carColour());
-    m.kind = kind; m.lane = kind === 'tank' ? 0.5 : kind === 'bike' || kind === 'scooter' ? 0.37 : kind === 'goat' || kind === 'patrol' || kind === 'plain' ? 0.43 : kind === 'cart' ? 0.32 : kind === 'buggy' || kind === 'wagon' ? 0.24 : 0.2; m.seed = Math.random() * 7;
+    m.kind = kind; m.lane = kind === 'tank' ? 0.5 : kind === 'bike' || kind === 'scooter' || kind === 'escooter' ? 0.37 : kind === 'goat' || kind === 'patrol' || kind === 'plain' || kind === 'walker' ? 0.43 : kind === 'cart' ? 0.32 : kind === 'buggy' || kind === 'wagon' ? 0.24 : 0.2; m.seed = Math.random() * 7;
     if (kind === 'bike') { m.variant = Math.floor(Math.random() * 3); if (m.variant === 1) m.sp += 0.2; }
     if (kind === 'taxi') { m.col = '#1e1f22'; m.model = 0; }
     if (kind === 'police' || kind === 'ambulance') m.model = kind === 'police' ? 0 : 2;
@@ -191,7 +215,7 @@ function initMarina() {
 function yacht(y) {
   const bob = Math.sin(time * 1.6 + y.seed) * 0.6;
   const pose = { gx: y.gx, gy: y.gy, dx: 0, dy: y.side };      // bow points away from the pontoon
-  const pt = frameAng(pose, 0.3, 0.12, WD - bob);
+  const pt = frameAng(pose, 0.3, 0.12, WD - bob - waterLift(y.gx, y.gy));
   const deck = [[-1, -1], [0.4, -1], [1, 0], [0.4, 1], [-1, 1]];
   const mid = pt(0, 0, 0);
   for (let k = 0; k < deck.length; k++) {
@@ -246,7 +270,7 @@ function ferryPose(f, dt) {
 }
 function drawFerry(pose) {
   if (pose.f.car) return drawCarFerry(pose);
-  const pt = frameAng(pose, 0.85, 0.32, WD);
+  const pt = frameAng(pose, 0.85, 0.32, WD - swell(pose.gx, pose.gy) - waterLift(pose.gx, pose.gy));
   // wake
   ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.4;
   for (const v of [-1, 1]) { const A = pt(-1, v * 0.8, 0), B = pt(-2.4, v * 1.8, 0); ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); }
@@ -262,7 +286,7 @@ function drawFerry(pose) {
   if (nightFactor(S.hour) > 0.2) { const h = pt(1, 0, 8); lights.push({ glow: true, x: h[0], y: h[1], r: 18 }); }
 }
 function drawCarFerry(pose) {
-  const f = pose.f, pt = frameAng(pose, 0.95, 0.42, WD);
+  const f = pose.f, pt = frameAng(pose, 0.95, 0.42, WD - swell(pose.gx, pose.gy) * 0.6 - waterLift(pose.gx, pose.gy));
   const moving = f.wait <= 0, fwd = f.dir > 0 ? 1 : -1;
   if (moving) {
     ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 1.3;
@@ -1096,7 +1120,7 @@ function stepMover(m, dt) {
 // frame: no pairwise checks. Deadlock: a vehicle that has waited a while picks another way out
 // (a U-turn included); in the very rare case that nothing frees up for 20 s it squeezes through.
 const slots = new Map();
-const FOOT = { patrol: 1, goat: 1, plain: 1 };          // people and animals on the pavement only queue among themselves
+const FOOT = { patrol: 1, goat: 1, plain: 1, walker: 1 };          // people and animals on the pavement only queue among themselves
 const LONG = { bus: 1, truck: 1, fire: 1, tank: 1, wagon: 1, buggy: 1 };
 sim.traffic = { forced: 0, reroutes: 0 };
 // one vehicle at a time on any tile that is not a plain straight piece: crossings, T-junctions,
@@ -1200,7 +1224,8 @@ export function fitView(animate = true) {
   const a = -M, b = GRID + M;
   const minX = toScreen(a, b).x, maxX = toScreen(b, a).x;
   const minY = toScreen(a, a).y - RIM - 60, maxY = toScreen(b, b).y - RIM + SLAB + 10;
-  const z = Math.max(0.25, Math.min(2.4, Math.min((R - L - pad * 2) / (maxX - minX), (B - T - pad * 2) / (maxY - minY))));
+  // a little closer than a perfect fit (x1.25): the board fills the view and its far corners run just past the edges
+  const z = Math.max(0.25, Math.min(2.4, 1.25 * Math.min((R - L - pad * 2) / (maxX - minX), (B - T - pad * 2) / (maxY - minY))));
   const t = { z, x: ((L + R) / 2 - W / 2) / z - (minX + maxX) / 2, y: ((T + B) / 2 - H / 2) / z - (minY + maxY) / 2 };
   if (animate) camTarget = t; else { Object.assign(cam, t); camTarget = null; }
 }
@@ -1283,7 +1308,30 @@ export function draw(dt) {
     }
     ctx.globalAlpha = 1;
   }
+  if (sim.gallery) drawGallery(sim.gallery);
   prevSC = SC;
+}
+
+// model gallery for checking the 3D models up close, from the console: sim.gallery = { items: ['car0', 'taxi', 'bus'], z: 5 }
+// an item is a VEHICLES kind, car0..car2 for the three car bodies, or a key of GALLERY_EXTRA (objects, people, animals)
+const GALLERY_EXTRA = {};
+function drawGallery(G) {
+  const items = G.items || Object.keys(VEHICLES), cols = G.cols || Math.ceil(Math.sqrt(items.length * W / H)), rows = Math.ceil(items.length / cols);
+  const sk = ctx.canvas.width / W, cw = W / cols, ch = H / rows, keepLod = lod; lod = false;
+  ctx.save(); ctx.setTransform(sk, 0, 0, sk, 0, 0); ctx.fillStyle = G.bg || '#cfd6c4'; ctx.fillRect(0, 0, W, H);
+  items.forEach((k, i) => {
+    const cx = cw * (i % cols + 0.5), cy = ch * (Math.floor(i / cols) + 0.62), z = G.z || 4;
+    ctx.setTransform(sk * z, 0, 0, sk * z, sk * cx, sk * cy);
+    // a road tile under it, so scale reads right
+    ctx.fillStyle = '#8a8c8f'; ctx.beginPath(); ctx.moveTo(0, -HH); ctx.lineTo(HW, 0); ctx.lineTo(0, HH); ctx.lineTo(-HW, 0); ctx.closePath(); ctx.fill();
+    const t = { kind: k, axis: G.axis || 'x', dir: G.dir || 1, col: G.col || '#5b8def', seed: i * 1.7 + 0.3, v: 1, ...(G.t || {}), ...((G.ts && G.ts[i]) || {}) };
+    if (/^car\d$/.test(k)) { t.model = +k[3]; t.kind = 'car'; car(0, 0, t); }
+    else if (k.startsWith('b:')) { const st = k.slice(2), def = Object.values(BUILDINGS).find((d) => d.style === st) || { style: st }, sd = Math.floor(t.seed * 1000); tall({ x: 0, y: 0 }, () => STYLES[st](0, 0, def, sd, !!G.lit, { i: -1, id: sd }), 1, BG_TALL); }
+    else if (GALLERY_EXTRA[k]) GALLERY_EXTRA[k](t);
+    else if (VEHICLES[k]) VEHICLES[k](0, 0, t);
+    ctx.setTransform(sk, 0, 0, sk, 0, 0); ctx.fillStyle = '#2a2b2f'; ctx.font = '600 12px system-ui'; ctx.fillText(k, cw * (i % cols) + 8, ch * Math.floor(i / cols) + 16);
+  });
+  ctx.restore(); lod = keepLod;
 }
 
 export function nightFactor(hr) {
@@ -1484,7 +1532,7 @@ function drawGround(part) {
     // little waves and glints
     ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 0.04;
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
-      if (terrain[x + y * GRID] !== 2) continue;
+      if (terrain[x + y * GRID] !== 2 || isFlowing(x, y)) continue;
       const h = hash(x * 31 + y * 17);
       const ph = (time * 0.35 + (h % 100) / 100) % 1;
       const xx = x + 0.2 + (h % 5) / 10, yy = y + ph;
@@ -1493,6 +1541,7 @@ function drawGround(part) {
     }
     ctx.globalAlpha = 1;
   });
+  if (part === 'waves' || part === undefined) planeZ(-WD + (S.map === 'antwerpen' ? tideNow().level * 2 : 0), drawFlow);
   if (part === 'base' || part === 'waves') return;
   // 2 · stone quay walls on the visible (north / west) banks
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
@@ -1601,6 +1650,8 @@ function drawGround(part) {
         if (vt && deg(x, y - 1) >= 3) ctx.fillRect(x + o, y + 0.08, 0.08, 0.18);
       }
     }
+    reliefShade();
+    if (!mapInfo().fleet) tramRails(road);
     drawRailBed();
   });
   drawRailBridgeEdges();
@@ -2173,7 +2224,7 @@ function drawObjects() {
   const nfH = nightFactor(S.hour), nightOn = nightFactor(S.hour + (S._frac || 0)) > 0.02;
   const gkey = `${nfH}|${nightOn}|${S.map}|${worldGen}`;
   for (const b of buildingsList()) {
-    const k = b.size || 1, it = { d: b.x + b.y + k, gx: b.x + k / 2, gy: b.y + k / 2, occ: true, fn: () => drawBuilding(b) };
+    const k = b.size || 1, it = { d: b.x + b.y + k, gx: b.x + k / 2, gy: b.y + k / 2, occ: true, bi: b.i, k, fn: () => drawBuilding(b) };
     // a building that is still popping up is drawn live; afterwards its body comes from the atlas
     if (buildingAge(b) >= 0.5) {
       const p = toScreen(b.x + k / 2, b.y + k / 2);
@@ -2212,12 +2263,12 @@ function drawObjects() {
       // smooth arc through corners: two articulated sections, each following the curve
       const front = curvePose(t, t.t + 0.24, 0.2), rear = curvePose(t, t.t - 0.24, 0.2);
       const mid = curvePose(t, t.t, 0.2);
-      items.push({ d: mid.gx + mid.gy, gx: mid.gx, gy: mid.gy, occ: true, fn: () => tramCurved(front, rear, t) });
+      items.push({ d: mid.gx + mid.gy, gx: mid.gx, gy: mid.gy, occ: true, fn: () => lifted(mid.gx, mid.gy, () => tramCurved(front, rear, t)) });
       continue;
     }
     const { gx, gy } = moverPos(t, t.lane || 0.2);
     if (farmMap && insideCoveredBridge(t, gx, gy)) continue;
-    items.push({ d: gx + gy, gx, gy, occ: t.kind === 'bus' || t.kind === 'truck' || t.kind === 'fire' || t.kind === 'tank', fn: () => (VEHICLES[t.kind] || car)(gx, gy, t) });
+    items.push({ d: gx + gy, gx, gy, occ: t.kind === 'bus' || t.kind === 'truck' || t.kind === 'fire' || t.kind === 'tank', fn: () => lifted(gx, gy, () => (VEHICLES[t.kind] || car)(gx, gy, t)) });
   }
   for (const t of streetTrees) items.push({ d: t.gx + t.gy, gx: t.gx, gy: t.gy, fn: () => streetTree(t) });
   for (const L of streetLamps) items.push({ d: L.gx + L.gy, gx: L.gx, gy: L.gy, fn: () => streetLamp(L) });
@@ -2239,8 +2290,22 @@ function drawObjects() {
   };
   for (let i = items.length - 1; i >= 0; i--) if (!vis(items[i])) items.splice(i, 1);
   items.sort((a, b) => a.d - b.d || (a.occ ? 1 : 0) - (b.occ ? 1 : 0));
+  // a selected building is never hidden: whatever tall thing stands in front of it (from the camera) turns see-through
+  const sel = ui.selected != null ? items.find((it) => it.bi === ui.selected) : null;
+  if (sel) {
+    const sp = toScreen(sel.gx, sel.gy), reach = HW * (sel.k / 2 + 0.75);
+    for (const it of items) {
+      if (it === sel || !it.occ || it.d <= sel.d) continue;
+      const p = toScreen(it.gx, it.gy);
+      if (Math.abs(p.x - sp.x) < reach + HW * ((it.k || 1) / 2) && p.y > sp.y && p.y - sp.y < 220) it.fade = true;
+    }
+  }
   // baked items: copy the picture, replay its lights, draw the animated extras live
   const paint = (it) => {
+    if (it.fade) { const c0 = ctx, a0 = c0.globalAlpha; c0.globalAlpha = 0.22; try { return paint0(it); } finally { c0.globalAlpha = a0; } }
+    return paint0(it);
+  };
+  const paint0 = (it) => {
     const r = it.bake && baked(it, nightOn);
     if (!r) { worldSpace(ctx); it.fn(); return null; }
     blitRec(ctx, r);
@@ -2257,7 +2322,7 @@ function drawObjects() {
     const n0 = lights.length;
     const r = paint(it);
     const mine = lights.splice(n0);
-    if (!it.occ && !mine.length) continue;
+    if ((!it.occ && !mine.length) || it.fade) continue;           // a see-through building neither hides nor adds lit windows
     const main = ctx;
     ctx = lc;
     lc.globalCompositeOperation = 'destination-out'; ghost = true;
@@ -2319,10 +2384,11 @@ function tree(gx, gy, seed) {
 // Model space in screen pixels: x forward (nose), y across (+y = the flank the camera sees), z up.
 // Faces carry an outward normal; back faces are culled, the rest are lit by that normal and painted back to front.
 // Layers keep things honest where a plain depth sort would not: 0 wheels and underbody, 1 body shell, 2 trim and details.
-function rig(gx, gy, t) {
-  const K = Math.hypot(HW, HH), fw = t.dir > 0 ? 1 : -1, base = frameOf(gx, gy, t, 1, 1);
+// pose (optional): { gx, gy, dx, dy } for a frame at any heading (trams through curves); x then runs along (dx, dy)
+function rig(gx, gy, t, pose) {
+  const K = Math.hypot(HW, HH), fw = pose ? 1 : t.dir > 0 ? 1 : -1, base = pose ? frameAng(pose, 1, 1) : frameOf(gx, gy, t, 1, 1);
   const P = (x, y, z) => base(fw * x / K, y / K, z);
-  const VU = 0.61, VV = 0.61, VZ = 0.5;              // towards the camera, in frame space
+  const VU = pose ? 0.61 * (pose.dx + pose.dy) : 0.61, VV = pose ? 0.61 * (pose.dx - pose.dy) : 0.61, VZ = 0.5;   // towards the camera, in frame space
   const items = [];
   const nrm = (n) => { const m = Math.hypot(n[0], n[1], n[2]) || 1; return [fw * n[0] / m, n[1] / m, n[2] / m]; };
   const depth = (pts) => pts.reduce((s, p) => s + VU * fw * p[0] + VV * p[1] + VZ * p[2], 0) / pts.length;
@@ -2362,12 +2428,27 @@ function rig(gx, gy, t) {
         R.face([[p[0], y0, p[1]], [q[0], y0, q[1]], [q[0], y1, q[1]], [p[0], y1, p[1]]], n, c, o);
       }
     },
+    // like extrude, but the flanks lean inwards above zRef (tumblehome): half-width = half - slope * (z - zRef)
+    loft(prof, half, zRef, slope, col, o = {}) {
+      const hw = (z) => half - slope * Math.max(0, z - zRef);
+      let a2 = 0; for (let i = 0; i < prof.length; i++) { const p = prof[i], q = prof[(i + 1) % prof.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
+      const ccw = a2 > 0;
+      R.face(prof.map(([x, z]) => [x, hw(z), z]), [0, 1, slope], o.side || col, o);
+      R.face(prof.map(([x, z]) => [x, -hw(z), z]), [0, -1, slope], o.side || col, o);
+      for (let i = 0; i < prof.length; i++) {
+        const p = prof[i], q = prof[(i + 1) % prof.length], dx = q[0] - p[0], dz = q[1] - p[1];
+        const n = ccw ? [dz, 0, -dx] : [-dz, 0, dx];
+        const c = (o.edgeCol && o.edgeCol(i)) || col;
+        R.face([[p[0], -hw(p[1]), p[1]], [q[0], -hw(q[1]), q[1]], [q[0], hw(q[1]), q[1]], [p[0], hw(p[1]), p[1]]], n, c, o);
+      }
+      return hw;
+    },
     // a decal lying on a face: rect on the +y flank (side), the front/back end (end), or the top
     side(x0, x1, z0, z1, y, col, o = {}) { R.face([[x0, y, z0], [x1, y, z0], [x1, y, z1], [x0, y, z1]], [0, 1, 0], col, { layer: 2, ...o }); },
     end(x, y0, y1, z0, z1, col, o = {}) { R.face([[x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]], [Math.sign(x) || 1, 0, 0], col, { layer: 2, ...o }); },
     top(x0, x1, y0, y1, z, col, o = {}) { R.face([[x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z]], [0, 0, 1], col, { layer: 2, ...o }); },
     line(a, b, col, w, o = {}) {
-      if (lod) return;                                       // far zoom: thin trim lines are sub-pixel anyway
+      if (lod && !o.keep) return;                                     // far zoom: thin trim lines are sub-pixel anyway
       items.push({ L: o.layer ?? 2, d: depth([a, b]) + (o.bias || 0), draw() {
         const A = P(...a), B = P(...b); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineCap = 'round';
         ctx.beginPath(); ctx.moveTo(A[0], A[1]); ctx.lineTo(B[0], B[1]); ctx.stroke(); ctx.lineCap = 'butt';
@@ -2402,6 +2483,30 @@ function rig(gx, gy, t) {
       ctx.lineTo(c[0] - (a[0] - c[0]) + (b[0] - c[0]), c[1] - (a[1] - c[1]) + (b[1] - c[1]) + 1);
       ctx.closePath(); ctx.fill();
     },
+    // a round thing seen the same from every side (heads, hands, lamps); cap: 'hair' | 'helmet' | 'full' (full-face with a visor) | 'cap'
+    ball(c, r, col, o = {}) {
+      items.push({ L: o.layer ?? 2, d: depth([c]) + (o.bias || 0), draw() {
+        const S = P(...c), F = P(c[0] + 1, c[1], c[2]), fl = Math.hypot(F[0] - S[0], F[1] - S[1]) || 1, fx = (F[0] - S[0]) / fl, fy = (F[1] - S[1]) / fl;
+        ctx.fillStyle = col; ctx.beginPath(); ctx.arc(S[0], S[1], r, 0, 7); ctx.fill();
+        if (o.shade !== false) { ctx.fillStyle = 'rgba(0,0,0,0.16)'; ctx.beginPath(); ctx.arc(S[0], S[1], r, -0.4, Math.PI - 0.4); ctx.arc(S[0] - r * 0.18, S[1] - r * 0.25, r * 0.86, Math.PI - 0.4, -0.4, true); ctx.fill(); }
+        if (o.cap) {
+          const cc = o.capCol || '#2b2b30';
+          ctx.fillStyle = cc; ctx.beginPath();
+          if (o.cap === 'full') { ctx.arc(S[0], S[1] - r * 0.05, r * 1.16, 0, 7); ctx.fill(); ctx.fillStyle = 'rgba(255,255,255,0.22)'; ctx.beginPath(); ctx.arc(S[0] - fx * r * 0.3, S[1] - r * 0.55, r * 0.38, 0, 7); ctx.fill(); ctx.fillStyle = o.visor || '#1b2229'; ctx.beginPath(); ctx.ellipse(S[0] + fx * r * 0.62, S[1] - r * 0.1, r * 0.5, r * 0.36, 0, 0, 7); ctx.fill(); }
+          else if (o.cap === 'helmet') { ctx.arc(S[0], S[1] - r * 0.12, r * 1.14, Math.PI * 1.02, Math.PI * 1.98); ctx.closePath(); ctx.fill(); ctx.fillRect(S[0] - r * 1.1, S[1] - r * 0.2, r * 2.2, r * 0.22); ctx.fillStyle = 'rgba(255,255,255,0.28)'; ctx.fillRect(S[0] - r * 0.7, S[1] - r * 0.95, r * 1.2, r * 0.14); }
+          else if (o.cap === 'cap') { ctx.arc(S[0], S[1] - r * 0.15, r * 1.04, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.beginPath(); ctx.ellipse(S[0] + fx * r * 0.9, S[1] - r * 0.25, r * 0.7, r * 0.2, 0, 0, 7); ctx.fill(); }
+          else { ctx.arc(S[0] - fx * r * 0.15, S[1] - r * 0.12, r * 1.05, Math.PI * 0.95 + (fx < 0 ? -0.5 : 0), Math.PI * 2.05 + (fx > 0 ? 0.5 : 0)); ctx.closePath(); ctx.fill(); if (o.long) { ctx.beginPath(); ctx.ellipse(S[0] - fx * r * 0.75, S[1] + r * 0.45, r * 0.45, r * 0.95, 0, 0, 7); ctx.fill(); } }
+        }
+      } });
+    },
+    // a thin ring standing on its edge across y (bicycle wheels): tyre, spokes turning, hub
+    ring(x, y, r, col, w, spokes = 0, spin = 0) {
+      const pts = Array.from({ length: 20 }, (_, k) => { const a = (k / 20) * Math.PI * 2; return [x + r * Math.cos(a), y, r + r * Math.sin(a)]; });
+      items.push({ L: 2, d: depth([[x, y, r]]) - 0.4, draw() {
+        const S = pts.map((p) => P(...p)); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); S.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.stroke();
+        if (!lod && spokes) { const C = P(x, y, r); ctx.strokeStyle = 'rgba(180,184,190,0.75)'; ctx.lineWidth = 0.12; ctx.beginPath(); for (let k = 0; k < spokes; k++) { const a = spin + (k / spokes) * Math.PI * 2, Q = P(x + r * 0.92 * Math.cos(a), y, r + r * 0.92 * Math.sin(a)); ctx.moveTo(C[0], C[1]); ctx.lineTo(Q[0], Q[1]); } ctx.stroke(); ctx.fillStyle = '#8a8d92'; ctx.beginPath(); ctx.arc(C[0], C[1], 0.35, 0, 7); ctx.fill(); }
+      } });
+    },
     draw() { items.sort((p, q) => p.L - q.L || p.d - q.d); for (const it of items) it.draw(); },
   };
   return R;
@@ -2425,6 +2530,698 @@ function lightBar(R, x, z, half, cols, len = 2) {
     if (lit) { const q = R.P(x, (y0 + y1) / 2, z + 1.1); lights.push({ glow: true, x: q[0], y: q[1], r: 9, col: c === '#2f6fff' ? '80,130,255' : c === '#ff9a1f' ? '255,165,30' : '255,60,50', a: 0.8 }); }
   });
 }
+
+// ---------- people on the rig: riders on bikes, motorbikes and scooters ----------
+// Proportions in model pixels (about 5 px to the metre, people drawn a little larger so they read): thigh 3.1, shin 3.1,
+// hip to shoulder 4.2, upper arm 2.2, forearm 2.1, head radius 1.1. Limbs are found with two-bone IK in 3D.
+const SKINS = ['#f1c9a5', '#e0b48a', '#c68c5e', '#8d5a3b', '#5c3a26'];
+const TOPS = ['#2f4f7a', '#c0392b', '#3d6b4f', '#e8e4da', '#f2c94c', '#6b4f8a', '#1e1f22', '#d9773a', '#5a7f98'];
+const BOTTOMS = ['#2e3a55', '#1e1f22', '#4a4d53', '#6b5a48', '#3b4f6b', '#c9b78f'];
+const HAIRS = ['#2a211b', '#5a3d22', '#8a6a3a', '#d8b46a', '#a3402a', '#9a9aa0'];
+const pick = (arr, s) => arr[Math.floor(Math.abs(s) * 997) % arr.length];
+function ik(A, B, a, b, bend) {
+  const d = [B[0] - A[0], B[1] - A[1], B[2] - A[2]], L0 = Math.hypot(...d) || 1, L = Math.min(L0, a + b - 0.01), u = d.map((c) => c / L0);
+  const along = (a * a - b * b + L * L) / (2 * L), h = Math.sqrt(Math.max(0, a * a - along * along));
+  const k = bend[0] * u[0] + bend[1] * u[1] + bend[2] * u[2], n0 = [bend[0] - k * u[0], bend[1] - k * u[1], bend[2] - k * u[2]], nl = Math.hypot(...n0) || 1;
+  return [A[0] + u[0] * along + n0[0] / nl * h, A[1] + u[1] * along + n0[1] / nl * h, A[2] + u[2] * along + n0[2] / nl * h];
+}
+function looks(seed) {
+  return { skin: pick(SKINS, seed * 1.3), top: pick(TOPS, seed * 2.1), bottom: pick(BOTTOMS, seed * 3.7), hair: pick(HAIRS, seed * 5.3), long: Math.floor(seed * 7) % 3 === 0, shoe: Math.floor(seed * 11) % 2 ? '#1e1f22' : '#e8e4da' };
+}
+// hip, shoulder: centre points; feet, hands: [left (-y), right (+y)] targets; head: { cap, capCol, visor }
+function person(R, P, c) {
+  const { hip, sh } = P, k = { keep: true }, hw = 0.62, sw = 1.05;
+  const side = (s) => (s < 0 ? -1 : 1);
+  for (const s of [-1, 1]) {
+    // legs: thigh and shin in trouser colour, a shoe pointing forward
+    const H = [hip[0], hip[1] + s * hw, hip[2]], F = P.feet[s < 0 ? 0 : 1], K = ik(H, F, 3.1, 3.1, P.knee || [1, 0, 0.2]);
+    R.line(H, K, c.bottom, 1.25, k); R.line(K, F, shade(c.bottom, -0.05), 1.05, k);
+    R.line([F[0] - 0.2, F[1], F[2] - 0.15], [F[0] + 0.75, F[1], F[2] - 0.3], c.shoe, 0.8, { keep: true, bias: 0.01 });
+    // arms: sleeve, forearm in skin (or sleeve colour when it is cold), hand
+    const S = [sh[0], sh[1] + s * sw, sh[2] - 0.2], Hd = P.hands[s < 0 ? 0 : 1], E = ik(S, Hd, 2.2, 2.1, P.elbow || [-0.4, side(s) * 0.5, -1]);
+    R.line(S, E, c.top, 0.95, k); R.line(E, Hd, P.sleeves ? c.top : c.skin, 0.75, k);
+    R.ball(Hd, 0.42, P.gloves || c.skin, { shade: false, bias: 0.02 });
+  }
+  // pelvis, torso (a tapered block of thick strokes), shoulders, neck, head
+  R.line([hip[0], hip[1] - hw, hip[2]], [hip[0], hip[1] + hw, hip[2]], c.bottom, 1.5, k);
+  const mid = [(hip[0] + sh[0]) / 2, 0, (hip[2] + sh[2]) / 2];
+  R.line([hip[0], 0, hip[2] + 0.3], mid, c.top, 2.3, { keep: true, bias: 0.02 });
+  R.line(mid, [sh[0], 0, sh[2] - 0.3], c.top, 2.6, { keep: true, bias: 0.02 });
+  R.line([sh[0], -sw, sh[2] - 0.2], [sh[0], sw, sh[2] - 0.2], c.top, 1.3, { keep: true, bias: 0.03 });
+  if (P.pack) R.box(sh[0] - 2.1, sh[0] - 0.9, -1, 1, sh[2] - 3.4, sh[2] - 0.6, P.pack, { layer: 2, bias: -0.05 });
+  const lean = P.lean || 0, head = [sh[0] + 0.35 + lean, 0, sh[2] + 1.45];
+  R.line([sh[0], 0, sh[2]], [head[0] - 0.1, 0, head[2] - 0.8], c.skin, 0.7, k);
+  R.ball(head, 1.1, c.skin, { bias: 0.05, cap: P.head?.cap || 'hair', capCol: P.head?.capCol || c.hair, visor: P.head?.visor, long: c.long && !P.head?.cap });
+}
+// pedal stroke: crank angle from speed and seed, feet on the pedals at either side of the bottom bracket
+const crank = (t, k = 7) => time * (sim.speed ? k : 0) * (t.v ?? 1) + (t.seed || 0) * 3;
+function bikeShadow(R, len, wid) { R.shadow(len, wid); }
+
+const TWO_WHEELS = {
+  // bicycles: 0 a Dutch-style city bike (step-through, mudguards, rack and basket, upright rider),
+  // 1 an e-bike (battery on the down tube, hub motor, a pannier), 2 a racer (drop bars, skinny tyres, the rider tucked low)
+  bike(gx, gy, t) {
+    const R = rig(gx, gy, t), v = t.variant || 0, c = looks(t.seed || 1), frame = t.col && t.col[0] === '#' ? t.col : pick(['#2f6fb0', '#1e1f22', '#c0392b', '#3d6b4f', '#e8e4da'], t.seed);
+    const r = v === 2 ? 2.25 : 2.35, xr = -3.6, xf = 3.7, BB = [-0.4, 0, 2.0], tw = v === 2 ? 0.32 : 0.45;
+    R.shadow(5.6, 1.2);
+    const spin = -crank(t, 6) * 1.6;
+    for (const x of [xr, xf]) R.ring(x, 0, r, '#1b1c1f', tw, v === 2 ? 0 : 14, spin);
+    const seatTop = v === 2 ? [-1.5, 0, 6.3] : [-1.6, 0, 6.0], head = v === 2 ? [2.6, 0, 5.9] : [2.5, 0, 6.3], headLo = [2.85, 0, 4.6];
+    const T = (a, b, w = 0.42, col = frame) => R.line(a, b, col, w, { keep: true });
+    T([xr, 0, r], BB); T([xr, 0, r], [seatTop[0] + 0.15, 0, seatTop[2] - 0.6], 0.34);                         // chain and seat stays
+    T(BB, [seatTop[0] + 0.1, 0, seatTop[2] - 0.4], 0.5);                                                      // seat tube
+    if (v === 0) T(headLo, [BB[0] + 0.6, 0, BB[2] + 0.9], 0.6), T([BB[0] + 0.6, 0, BB[2] + 0.9], BB, 0.6);     // low step-through tube
+    else { T(BB, headLo, v === 1 ? 0.75 : 0.5); T([seatTop[0] + 0.1, 0, seatTop[2] - 0.6], head, 0.45); }     // diamond frame
+    T(headLo, head, 0.55); T(headLo, [xf, 0, r], 0.4, v === 2 ? frame : '#8a8d92');                           // head tube, fork
+    R.line([seatTop[0] + 0.1, 0, seatTop[2] - 0.4], seatTop, '#8a8d92', 0.3, { keep: true });                  // seat post and saddle
+    R.line([seatTop[0] - 0.8, 0, seatTop[2]], [seatTop[0] + 0.6, 0, seatTop[2] + 0.1], '#1e1f22', 0.55, { keep: true, bias: 0.02 });
+    // handlebars: swept city bars, flat e-bike bars, or drops
+    const stem = v === 2 ? [3.05, 0, 6.4] : [2.35, 0, 7.2]; T(head, stem, 0.35, '#8a8d92');
+    const grips = v === 2 ? [[3.3, -1.0, 5.6], [3.3, 1.0, 5.6]] : v === 1 ? [[2.2, -1.5, 7.2], [2.2, 1.5, 7.2]] : [[1.5, -1.5, 7.4], [1.5, 1.5, 7.4]];
+    R.line([stem[0], -1.0, stem[2]], [stem[0], 1.0, stem[2]], '#2b2b30', 0.32, { keep: true });
+    for (const g of grips) R.line([stem[0], Math.sign(g[1]) * 1.0, stem[2]], g, '#2b2b30', 0.32, { keep: true });
+    // chainring and pedals turning
+    const a = crank(t, 6), ped = (s) => [BB[0] + 1.15 * Math.cos(a + (s > 0 ? 0 : Math.PI)), s * 0.85, BB[2] + 1.15 * Math.sin(a + (s > 0 ? 0 : Math.PI))];
+    R.ball([BB[0], 0.35, BB[2]], 0.75, '#6b6f76', { shade: false });
+    for (const s of [-1, 1]) { const p = ped(s); R.line([BB[0], s * 0.4, BB[2]], p, '#55585e', 0.28, { keep: true }); }
+    if (v !== 2) {
+      // mudguards over both wheels, a chain guard and a rear rack; the city bike carries a basket, the e-bike a pannier
+      for (const x of [xr, xf]) { const arc = Array.from({ length: 7 }, (_, k2) => { const an = Math.PI * (0.15 + k2 * 0.12) * (x > 0 ? 1 : -1) + (x > 0 ? 0 : Math.PI); return [x + (r + 0.3) * Math.cos(an), 0, r + (r + 0.3) * Math.sin(an)]; }); for (let k2 = 0; k2 < 6; k2++) R.line(arc[k2], arc[k2 + 1], shade(frame, -0.15), 0.4); }
+      R.line([xr - 0.3, 0, r + 2.5], [seatTop[0] - 0.4, 0, seatTop[2] - 1.0], '#3a3d42', 0.5, { keep: true });
+      R.line([xr, 0, r], [xr - 0.3, 0, r + 2.5], '#3a3d42', 0.22);
+      R.line([BB[0] - 0.2, 0.5, BB[2] + 0.4], [xr + 0.6, 0.5, r + 0.3], v === 0 ? '#1e1f22' : frame, 0.5);
+      if (v === 0) R.box(2.6, 4.4, -1.0, 1.0, 5.2, 6.7, '#8b5a2b', { layer: 2, bias: 0.1 });
+      else { R.box(xr - 1.2, xr + 1.6, 0.6, 1.3, r + 0.4, r + 2.4, '#2b2d31', { layer: 2 }); R.box(BB[0] + 0.7, BB[0] + 2.2, -0.45, 0.45, BB[2] + 0.9, BB[2] + 1.6, '#3a3d42', { layer: 2, bias: 0.05 }); R.ball([xr, 0.3, r], 0.6, '#3a3d42', { shade: false }); }
+    }
+    // the rider
+    const hip = v === 2 ? [-1.3, 0, 6.9] : [-1.55, 0, 6.7], sh = v === 2 ? [1.6, 0, 9.0] : v === 1 ? [-0.5, 0, 10.7] : [-1.0, 0, 10.8];
+    person(R, { hip, sh, feet: [ped(-1), ped(1)], hands: grips, knee: [1, 0, 0.6], lean: v === 2 ? 0.4 : 0, sleeves: v === 2, pack: Math.floor((t.seed || 0) * 5) % 4 === 0 ? '#3a4a5a' : null,
+      head: v === 2 || Math.floor((t.seed || 0) * 9) % 3 === 0 ? { cap: 'helmet', capCol: pick(['#e05a5a', '#2f6fb0', '#f2c94c', '#3fa77c', '#1e1f22', '#e8e4da'], t.seed * 4) } : null }, v === 2 ? { ...c, top: frame, bottom: '#1e1f22' } : c);
+    // lights: a white front lamp and a red rear light
+    R.box(xf - 0.1, xf + 0.4, -0.25, 0.25, 5.0, 5.4, '#e8e6dc', { layer: 2, flat: true });
+    R.box(xr - 1.0, xr - 0.7, -0.2, 0.2, r + 2.0, r + 2.4, '#c0392b', { layer: 2, flat: true });
+    R.draw();
+    if (night()) { glow(R.P(xf + 0.3, 0, 5.2), 6, LIGHT.head, 0.85); glow(R.P(xr - 0.9, 0, r + 2.2), 3, LIGHT.tail, 0.9); }
+  },
+  // a motorbike: a naked roadster with a tank, a twin-cylinder engine, an upswept silencer, upside-down forks and a round
+  // headlamp; the rider in leathers and a full-face helmet leans into the bars
+  moto(gx, gy, t) {
+    const R = rig(gx, gy, t), col = t.col && t.col[0] === '#' ? t.col : '#c0392b', c = looks(t.seed || 2), dk = '#1e1f22', CHR = '#c9ccd1';
+    const xr = -4.4, xf = 4.6, rr = 2.35;
+    R.shadow(6.8, 1.6);
+    for (const x of [xr, xf]) R.wheel(x, 0.001, rr, 1.1, { rim: '#2b2d31' });
+    R.wheel(xr, -0.001, rr, 1.1);
+    // swingarm, frame spars and the engine block with its cylinder fins
+    R.box(xr, -0.6, -0.55, 0.55, rr - 0.25, rr + 0.35, '#3a3d42', { layer: 1 });
+    R.box(-1.6, 1.8, -1.0, 1.0, 1.6, 4.6, '#4a4d53', { layer: 1 });
+    for (let k = 0; k < 5; k++) R.line([0.1 + k * 0.35, 1.03, 3.1], [0.1 + k * 0.35, 1.03, 4.5], '#8a8d92', 0.18);
+    R.box(-1.2, 0.8, -1.05, 1.05, 1.4, 2.0, '#2b2d31', { layer: 1 });
+    // fuel tank, seat and tail unit as one shaped profile
+    const body = [[-5.0, 6.6], [-4.4, 5.6], [-1.6, 5.4], [0.1, 5.2], [2.6, 5.4], [3.1, 6.8], [2.2, 7.6], [0.2, 7.4], [-0.6, 6.4], [-3.0, 6.4]];
+    R.extrude(body, -1.1, 1.1, col, { edgeCol: (i) => (i === 8 || i === 9 ? dk : null) });
+    R.side(-3.6, -0.7, 6.3, 6.5, 1.12, dk, { flat: true });
+    R.side(0.4, 2.2, 6.0, 6.5, 1.12, shade(col, 0.25), { flat: true });                              // tank stripe
+    // exhaust: header down past the engine, an upswept silencer by the rear wheel
+    R.line([1.4, 0.9, 3.0], [-0.8, 1.2, 1.4], CHR, 0.55); R.line([-0.8, 1.2, 1.4], [-2.6, 1.3, 2.6], CHR, 0.55);
+    R.box(-5.0, -2.4, 1.0, 1.7, 2.4, 3.6, '#55585e', { layer: 2, bias: 0.05 }); R.end(-5.02, 1.1, 1.6, 2.5, 3.5, '#1e1f22', { flat: true, bias: 0.06 });
+    // forks, yoke, bars, mirrors and the headlamp
+    for (const s of [-1, 1]) R.line([3.0, s * 0.8, 7.2], [xf, s * 0.8, rr], s > 0 ? '#d4a017' : '#8a8d92', 0.6, { keep: true });
+    R.box(xf - 1.2, xf + 1.1, -0.8, 0.8, rr + 1.6, rr + 1.9, dk, { layer: 2 });                    // front mudguard
+    const bars = [[2.4, -2.0, 8.2], [2.4, 2.0, 8.2]];
+    R.line(bars[0], bars[1], '#2b2b30', 0.4, { keep: true });
+    for (const s of [-1, 1]) { R.line([2.5, s * 1.6, 8.2], [2.3, s * 1.9, 9.6], '#2b2b30', 0.18); R.ball([2.3, s * 2.0, 9.7], 0.35, '#2b2b30', { shade: false }); }
+    R.ball([3.7, 0, 6.9], 0.95, '#e8e6dc', { bias: 0.2 }); R.end(4.4, -0.45, 0.45, 6.4, 7.3, '#fff6d8', { flat: true, bias: 0.3 });
+    R.box(-5.4, -4.9, -0.5, 0.5, 6.0, 6.5, '#c0392b', { layer: 2, flat: true });                  // tail light
+    // the rider: knees on the tank, feet on the pegs, hands on the bars, a full-face helmet
+    const helm = pick(['#1e1f22', '#e8e4da', '#c0392b', '#2f6fb0', '#f2c94c'], t.seed * 1.9);
+    person(R, { hip: [-1.4, 0, 7.4], sh: [1.0, 0, 10.9], feet: [[-0.9, -1.4, 3.6], [-0.9, 1.4, 3.6]], hands: bars, knee: [1, 0, 0.4], gloves: '#1e1f22', sleeves: true,
+      head: { cap: 'full', capCol: helm, visor: '#1b2229' } }, { ...c, top: Math.floor(t.seed * 3) % 2 ? '#1e1f22' : '#4a3426', bottom: '#2b2d31', shoe: '#1e1f22' });
+    R.draw();
+    exhaust(R.P, -5.2, 1.35, 3.0, t, 0.08);
+    if (night()) { glow(R.P(4.5, 0, 6.9), 10, LIGHT.head, 0.8); glow(R.P(-5.3, 0, 6.2), 4, LIGHT.tail, 0.9); }
+  },
+  // a fuel scooter in the Italian style: small wheels, a step-through floorboard, a leg shield, a rounded rear cowl over the
+  // engine, a chrome-trimmed headset; the rider sits upright in an open-face helmet
+  vespa(gx, gy, t) {
+    const R = rig(gx, gy, t), col = t.col && t.col[0] === '#' ? t.col : pick(['#9fd3c7', '#e8e4da', '#c0392b', '#f2c94c', '#5b8def', '#2b2d31'], t.seed), c = looks(t.seed || 3), CHR = '#c9ccd1';
+    const xr = -3.5, xf = 3.6, rr = 1.55;
+    R.shadow(5.4, 1.5);
+    for (const x of [xr, xf]) R.wheel(x, 0.001, rr, 0.9, { rim: '#d9dbde' });
+    // floorboard, rear cowl over the engine (a rounded profile), seat on top
+    R.box(-1.2, 2.6, -1.3, 1.3, 1.5, 2.1, shade(col, -0.05));
+    R.side(-1.0, 2.4, 1.6, 2.0, 1.31, '#2b2d31', { flat: true });
+    const cowl = [[-5.0, 3.6], [-4.6, 2.6], [-3.8, 2.1], [-1.2, 2.0], [-0.8, 3.4], [-1.0, 5.0], [-2.2, 5.3], [-4.0, 5.1], [-4.8, 4.6]];
+    R.extrude(cowl, -1.6, 1.6, col);
+    R.line([-4.6, 1.62, 3.6], [-1.2, 1.62, 3.6], CHR, 0.18);
+    R.box(-4.2, -0.9, -1.0, 1.0, 5.2, 5.9, '#5a3d22', { layer: 2 });                                // seat
+    // leg shield and the front: column, mudguard, headset with the headlamp and a little badge
+    const shield = [[2.4, 2.0], [3.0, 2.0], [3.4, 6.6], [2.6, 7.0], [2.2, 6.4]];
+    R.extrude(shield, -1.7, 1.7, col);
+    R.line([3.1, 0, 6.8], [xf, 0, rr], '#55585e', 0.5, { keep: true });
+    R.box(xf - 1.1, xf + 0.9, -0.8, 0.8, rr + 0.9, rr + 1.4, col, { layer: 2 });
+    R.box(2.4, 3.6, -1.1, 1.1, 7.4, 8.4, col, { layer: 2 });
+    const bars = [[2.7, -2.0, 8.1], [2.7, 2.0, 8.1]]; R.line(bars[0], bars[1], CHR, 0.4, { keep: true });
+    R.end(3.62, -0.5, 0.5, 7.5, 8.3, '#fff6d8', { flat: true, bias: 0.2 });
+    R.end(3.43, -0.35, 0.35, 5.0, 5.4, CHR, { flat: true, bias: 0.2 });
+    R.box(-5.2, -4.9, -0.5, 0.5, 4.2, 4.7, '#c0392b', { layer: 2, flat: true });
+    person(R, { hip: [-2.4, 0, 6.5], sh: [-1.9, 0, 10.6], feet: [[1.2, -0.85, 2.15], [1.2, 0.85, 2.15]], hands: bars, knee: [1, 0, 0.5],
+      head: { cap: 'helmet', capCol: pick(['#e8e4da', '#1e1f22', '#c0392b', '#9fd3c7'], t.seed * 2.3) } }, c);
+    R.draw();
+    exhaust(R.P, -4.6, 1.1, 2.4, t, 0.05);
+    if (night()) { glow(R.P(3.7, 0, 7.9), 9, LIGHT.head, 0.8); glow(R.P(-5.1, 0, 4.4), 3, LIGHT.tail, 0.9); }
+  },
+  // an electric kick scooter (shared-fleet style): a low deck, small solid wheels, a tall stem with a display;
+  // the rider stands with one foot ahead of the other
+  escooter(gx, gy, t) {
+    const R = rig(gx, gy, t), c = looks(t.seed || 4), fleet = pick(['#2fb36a', '#f26b3a', '#1e1f22', '#8a5cf0'], t.seed * 1.1);
+    const xr = -3.1, xf = 3.3, rr = 0.95;
+    R.shadow(4.4, 1.0);
+    for (const x of [xr, xf]) R.wheel(x, 0.001, rr, 0.6, { rim: '#55585e' });
+    R.box(-2.8, 2.4, -0.7, 0.7, 0.9, 1.45, '#2b2d31');                                              // deck
+    R.side(-2.6, 2.2, 1.0, 1.4, 0.71, fleet, { flat: true });
+    R.line([2.4, 0, 1.3], [xf, 0, rr], '#2b2d31', 0.45, { keep: true });
+    R.line([-2.6, 0, 1.4], [xr - 0.3, 0, rr + 1.1], fleet, 0.5, { keep: true });                    // rear guard
+    R.line([3.2, 0, 1.6], [2.7, 0, 8.6], fleet, 0.55, { keep: true });                               // stem
+    R.box(2.55, 3.05, -0.4, 0.4, 7.7, 8.1, '#1e1f22', { layer: 2, bias: 0.1 });                      // display
+    const bars = [[2.7, -1.7, 8.6], [2.7, 1.7, 8.6]]; R.line(bars[0], bars[1], '#2b2d31', 0.38, { keep: true });
+    R.end(3.25, -0.25, 0.25, 6.2, 6.6, '#fff6d8', { flat: true, bias: 0.2 });
+    person(R, { hip: [-0.5, 0, 7.4], sh: [0.0, 0, 11.6], feet: [[0.9, -0.3, 1.55], [-1.3, 0.3, 1.55]], hands: bars, knee: [1, 0, 0.1] }, c);
+    R.draw();
+    if (night()) { glow(R.P(3.3, 0, 6.4), 6, LIGHT.head, 0.8); glow(R.P(-3.3, 0, 2.2), 3, LIGHT.tail, 0.9); }
+  },
+};
+
+// ---------- animals on the rig ----------
+// A four-legged body from overlapping shaded balls (rump, barrel, chest), legs with a joint that walk in a diagonal gait,
+// a neck up to the head with a muzzle, eyes, ears, horns and a tail. Sizes in model pixels, x = forward.
+// o: { len, hgt (withers), r (barrel radius), col, belly, legCol, hoof, ph (gait phase), walk (0..1), graze (0..1),
+//      head (radius), muzzle, ears, horns, beard, mane, tail, patches: [[x, z, r, col]], harness }
+function quadruped(R0, o) {
+  const ox = o.x || 0, oy = o.y || 0, sh3 = (p) => [p[0] + ox, p[1] + oy, p[2]];
+  const R = ox || oy ? { line: (a, b, ...r) => R0.line(sh3(a), sh3(b), ...r), ball: (c, ...r) => R0.ball(sh3(c), ...r) } : R0;
+  const L = o.len / 2, h = o.hgt, r = o.r, col = o.col, k = { keep: true }, lw = o.leg || Math.max(0.45, r * 0.32);
+  const sw = (s) => Math.sin(o.ph + s) * 0.55 * (o.walk ?? 1);                       // leg swing
+  const bob = Math.abs(Math.cos(o.ph)) * 0.18 * (o.walk ?? 1);
+  // legs: hind pair at -L, front pair at +L; diagonal pairs move together; far legs darker
+  const legs = [[-L * 0.82, -1, 0], [-L * 0.82, 1, Math.PI], [L * 0.8, -1, Math.PI], [L * 0.8, 1, 0]];
+  for (const [x, s, p] of legs) {
+    const yy = s * r * 0.55, top = [x, yy, h - r * 0.4 + bob], a = sw(p) * (o.len * 0.14), foot = [x + a, yy, 0.25];
+    const knee = x < 0 ? [x - o.len * 0.06 + a * 0.4, yy, h * 0.48] : [x + a * 0.6 + o.len * 0.02, yy, h * 0.42];
+    const lc = s < 0 ? shade(o.legCol || col, -0.25) : (o.legCol || col);
+    R.line(top, knee, lc, lw * 1.25, k); R.line(knee, foot, lc, lw, k);
+    R.line([foot[0] - 0.15, yy, 0.2], [foot[0] + 0.3, yy, 0.2], o.hoof || '#2b2622', lw * 1.1, { keep: true, bias: 0.01 });
+  }
+  // body: rump, barrel, chest (shaded balls), belly underside, patches
+  const z0 = h + bob;
+  R.ball([-L * 0.72, 0, z0], r * 0.98, col, { bias: 0.1 });
+  R.ball([-L * 0.2, 0, z0 - r * 0.08], r * 1.04, col, { bias: 0.11 });
+  R.ball([L * 0.35, 0, z0 - r * 0.05], r * 1.0, col, { bias: 0.12 });
+  R.ball([L * 0.78, 0, z0 + r * 0.05], r * 0.9, col, { bias: 0.13 });
+  if (o.belly) R.ball([0, r * 0.25, z0 - r * 0.62], r * 0.6, o.belly, { bias: 0.14, shade: false });
+  for (const [px, pz, pr, pc] of o.patches || []) R.ball([px, r * 0.6, z0 + pz], pr, pc, { bias: 0.15, shade: false });
+  if (o.saddle) R.ball([-L * 0.1, r * 0.2, z0 + r * 0.55], r * 0.75, o.saddle, { bias: 0.16, shade: false });
+  // tail: hangs and swishes
+  const sv = Math.sin(time * 4 + o.ph * 0.7) * 0.6, tb = [-L - r * 0.65, 0, z0 + r * 0.3];
+  if (o.tail === 'up') R.line(tb, [tb[0] - 0.5, 0.2, tb[2] + 1.0 + Math.abs(sv) * 0.3], col, lw * 0.9, k);
+  else { const tm = [tb[0] - 0.5, sv * 0.4, tb[2] - h * 0.35], te = [tb[0] - 0.4 + sv * 0.3, sv, tb[2] - h * 0.6]; R.line(tb, tm, o.tailCol || col, lw * 0.7, k); R.line(tm, te, o.tailCol || col, lw * 0.6, k); if (o.tailTuft) R.ball(te, lw * 0.9, o.tailTuft, { shade: false }); }
+  // neck and head: up when walking, down to the grass when grazing
+  const g = o.graze || 0, nb = [L * 0.95, 0, z0 + r * 0.25];
+  const hd = [L + o.len * 0.22 + g * o.len * 0.06, 0, (z0 + r * 1.15) * (1 - g) + (o.head * 1.1) * g];
+  R.line(nb, [(nb[0] + hd[0]) / 2, 0, (nb[2] + hd[2]) / 2 + (1 - g) * 0.3], col, r * 1.05, k);
+  R.line([(nb[0] + hd[0]) / 2, 0, (nb[2] + hd[2]) / 2], hd, col, r * 0.8, k);
+  if (o.mane) R.line([nb[0] - 0.3, 0, nb[2] + r * 0.7], [hd[0] - o.head * 0.8, 0, hd[2] + o.head * 0.6], o.mane, lw * 0.9, { keep: true, bias: 0.3 });
+  R.ball(hd, o.head, col, { bias: 0.4 });
+  const mz = [hd[0] + o.head * 0.95, 0.05, hd[2] - o.head * (0.35 + g * 0.3)];
+  R.ball(mz, o.head * 0.66, o.muzzle || col, { bias: 0.45 });
+  R.ball([mz[0] + o.head * 0.45, o.head * 0.25, mz[2] - 0.05], o.head * 0.12, '#2b2622', { bias: 0.5, shade: false });   // nostril
+  R.ball([hd[0] + o.head * 0.3, o.head * 0.72, hd[2] + o.head * 0.25], o.head * 0.16, '#1e1f22', { bias: 0.5, shade: false });   // eye
+  const ear = Math.sin(time * 2 + o.ph) * 0.2;
+  for (const s of [-1, 1]) {
+    const eb = [hd[0] - o.head * 0.35, s * o.head * 0.55, hd[2] + o.head * 0.6];
+    const el = o.ears || 1, droop = o.droop ? -1 : 1;
+    R.line(eb, [eb[0] - el * 0.5, s * (o.head * 0.6 + el * 0.5), eb[2] + droop * el * (0.8 + ear)], s < 0 ? shade(o.earCol || col, -0.2) : (o.earCol || col), o.head * 0.42, { keep: true, bias: 0.42 + s * 0.1 });
+    if (o.horns) { const h1 = [eb[0] - 0.2, s * 0.35, eb[2] + o.horns * 0.55], h2 = [eb[0] - o.horns * 0.75, s * 0.45, eb[2] + o.horns * 0.65]; R.line([eb[0] + 0.15, s * 0.3, eb[2]], h1, o.hornCol || '#8a7a62', o.head * 0.28, { keep: true, bias: 0.6 }); R.line(h1, h2, o.hornCol || '#8a7a62', o.head * 0.2, { keep: true, bias: 0.6 }); }
+  }
+  if (o.beard) R.line([mz[0] - 0.2, 0, mz[2] - o.head * 0.5], [mz[0] - 0.4, 0, mz[2] - o.head * 0.5 - o.beard], shade(col, -0.2), o.head * 0.3, { keep: true, bias: 0.5 });
+  if (o.blaze) R.line([hd[0] + o.head * 0.4, o.head * 0.4, hd[2] + o.head * 0.5], [mz[0] + o.head * 0.4, o.head * 0.4, mz[2] + o.head * 0.2], o.blaze, o.head * 0.3, { keep: true, bias: 0.55 });
+  return { head: sh3(hd), chest: sh3([L * 0.9, 0, z0]), withers: sh3([L * 0.6, 0, z0 + r * 0.9]) };
+}
+const GOATS = [['#f1ece2', '#c9b59a'], ['#8a6a4a', '#5a4430'], ['#3a3330', '#1e1a18'], ['#d9c3a0', '#a8875e']];
+const ANIMALS = {
+  // goats on the pavement: four coats, horns, a beard, a perky tail, and every so often a stop to nibble the ground
+  goat(gx, gy, t) {
+    const R = rig(gx, gy, t), kind = Math.floor(t.seed || 0) % 4, [col, patch] = GOATS[kind], graze = Math.max(0, Math.sin(time * 1.3 + (t.seed || 0)) - 0.6) * 2.5;
+    R.shadow(3.4, 1.4);
+    quadruped(R, { len: 5.6, hgt: 4.0, r: 1.35, col, belly: shade(col, 0.08), patches: [[-1.2, 0.35, 0.8, patch]], legCol: shade(col, -0.05), ph: time * 8 * (graze ? 0 : 1) + (t.seed || 0), walk: graze ? 0 : 1, graze: Math.min(1, graze),
+      head: 0.75, muzzle: shade(col, -0.08), ears: 0.9, droop: kind === 1 || kind === 3, horns: kind === 2 ? 0 : 1.4, beard: 0.9, tail: 'up' });
+    R.draw();
+    if (!graze) footDust(...R.P(0, 0, 0), 0.03);
+    if (graze > 0.5 && Math.random() < 0.02) { const m = R.P(4.4, 0, 0.4); particles.push({ x: m[0], y: m[1], vx: (Math.random() - 0.5) * 0.4, vy: -0.2, life: 0.5, col: '#9db36a', kind: 'dot', g: 0.02 }); }
+  },
+  // a donkey pulling a two-wheeled market cart with oranges and melons, a driver in a headscarf on the front plank
+  cart(gx, gy, t) {
+    const R = rig(gx, gy, t), W0 = '#7a5230', W1 = '#5a3a1e', c = looks(t.seed || 5);
+    R.shadow(10, 3.6);
+    // cart: a plank bed with slatted sides, a big spoked wheel each side on one axle, shafts forward to the donkey
+    const cx0 = -14, cx1 = -5.5;
+    for (const s of [-1, 1]) R.ring(-9.8, s * 3.6, 2.6, '#4a2f18', 0.55, 10, -crank(t, 3));
+    R.line([-9.8, -3.6, 2.6], [-9.8, 3.6, 2.6], W1, 0.4);
+    R.box(cx0, cx1, -3.0, 3.0, 2.8, 3.4, W0);
+    for (const s of [-1, 1]) { R.box(cx0, cx1, s * 3.0 - 0.15, s * 3.0 + 0.15, 3.4, 5.2, W0, { layer: 1 }); for (let x = cx0 + 1.6; x < cx1; x += 1.6) R.line([x, s * 3.16, 3.4], [x, s * 3.16, 5.2], W1, 0.25); }
+    R.box(cx0 - 0.15, cx0 + 0.15, -3.0, 3.0, 3.4, 5.2, W0, { layer: 1 }); R.box(cx1 - 0.15, cx1 + 0.15, -3.0, 3.0, 3.4, 4.6, W0, { layer: 1 });
+    for (const s of [-1, 1]) R.line([cx1, s * 2.4, 3.6], [2.6, s * 1.6, 5.4], W1, 0.45, { keep: true });
+    // the load: a heap of oranges with two melons on top
+    for (let k = 0; k < 9; k++) R.ball([cx0 + 1.2 + (k % 3) * 2.3, -1.8 + Math.floor(k / 3) * 1.8, 4.4 + (k % 2) * 0.3], 0.85, '#f29e4c', { bias: 0.1 });
+    for (const [x, y] of [[-12, 0.6], [-9.2, -0.8]]) R.ball([x, y, 5.6], 1.25, '#5f9a45', { bias: 0.2 });
+    // the driver on the front of the bed, holding the reins
+    person(R, { hip: [-6.8, 0, 5.4], sh: [-6.5, 0, 9.4], feet: [[-4.8, -0.9, 3.2], [-4.8, 0.9, 3.2]], hands: [[-4.6, -0.9, 6.8], [-4.6, 0.9, 6.8]], knee: [1, 0, 0.5], head: { cap: 'helmet', capCol: '#d64545' } }, { ...c, top: '#e8e2d2', bottom: '#6b5a48' });
+    // the donkey: grey with a pale belly and muzzle, a dark mane, long ears, a blue saddle cloth under the harness
+    const d = quadruped(R, { len: 7.6, hgt: 5.2, r: 1.75, col: '#8f8a84', belly: '#d8d2c6', muzzle: '#d8d2c6', legCol: '#7e7972', ph: time * 9 + (t.seed || 0), walk: 1, head: 1.05, ears: 2.0, mane: '#4a4440', tailTuft: '#3a3330', saddle: '#2f6fb0',
+      tailCol: '#6e6a66' });
+    // reins from the driver's hands to the bit
+    for (const s of [-1, 1]) R.line([-4.6, s * 0.9, 6.8], [d.head[0] + 0.4, s * 0.6, d.head[2] - 0.4], '#3a2a1a', 0.14);
+    // tie the donkey into the frame: it walks ahead of the cart
+    R.draw();
+    footDust(...R.P(3, 0, 0), 0.05);
+  },
+};
+// the dairy cows and other animals in the Amish fields use the same body
+function cowModel(gx, gy, dir, h, graze) {
+  const R = rig(gx, gy, { axis: 'x', dir }), brown = h % 4 === 0, col = brown ? '#8a5a3a' : '#f3f1ea', patch = brown ? '#f3f1ea' : '#1e1f22';
+  R.shadow(5.6, 2.2);
+  quadruped(R, { len: 10, hgt: 6.4, r: 2.3, col, belly: brown ? '#e9dccb' : '#efe9de', legCol: shade(col, -0.05), ph: time * 3 + h, walk: graze ? 0.25 : 0.8, graze: graze ? 1 : 0,
+    head: 1.25, muzzle: '#d9a8a0', ears: 0.9, horns: 0.6, hornCol: '#e8e0cc', tailTuft: '#2b2622', patches: [[-2.2, 0.8, 1.4, patch], [1.4, 0.2, 1.1, patch], [-0.2, -0.6, 0.9, patch]], earCol: patch });
+  R.ball([-1.6, 0.6, 3.4], 0.85, '#e9b4b0', { bias: 0.3, shade: false });                         // udder
+  R.draw();
+}
+GALLERY_EXTRA.cow = (t) => cowModel(0, 0, t.dir, Math.floor(t.seed * 4), false);
+
+// ---------- military vehicles and walkers on the rig ----------
+// a footprint polygon [[x, y], ...] pushed up from z0 to z1, optionally turned by ang around (cx, cy); sides lit by their normals
+function prism(R, poly2, z0, z1, col, o = {}) {
+  const a = o.ang || 0, ca = Math.cos(a), sa = Math.sin(a), cx = o.cx || 0, cy = o.cy || 0, top = o.top ?? 0;
+  const P2 = poly2.map(([x, y]) => [cx + x * ca - y * sa, cy + x * sa + y * ca]);
+  let a2 = 0; for (let i = 0; i < P2.length; i++) { const p = P2[i], q = P2[(i + 1) % P2.length]; a2 += p[0] * q[1] - q[0] * p[1]; }
+  const ccw = a2 > 0, k = top;                           // top: shrink the top outline towards the centre (sloped sides)
+  const T = P2.map(([x, y]) => [x + (cx - x) * k, y + (cy - y) * k]);
+  for (let i = 0; i < P2.length; i++) {
+    const p = P2[i], q = P2[(i + 1) % P2.length], dx = q[0] - p[0], dy = q[1] - p[1], n = ccw ? [dy, -dx, k * 3] : [-dy, dx, k * 3];
+    R.face([[p[0], p[1], z0], [q[0], q[1], z0], [T[(i + 1) % P2.length][0], T[(i + 1) % P2.length][1], z1], [T[i][0], T[i][1], z1]], n, (o.edgeCol && o.edgeCol(i)) || col, o);
+  }
+  R.face(T.map(([x, y]) => [x, y, z1]), [0, 0, 1], o.topCol || col, o);
+  return { at: (x, y) => [cx + x * ca - y * sa, cy + x * sa + y * ca] };
+}
+const MIL = {
+  // desert-tan main battle tank: tracks with seven road wheels, drive sprocket and idler, side skirts in sections,
+  // a sloped glacis, engine deck grilles, and a wedge turret that slowly scans: long gun with a fume extractor and
+  // muzzle reference sensor, commander's cupola with the commander, loader's machine gun, stowage basket, two aerials
+  tank(gx, gy, t) {
+    const R = rig(gx, gy, t), col = t.col || '#b59f6e', dk = shade(col, -0.32), L = 16, W = 7.4, TR = '#2b2a27';
+    R.shadow(L + 1, W + 1);
+    // tracks: a dark band around the wheels, road wheels turning, sprocket at the back, idler at the front
+    for (const s of [-1, 1]) {
+      const y0 = s * (W - 2.4), y1 = s * W, prof = [[-L + 0.6, 0.2], [L - 2.2, 0.2], [L + 0.4, 2.6], [L - 0.6, 3.6], [-L + 0.2, 3.6], [-L - 0.6, 2.2]];
+      R.extrude(prof, Math.min(y0, y1), Math.max(y0, y1), TR, { layer: 0 });
+      if (s > 0) for (let k = 0; k < 7; k++) R.wheel(-L + 3.2 + k * 3.7, W - 1.2, 1.35, 2.2, { rim: shade(col, -0.1) });
+    }
+    if (!lod) for (let k = 0; k < 14; k++) { const u = ((k / 14 + time * (sim.speed ? 0.35 : 0)) % 1) * (2 * L - 2) - L + 1; R.line([u, W + 0.02, 0.3], [u, W + 0.02, 0.9], '#3a3833', 0.35, { layer: 0, bias: 0.05 }); }
+    // hull: sloped glacis at the front, a slab rear, side skirts in five panels over the upper track run
+    const hull = [[-L, 2.4], [L - 3.4, 2.4], [L + 0.2, 3.8], [L - 0.6, 5.6], [-L + 0.4, 6.0], [-L - 0.4, 4.6]];
+    R.extrude(hull, -W + 0.6, W - 0.6, col, { edgeCol: (i) => (i === 2 ? shade(col, 0.1) : null) });
+    R.box(-L + 1.2, L - 2.6, W - 0.2, W + 0.25, 2.2, 4.8, shade(col, -0.06), { layer: 2 });
+    for (let k = 1; k < 5; k++) R.line([-L + 1.2 + k * (2 * L - 3.8) / 5, W + 0.27, 2.2], [-L + 1.2 + k * (2 * L - 3.8) / 5, W + 0.27, 4.8], dk, 0.25);
+    for (let k = 0; k < 3; k++) R.top(-L + 1.4 + k * 2.4, -L + 3.2 + k * 2.4, -W + 2, W - 2, 6.02, dk, { flat: true });
+    for (const y of [-W + 1.4, W - 1.4]) R.lamp(L - 0.3, y, 5.0, 1.2, 0.6, '#fff6d8');
+    // turret: a flat wedge that scans left and right
+    const scan = Math.sin(time * 0.4 + (t.seed || 0)) * 0.6, tc = [-1.2, 0];
+    const outline = [[7.2, -2.2], [7.2, 2.2], [3.8, 5.6], [-5.4, 5.6], [-7.0, 4.2], [-7.0, -4.2], [-5.4, -5.6], [3.8, -5.6]];
+    const T = prism(R, outline, 6.0, 9.0, shade(col, -0.02), { ang: scan, cx: tc[0], cy: tc[1], top: 0.08, layer: 2 });
+    prism(R, [[-7.0, -4.0], [-7.0, 4.0], [-9.4, 4.0], [-9.4, -4.0]], 6.4, 8.6, shade(col, -0.18), { ang: scan, cx: tc[0], cy: tc[1], layer: 2 });   // bustle basket
+    // the gun: mantlet, barrel, fume extractor, muzzle
+    const gA = T.at(7.2, 0), d = [Math.cos(scan), Math.sin(scan)], at = (r) => [gA[0] + d[0] * r, gA[1] + d[1] * r, 7.6];
+    R.box(gA[0] - 0.8, gA[0] + 1.2, gA[1] - 1.6, gA[1] + 1.6, 6.6, 8.6, shade(col, -0.1), { layer: 2, bias: 0.2 });
+    R.line(at(0), at(18), shade(col, -0.18), 1.15, { keep: true, bias: 0.3 });
+    R.ball(at(8), 0.95, shade(col, -0.22), { bias: 0.32 }); R.ball(at(18), 0.7, dk, { bias: 0.33, shade: false });
+    // commander's cupola with the commander, loader's hatch with a machine gun, sights
+    const cp = T.at(-2.6, 2.4), lp = T.at(-2.2, -2.6), sp = T.at(2.4, 3.2);
+    prism(R, Array.from({ length: 8 }, (_, k) => [Math.cos(k / 8 * 6.283) * 1.6, Math.sin(k / 8 * 6.283) * 1.6]), 9.0, 9.9, dk, { cx: cp[0], cy: cp[1], layer: 2, bias: 0.3 });
+    person(R, { hip: [cp[0], cp[1], 6.6], sh: [cp[0] + 0.2, cp[1], 11.0], feet: [[cp[0], cp[1] - 0.5, 4.2], [cp[0], cp[1] + 0.5, 4.2]], hands: [[cp[0] + 1.3, cp[1] - 1.2, 10.2], [cp[0] + 1.3, cp[1] + 1.2, 10.2]],
+      head: { cap: 'helmet', capCol: '#8d7a52' }, sleeves: true }, { ...looks(t.seed || 1), top: '#b39b6a', bottom: '#a38a5c' });
+    R.box(lp[0] - 1, lp[0] + 1, lp[1] - 1, lp[1] + 1, 9.0, 9.5, dk, { layer: 2, bias: 0.3 });
+    R.line([lp[0], lp[1], 10.2], [lp[0] + d[0] * 3.4, lp[1] + d[1] * 3.4, 10.4], '#2b2b2a', 0.4, { bias: 0.35 });
+    R.box(sp[0] - 0.7, sp[0] + 0.7, sp[1] - 0.7, sp[1] + 0.7, 9.0, 10.1, '#2f3a3f', { layer: 2, bias: 0.3 });
+    R.draw();
+    // aerials sway from the back corners of the turret
+    for (const s of [-1, 1]) { const a0 = R.P(...T.at(-6.4, s * 3.6), 9), sw = Math.sin(time * 3 + (t.seed || 0) + s) * 1.2; ctx.strokeStyle = '#2b2b2a'; ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.quadraticCurveTo(a0[0] + sw * 0.4, a0[1] - 8, a0[0] + sw, a0[1] - 15); ctx.stroke(); }
+    exhaust(R.P, -L - 0.6, -3, 5, t, 0.18);
+    if (!ghost && sim.speed && Math.random() < 0.3) { const q = R.P(-L - 1, (Math.random() - 0.5) * 2 * W, 0.5), fw = t.dir > 0 ? 1 : -1; particles.push({ x: q[0], y: q[1], vx: -fw * 0.3, vy: -0.25, life: 1, col: '#d2b98c', kind: 'puff', g: -0.002, r: 3 + Math.random() * 3 }); }
+    if (night()) for (const y of [-W + 1.4, W - 1.4]) glow(R.P(L, y, 5), 10, LIGHT.head, 0.5);
+  },
+  // a sand-coloured Humvee: wide and low, big tyres, a sloped bonnet with the grille slots, flat armoured doors with
+  // small square windows, a roof ring with a gunner's shield, jerrycans and a spare wheel at the back, swaying aerials
+  humvee(gx, gy, t) {
+    const R = rig(gx, gy, t), col = t.col || '#c2a46e', dk = shade(col, -0.3), L = 11.4, W = 6.0, GL = '#4f6470';
+    R.shadow(L + 0.6, W + 0.6);
+    for (const x of [-7.2, 7.2]) for (const y of [-W + 1.1, W - 1.1]) R.wheel(x, y, 2.3, 2.0, { rim: shade(col, -0.15) });
+    // lower body with wide arches, the bonnet sloping down to a flat nose
+    const body = [...archedSill(-L, L, 1.6, [[-7.2, 2.9, 2.3], [7.2, 2.9, 2.3]]), [L + 0.2, 1.8], [L + 0.3, 4.6], [L - 1.2, 5.6], [3.0, 6.2], [-L, 6.2]];
+    R.extrude(body, -W, W, col, { edgeCol: (i) => (i < 19 ? dk : null) });
+    for (let k = 0; k < 6; k++) R.end(L + 0.32, -W * 0.5 + k * W * 0.2 - 0.2, -W * 0.5 + k * W * 0.2 + 0.2, 2.4, 4.2, dk, { flat: true });
+    for (const y of [-W + 1.2, W - 1.2]) { R.lamp(L + 0.32, y, 4.4, 1.1, 1.0, '#fff6d8'); R.line([L + 0.4, y - 0.7, 3.8], [L + 0.4, y + 0.7, 5.0], '#2b2b2a', 0.2); }
+    R.box(L, L + 0.9, -W + 0.3, W - 0.3, 1.4, 2.4, dk, { layer: 2 });
+    // cabin: armoured box with small windows, door lines and handles; windscreen in two flat panes
+    const cab = [[3.0, 6.2], [2.2, 10.8], [-6.6, 10.8], [-6.6, 6.2]];
+    R.extrude(cab, -W + 0.4, W - 0.4, shade(col, -0.04), { edgeCol: (i) => (i === 0 ? GL : null) });
+    R.end(3.05, -0.12, 0.12, 6.4, 10.6, dk, { flat: true, bias: 0.1 });
+    for (const [x0, x1] of [[-1.6, 1.6], [-5.8, -2.6]]) { R.side(x0, x1, 7.6, 10.0, W - 0.37, GL, { flat: true }); R.line([x0 - 0.3, W - 0.35, 2.4], [x0 - 0.3, W - 0.35, 10.4], dk, 0.25); R.side(x0 + 0.4, x0 + 1.2, 6.6, 6.9, W - 0.36, dk, { flat: true }); }
+    // roof: gunner's ring with a shield and a machine gun
+    R.box(-3.6, 0.2, -2.0, 2.0, 10.8, 11.6, dk, { layer: 2 });
+    R.box(-0.2, 0.3, -2.2, 2.2, 11.6, 13.4, shade(col, -0.12), { layer: 2, bias: 0.1 });
+    R.line([0.4, 0, 12.4], [4.4, 0, 12.6], '#2b2b2a', 0.45, { bias: 0.2 });
+    // cargo deck at the back: jerrycans and the spare wheel on the tailgate
+    for (const y of [-3.6, -1.6]) R.box(-L + 0.8, -L + 2.6, y - 0.8, y + 0.8, 6.2, 8.6, '#5b6b3a', { layer: 2 });
+    const sp = (r) => Array.from({ length: 14 }, (_, k) => { const a = (k / 14) * Math.PI * 2; return [-L - 0.35, 2.4 + r * Math.cos(a), 4.2 + r * Math.sin(a)]; });
+    R.face(sp(2.0), [-1, 0, 0], '#1b1c1e', { layer: 2, bias: 0.1 }); R.face(sp(0.9), [-1, 0, 0], shade(col, -0.15), { layer: 2, bias: 0.12 });
+    for (const y of [-W + 0.9, W - 0.9]) R.lamp(-L - 0.1, y, 4.4, 0.8, 0.8, '#b3261e');
+    R.draw();
+    for (const s of [-1, 1]) { const a0 = R.P(-L + 1, s * (W - 0.8), 6.2), sw = Math.sin(time * 4 + (t.seed || 0) + s) * 1.5; ctx.strokeStyle = '#2b2b2a'; ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.quadraticCurveTo(a0[0] + sw * 0.4, a0[1] - 7, a0[0] + sw, a0[1] - 13); ctx.stroke(); }
+    exhaust(R.P, -L - 0.4, W - 1.6, 3, t, 0.12);
+    if (night()) { for (const y of [-W + 1.2, W - 1.2]) glow(R.P(L, y, 4.4), 11, LIGHT.head, 0.6); glow(R.P(-L, 0, 4.4), 5, LIGHT.tail, 0.7); }
+  },
+  // townspeople on the pavement: everyday clothes, a walking gait with swinging arms, now and then a bag, a phone, a dog
+  walker(gx, gy, t) {
+    const R = rig(gx, gy, t), s = t.seed || 1, c = looks(s), ph = time * 6.5 * (sim.speed ? 1 : 0) + s * 5, st = Math.sin(ph), bob = Math.abs(Math.cos(ph)) * 0.3;
+    const kind = Math.floor(s * 13) % 5;                 // 0 plain, 1 shopping bag, 2 on the phone, 3 walking a dog, 4 backpack
+    R.shadow(1.6, 1.2);
+    const hip = [0, 0, 6.3 + bob], sh = [0.25, 0, 10.5 + bob];
+    const foot = (side) => { const a = st * side; return [a * 1.6, side * 0.6, 0.35 + Math.max(0, -Math.cos(ph) * side) * 0.5]; };
+    const hand = (side) => { const a = -st * side; return [sh[0] + a * 1.4 + 0.2, side * 1.35, sh[2] - 4.0 + Math.abs(a) * 0.4]; };
+    const hands = [hand(-1), hand(1)];
+    if (kind === 2) hands[1] = [sh[0] + 0.7, 1.0, sh[2] + 1.0];
+    if (kind === 3) hands[1] = [sh[0] + 1.8, 1.3, sh[2] - 3.4];
+    person(R, { hip, sh, feet: [foot(-1), foot(1)], hands, knee: [1, 0, 0.1], elbow: [-1, 0, -0.4], pack: kind === 4 ? pick(['#3a4a5a', '#7a3a2a', '#2b2d31'], s) : null }, c);
+    if (kind === 1) R.box(hands[0][0] - 0.6, hands[0][0] + 0.6, hands[0][1] - 0.5, hands[0][1] - 0.1, hands[0][2] - 2.2, hands[0][2] - 0.3, pick(['#e8e4da', '#c0392b', '#3d6b4f'], s * 3), { layer: 2, bias: 0.2 });
+    if (kind === 2) R.box(sh[0] + 0.5, sh[0] + 0.9, 0.8, 1.2, sh[2] + 0.7, sh[2] + 1.9, '#1e1f22', { layer: 2, bias: 0.3 });
+    if (kind === 3) {
+      // a small dog trotting ahead on a lead
+      const dc = pick(['#c9a46a', '#2b2622', '#f1ece2', '#8a5a3a'], s * 7);
+      const dg = quadruped(R, { len: 3.2, hgt: 1.9, r: 0.75, col: dc, ph: ph * 1.6, walk: 1, head: 0.55, ears: 0.6, droop: true, tail: 'up', x: 4.2, y: 1.6 });
+      R.line(hands[1], [dg.head[0] - 0.4, 0, dg.head[2] - 0.3], '#c0392b', 0.12);
+    }
+    R.draw();
+  },
+};
+
+// ---------- tram infrastructure ----------
+// grooved rails set into the road along both tram lanes (straight through, quarter arcs in corners, ending at dead ends),
+// drawn into the ground plane; units are tiles. Only in the tram cities (maps without their own fleet).
+function tramRails(road) {
+  const LANE = 0.2, G = 0.05, offs = [-LANE - G, -LANE + G, LANE - G, LANE + G], bed = new Path2D(), rails = new Path2D();
+  const seg = (P, ax, ay, bx, by) => { P.moveTo(ax, ay); P.lineTo(bx, by); };
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    if (!isRoad(x, y) || (rail() && rail().tiles.has(x + y * GRID))) continue;
+    const E = road(x + 1, y), Wd = road(x - 1, y), Sd = road(x, y + 1), N = road(x, y - 1), n = E + Wd + Sd + N;
+    const add = (P, os) => {
+      const corner = n === 2 && (E || Wd) && (Sd || N);
+      if (corner) {
+        // arcs around the tile corner between the two open sides
+        const cx = x + (E ? 1 : 0), cy = y + (Sd ? 1 : 0), ix = E ? -1 : 1, iy = Sd ? -1 : 1;
+        for (const o of os) { const r = 0.5 + o; for (let k = 0; k <= 12; k++) { const an = (k / 12) * Math.PI / 2, px = cx + ix * r * Math.cos(an), py = cy + iy * r * Math.sin(an); if (k) P.lineTo(px, py); else P.moveTo(px, py); } }
+        return;
+      }
+      for (const o of os) {
+        if (E && Wd) seg(P, x, y + 0.5 + o, x + 1, y + 0.5 + o); else if (E) seg(P, x + 0.5, y + 0.5 + o, x + 1, y + 0.5 + o); else if (Wd) seg(P, x, y + 0.5 + o, x + 0.5, y + 0.5 + o);
+        if (Sd && N) seg(P, x + 0.5 + o, y, x + 0.5 + o, y + 1); else if (Sd) seg(P, x + 0.5 + o, y + 0.5, x + 0.5 + o, y + 1); else if (N) seg(P, x + 0.5 + o, y, x + 0.5 + o, y + 0.5);
+      }
+    };
+    add(bed, [-LANE, LANE]); add(rails, offs);
+  }
+  ctx.lineCap = 'butt';
+  ctx.strokeStyle = 'rgba(70,68,64,0.28)'; ctx.lineWidth = 2 * G + 0.05; ctx.stroke(bed);        // the stone setts between the rails
+  ctx.strokeStyle = 'rgba(214,210,200,0.22)'; ctx.lineWidth = 2 * G - 0.02; ctx.stroke(bed);
+  ctx.strokeStyle = '#4e4b46'; ctx.lineWidth = 0.022; ctx.stroke(rails);                        // groove
+  ctx.strokeStyle = '#c3c6ca'; ctx.lineWidth = 0.009; ctx.stroke(rails);                         // polished rail head
+}
+// overhead line on every tram street: a contact wire over each lane, with a messenger wire above it on droppers,
+// and every other tile a pair of poles at the kerbs carrying the span wire
+const WIRE_Z = 20;
+function tramWires(x, y) {
+  const road = (a, b) => a >= 0 && b >= 0 && a < GRID && b < GRID && isRoad(a, b);
+  const E = road(x + 1, y), Wd = road(x - 1, y), Sd = road(x, y + 1), N = road(x, y - 1), n = E + Wd + Sd + N;
+  const at = (gx, gy, z) => { const p = toScreen(gx, gy); return [p.x, p.y - z]; };
+  const line = (pts, col, w) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); pts.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.stroke(); };
+  const runs = [];
+  if (n === 2 && (E || Wd) && (Sd || N)) {
+    const cx = x + (E ? 1 : 0), cy = y + (Sd ? 1 : 0);
+    for (const o of [-0.2, 0.2]) { const r = 0.5 + o, pts = []; for (let k = 0; k <= 8; k++) { const a = (k / 8) * Math.PI / 2; pts.push([cx + (E ? -1 : 1) * r * Math.cos(a) * 1, cy + (Sd ? -1 : 1) * r * Math.sin(a)]); } runs.push(pts); }
+  } else for (const o of [-0.2, 0.2]) {
+    if (E || Wd) runs.push([[x + (Wd ? 0 : 0.5), y + 0.5 + o], [x + (E ? 1 : 0.5), y + 0.5 + o]]);
+    if (Sd || N) runs.push([[x + 0.5 + o, y + (N ? 0 : 0.5)], [x + 0.5 + o, y + (Sd ? 1 : 0.5)]]);
+  }
+  ctx.lineCap = 'round';
+  for (const r of runs) {
+    line(r.map(([gx, gy]) => at(gx, gy, WIRE_Z)), 'rgba(40,40,44,0.75)', 0.3);
+    if (!lod) {
+      line(r.map(([gx, gy]) => at(gx, gy, WIRE_Z + 1.6)), 'rgba(40,40,44,0.45)', 0.22);
+      for (let k = 0; k < r.length - 1; k++) for (const u of [0.25, 0.75]) { const gx = r[k][0] + (r[k + 1][0] - r[k][0]) * u, gy = r[k][1] + (r[k + 1][1] - r[k][1]) * u; line([at(gx, gy, WIRE_Z), at(gx, gy, WIRE_Z + 1.6)], 'rgba(40,40,44,0.4)', 0.12); }
+    }
+  }
+  // poles: on straight streets, every other tile, at both kerbs, with the span wire across
+  const straightX = E && Wd && !Sd && !N, straightY = Sd && N && !E && !Wd;
+  if ((straightX && x % 2 === 0) || (straightY && y % 2 === 0)) {
+    const ends = straightX ? [[x + 0.5, y + 0.06], [x + 0.5, y + 0.94]] : [[x + 0.06, y + 0.5], [x + 0.94, y + 0.5]];
+    line([at(...ends[0], WIRE_Z + 1.2), at(...ends[1], WIRE_Z + 1.2)], 'rgba(40,40,44,0.6)', 0.18);
+    for (const [gx, gy] of ends) {
+      const b = at(gx, gy, 0), tp = at(gx, gy, WIRE_Z + 3);
+      ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.beginPath(); ctx.ellipse(b[0], b[1] + 0.3, 1.2, 0.5, 0, 0, 7); ctx.fill();
+      line([b, tp], '#3c4a44', 1.0); line([at(gx, gy, 0), at(gx, gy, 2.5)], '#2a332f', 1.5);
+      ctx.fillStyle = '#2a332f'; ctx.beginPath(); ctx.arc(tp[0], tp[1], 0.6, 0, 7); ctx.fill();
+      const mid = at((ends[0][0] + ends[1][0]) / 2 * 0.15 + gx * 0.85, (ends[0][1] + ends[1][1]) / 2 * 0.15 + gy * 0.85, WIRE_Z + 1.2);
+      line([at(gx, gy, WIRE_Z + 2.4), mid], '#3c4a44', 0.35);           // bracket arm
+    }
+  }
+  ctx.lineCap = 'butt';
+}
+// a tram/bus shelter on the rig: four slim posts, a glass back wall and an end screen, a roof with a dark fascia and
+// the operator's band, a lit advertising panel at the other end, a bench, a bin, the timetable frame, the stop sign
+// (De Lijn's yellow H-sign, STIB's red-and-white) and, often, somebody waiting
+GALLERY_EXTRA.shelter = (t) => stopShelter(0, 0, true, false, 1, Math.floor(t.seed * 10));
+GALLERY_EXTRA.shelterStib = (t) => stopShelter(0, 0, true, true, -1, Math.floor(t.seed * 10));
+function stopShelter(gx, gy, alongX, stib, s = 1, h = 0) {
+  const R = rig(gx, gy, { axis: alongX ? 'x' : 'y', dir: 1 }), L = 10, D = 3.4, back = s * D, front = -s * D * 0.75, POST = '#3a3d42';
+  const GLASS = { rgba: 'rgba(190,220,232,0.38)', edge: 'rgba(60,64,70,0.6)', two: true, layer: 1 };
+  R.shadow(L + 0.5, D + 0.5);
+  // floor kerb and the tactile strip at the kerb edge
+  R.box(-L, L, Math.min(back, front) - 0.4, Math.max(back, front) + 0.4, 0, 0.3, '#b9b4aa', { layer: 0 });
+  R.top(-L + 0.5, L - 0.5, front - s * 0.2 - 0.6, front - s * 0.2, 0.31, '#d9c25a', { flat: true, layer: 0 });
+  // posts and roof
+  for (const x of [-L + 0.3, L - 0.3]) for (const y of [back, front]) R.box(x - 0.18, x + 0.18, y - 0.18, y + 0.18, 0.3, 13.4, POST, { layer: 1 });
+  R.box(-L - 0.4, L + 0.4, Math.min(back, front) - 0.6, Math.max(back, front) + 0.6, 13.4, 14.0, '#e8e6e0', { layer: 2 });
+  R.box(-L - 0.45, L + 0.45, Math.min(back, front) - 0.65, Math.max(back, front) + 0.65, 14.0, 14.7, '#2b2d31', { layer: 2 });
+  R.side(-L + 1, L - 1, 14.1, 14.6, Math.max(back, front) + 0.67, stib ? '#d71a21' : '#ffd200', { flat: true, layer: 2 });
+  // glass back wall with a mid rail, and a glass end screen; the other end is the lit advert
+  R.face([[-L + 0.3, back, 0.6], [L - 0.3, back, 0.6], [L - 0.3, back, 13.0], [-L + 0.3, back, 13.0]], [0, s, 0], '#c8e4ee', GLASS);
+  R.line([-L + 0.3, back, 5.2], [L - 0.3, back, 5.2], POST, 0.25, { layer: 1 });
+  R.face([[-L + 0.3, back, 0.6], [-L + 0.3, front * 0.3, 0.6], [-L + 0.3, front * 0.3, 13.0], [-L + 0.3, back, 13.0]], [-1, 0, 0], '#c8e4ee', GLASS);
+  R.box(L - 0.5, L - 0.1, back - s * 0.1, front * 0.2, 1.0, 12.6, '#2b2d31', { layer: 1 });
+  const ad = ['#f2a65a', '#5b8def', '#d35d6e', '#3fa77c'][h % 4];
+  R.face([[L - 0.08, back - s * 0.3, 2.0], [L - 0.08, front * 0.2 + s * 0.3, 2.0], [L - 0.08, front * 0.2 + s * 0.3, 11.8], [L - 0.08, back - s * 0.3, 11.8]], [1, 0, 0], night() ? '#fff4d6' : ad, { layer: 2, flat: true, two: true });
+  R.face([[L - 0.07, back - s * 0.8, 2.4], [L - 0.07, front * 0.2 + s * 0.8, 2.4], [L - 0.07, front * 0.2 + s * 0.8, 4.4], [L - 0.07, back - s * 0.8, 4.4]], [1, 0, 0], '#ffffff', { layer: 2, flat: true, two: true, bias: 0.01 });
+  // bench along the back wall on two legs, the timetable frame, a bin
+  R.box(-L + 2.2, L - 3, back - s * 1.6, back - s * 0.5, 2.6, 2.9, '#8b5a2b', { layer: 2 });
+  for (const x of [-L + 2.8, L - 3.6]) R.box(x - 0.15, x + 0.15, back - s * 1.3, back - s * 0.8, 0.3, 2.6, POST, { layer: 2 });
+  R.box(-L + 0.6, -L + 2.0, back - s * 0.25, back - s * 0.05, 5.8, 9.0, '#f4f2ec', { layer: 2 });
+  R.box(L + 1.0, L + 2.2, -0.6, 0.6, 0.3, 3.4, '#3c4a44', { layer: 2 });
+  // stop sign on its own pole at the kerb
+  const sx = L + 3.4, sy = front;
+  R.box(sx - 0.2, sx + 0.2, sy - 0.2, sy + 0.2, 0, 17.0, '#8a8d92', { layer: 2 });
+  if (stib) { R.box(sx - 0.15, sx + 0.15, sy - 1.6, sy + 1.6, 17.0, 20.0, '#d71a21', { layer: 2 }); R.box(sx - 0.2, sx + 0.2, sy - 1.2, sy + 1.2, 18.0, 18.8, '#ffffff', { layer: 2, bias: 0.1 }); }
+  else { R.box(sx - 0.15, sx + 0.15, sy - 1.5, sy + 1.5, 17.0, 20.6, '#ffd200', { layer: 2 }); R.box(sx - 0.2, sx + 0.2, sy - 0.9, sy + 0.9, 17.8, 19.8, '#1e1f22', { layer: 2, bias: 0.1 }); R.box(sx - 0.25, sx + 0.25, sy - 0.6, sy + 0.6, 18.5, 19.1, '#ffd200', { layer: 2, bias: 0.2 }); }
+  // somebody waiting, seated on the bench or standing at the kerb
+  if (h % 3 !== 0) {
+    const c = looks(h * 0.137 + 0.11), sit = false, bx = -2 + (h % 5);
+    if (sit) person(R, { hip: [bx, back - s * 1.1, 3.4], sh: [bx, back - s * 1.4, 7.6], feet: [[bx - 0.6, back - s * 3.2, 0.6], [bx + 0.6, back - s * 3.2, 0.6]], hands: [[bx - 0.8, back - s * 2.4, 3.6], [bx + 0.8, back - s * 2.4, 3.6]], knee: [0, -s, 1.2] }, c);
+    else person(R, { hip: [bx + 2, front - s * 2.4, 6.4], sh: [bx + 2, front - s * 2.4, 10.6], feet: [[bx + 2, front - s * 2.9, 0.6], [bx + 2, front - s * 1.9, 0.6]], hands: [[bx + 2.2, front - s * 3.4, 6.6], [bx + 2.2, front - s * 1.4, 6.6]], knee: [0, -s, 0.2] }, c);
+  }
+  R.draw();
+  if (night()) { glow(R.P(L, (back + front * 0.2) / 2, 5), 9, '255,240,210', 0.8); glow(R.P(0, 0, 12.8), 12, LIGHT.warm, 0.5); }
+}
+
+// ---------- flowing water: rivers and canals move, docks and ponds lie still ----------
+// Water tiles are grouped into connected bodies. A long, narrow body (ratio of its main axis to its width over 2.2,
+// at least 20 tiles) is a river or canal: every tile gets a local flow direction from the shape of the water around it.
+// The Scheldt at Antwerpen is tidal: the stream turns with the tide (about every 6 h 12 min of game time), so the
+// level rises and falls on the gauges; the canals in Gent and Brussel flow slowly one way at a kept level.
+let flowCache = null;
+function tideNow() {                      // -1 low water .. +1 high water, and the stream (+ flood, - ebb)
+  const h = (S.day || 0) * 24 + S.hour + (S._frac || 0), a = (h / 12.42) * Math.PI * 2;
+  return { level: Math.sin(a), stream: Math.cos(a) };
+}
+// ---------- gentle relief on the streets: humps and dips of at most 2 px ----------
+// Only where a real street would have them: bridges arch up over the water and their approaches ramp
+// to meet them, quay roads sit a little higher on the dike, a level crossing is a small hump, and elsewhere
+// a slow roll of the land with the odd shallow dip. Movers are lifted by it; the road gets soft shading.
+let reliefCache = null;
+function reliefField() {
+  const key = worldGen + '|' + S.map;
+  if (reliefCache && reliefCache.key === key) return reliefCache;
+  const T = (x, y) => (x >= 0 && y >= 0 && x < GRID && y < GRID ? terrain[x + y * GRID] : -1);
+  const H = new Float32Array(GRID * GRID), seed = (hash(S.map.length * 977 + (S.map.charCodeAt(0) || 0)) % 1000) / 160;
+  // distance (in road steps) to the nearest bridge tile, for the ramps
+  const dist = new Int16Array(GRID * GRID).fill(99), q = [];
+  for (let i = 0; i < GRID * GRID; i++) if (terrain[i] === 4) { dist[i] = 0; q.push(i); }
+  for (let h = 0; h < q.length; h++) {
+    const i = q[h], x = i % GRID, y = (i / GRID) | 0;
+    if (dist[i] >= 2) continue;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const nx = x + dx, ny = y + dy, j = nx + ny * GRID;
+      if (T(nx, ny) === 1 && dist[j] > dist[i] + 1) { dist[j] = dist[i] + 1; q.push(j); }
+    }
+  }
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    const i = x + y * GRID, t = terrain[i];
+    if (t === 4) { H[i] = 2; continue; }
+    if (t !== 1) continue;
+    // rolling land, faded out in places so not every street undulates
+    const mask = Math.max(0, Math.sin(x * 0.21 + seed) * Math.cos(y * 0.17 - seed * 0.7));
+    let h = mask * (0.9 * Math.sin(x * 0.9 + seed * 2) * Math.cos(y * 0.75 + seed) + 0.4 * Math.sin((x + y) * 1.7 + seed));
+    let wetN = false, railN = false;
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const n = T(x + dx, y + dy); if (n === 2) wetN = true; if (n === 6) railN = true; }
+    if (wetN) h = Math.max(h, 1);                   // dike / quay road
+    if (railN) h = Math.max(h, 0.8);                // level crossing
+    if (dist[i] === 1) h = Math.max(h, 1.3);        // bridge ramp
+    else if (dist[i] === 2) h = Math.max(h, 0.6);
+    H[i] = Math.max(-1, Math.min(2, h));
+  }
+  return (reliefCache = { key, H });
+}
+// height in px at a grid point: bilinear between tile centres, so movers glide over the humps
+// draw a mover raised by the street relief under it
+function lifted(gx, gy, f) { const z = roadLift(gx, gy); if (Math.abs(z) < 0.05) return f(); ctx.save(); ctx.translate(0, -z); try { f(); } finally { ctx.restore(); } }
+function roadLift(gx, gy) {
+  const { H } = reliefField(), fx = gx - 0.5, fy = gy - 0.5, x0 = Math.floor(fx), y0 = Math.floor(fy), ux = fx - x0, uy = fy - y0;
+  const v = (x, y) => (x >= 0 && y >= 0 && x < GRID && y < GRID ? H[x + y * GRID] : 0);
+  return (v(x0, y0) * (1 - ux) + v(x0 + 1, y0) * ux) * (1 - uy) + (v(x0, y0 + 1) * (1 - ux) + v(x0 + 1, y0 + 1) * ux) * uy;
+}
+// soft shading on the road surface (grid units, inside the ground plane): slopes facing the light are paler
+function reliefShade() {
+  const { H } = reliefField(), at2 = (x, y) => (x >= 0 && y >= 0 && x < GRID && y < GRID ? H[x + y * GRID] : 0);
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    const t = terrain[x + y * GRID]; if (t !== 1 && t !== 4) continue;
+    const sx = (at2(x + 1, y) - at2(x - 1, y)) / 2, sy = (at2(x, y + 1) - at2(x, y - 1)) / 2;
+    const b = (sx + sy) * 0.5 + (at2(x, y) < -0.3 ? -0.25 : 0);   // rising away from the viewer = lit
+    if (Math.abs(b) < 0.05) continue;
+    ctx.fillStyle = b > 0 ? `rgba(255,250,235,${Math.min(0.12, b * 0.3)})` : `rgba(20,25,35,${Math.min(0.13, -b * 0.3)})`;
+    ctx.fillRect(x, y, 1, 1);
+  }
+}
+sim.relief = (gx, gy) => roadLift(gx, gy);   // for checking from the console
+function flowField() {
+  const key = worldGen + '|' + S.map;
+  if (flowCache && flowCache.key === key) return flowCache;
+  const isW = (x, y) => x >= 0 && y >= 0 && x < GRID && y < GRID && terrain[x + y * GRID] === 2;
+  const region = new Int32Array(GRID * GRID).fill(-1), bodies = [];
+  for (let i = 0; i < GRID * GRID; i++) {
+    if (region[i] >= 0 || !isW(i % GRID, (i / GRID) | 0)) continue;
+    const id = bodies.length, tiles = [], q = [i]; region[i] = id;
+    while (q.length) { const j = q.pop(), x = j % GRID, y = (j / GRID) | 0; tiles.push([x, y]); for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const k = (x + dx) + (y + dy) * GRID; if (isW(x + dx, y + dy) && region[k] < 0) { region[k] = id; q.push(k); } } }
+    // main axis from the spread of the tiles (2x2 covariance)
+    const n = tiles.length, mx = tiles.reduce((s, t) => s + t[0], 0) / n, my = tiles.reduce((s, t) => s + t[1], 0) / n;
+    let sxx = 0, syy = 0, sxy = 0; for (const [x, y] of tiles) { sxx += (x - mx) ** 2; syy += (y - my) ** 2; sxy += (x - mx) * (y - my); }
+    const ang = 0.5 * Math.atan2(2 * sxy, sxx - syy), ax = [Math.cos(ang), Math.sin(ang)];
+    const l1 = (sxx + syy) / 2 + Math.sqrt(((sxx - syy) / 2) ** 2 + sxy * sxy), l2 = Math.max(1e-6, (sxx + syy) - l1);
+    const flowing = n >= 20 && Math.sqrt(l1 / l2) > 2.2 && !(marina && tiles.some(([x, y]) => x >= marina.x0 - 1 && x <= marina.x1 + 1 && Math.abs(y - marina.ym) < 2));
+    // canals flow to the north (towards smaller y), the tidal river is drawn on the ebb towards the same side
+    if (ax[1] > 0 || (Math.abs(ax[1]) < 0.2 && ax[0] < 0)) { ax[0] = -ax[0]; ax[1] = -ax[1]; }
+    bodies.push({ n, ax, flowing, tidal: flowing && S.map === 'antwerpen' && n > 60 });
+  }
+  // local direction per tile: main axis of the same body's water within 3 tiles, turned to agree with the body axis
+  const dir = new Float32Array(GRID * GRID * 2);
+  for (let i = 0; i < GRID * GRID; i++) {
+    const id = region[i]; if (id < 0 || !bodies[id].flowing) continue;
+    const x0 = i % GRID, y0 = (i / GRID) | 0; let sxx = 0, syy = 0, sxy = 0;
+    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const k = (x0 + dx) + (y0 + dy) * GRID; if (isW(x0 + dx, y0 + dy) && region[k] === id) { sxx += dx * dx; syy += dy * dy; sxy += dx * dy; } }
+    const a = 0.5 * Math.atan2(2 * sxy, sxx - syy); let d = [Math.cos(a), Math.sin(a)];
+    const B = bodies[id].ax; if (d[0] * B[0] + d[1] * B[1] < 0) d = [-d[0], -d[1]];
+    dir[i * 2] = d[0]; dir[i * 2 + 1] = d[1];
+  }
+  // gauge posts: quay tiles beside flowing water, spread out (at least 6 tiles apart), only on the visible banks
+  const gauges = [];
+  for (let i = 0; i < GRID * GRID; i++) {
+    const id = region[i]; if (id < 0 || !bodies[id].flowing) continue;
+    const x = i % GRID, y = (i / GRID) | 0;
+    for (const [dx, dy] of [[0, -1], [-1, 0]]) {
+      const lx = x + dx, ly = y + dy; if (lx < 0 || ly < 0 || isW(lx, ly) || wet(lx, ly)) continue;
+      if (gauges.some((g) => Math.abs(g.x - x) + Math.abs(g.y - y) < 7) || hash(x * 17 + y * 5) % 4) continue;
+      gauges.push({ x, y, dx, dy, tidal: bodies[id].tidal, body: id });
+    }
+  }
+  flowCache = { key, region, bodies, dir, gauges };
+  return flowCache;
+}
+// streaks drifting with the current, a few chevrons pointing downstream, foam lines along the banks; in plane units
+function drawFlow() {
+  const F = flowField(), tide = tideNow();
+  ctx.lineCap = 'round';
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    const i = x + y * GRID, id = F.region[i]; if (id < 0 || !F.bodies[id].flowing) continue;
+    const B = F.bodies[id], sgn = B.tidal ? (tide.stream >= 0 ? -1 : 1) : 1, spd = B.tidal ? 0.25 + 0.75 * Math.abs(tide.stream) : 0.35;
+    const d = [F.dir[i * 2] * sgn, F.dir[i * 2 + 1] * sgn], p = [-d[1], d[0]], h = hash(x * 31 + y * 17);
+    for (let k = 0; k < 2; k++) {
+      const ph = (time * 0.28 * spd * (sim.speed ? 1 : 0.4) + ((h >> (k * 4)) % 100) / 100) % 1, off = ((h >> (k * 3 + 2)) % 7) / 7 - 0.43;
+      const cx = x + 0.5 + d[0] * (ph - 0.5) + p[0] * off, cy = y + 0.5 + d[1] * (ph - 0.5) + p[1] * off, L = 0.12 + 0.18 * spd;
+      ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.75; ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 0.035;
+      ctx.beginPath(); ctx.moveTo(cx - d[0] * L, cy - d[1] * L); ctx.quadraticCurveTo(cx + p[0] * 0.03, cy + p[1] * 0.03, cx + d[0] * L, cy + d[1] * L); ctx.stroke();
+    }
+    // a chevron every few tiles, drifting a little, pointing downstream
+    if ((x * 7 + y * 3) % 9 === 0 && h % 2 === 0) {
+      const ph = (time * 0.12 * spd) % 1, cx = x + 0.5 + d[0] * (ph - 0.5) * 0.4, cy = y + 0.5 + d[1] * (ph - 0.5) * 0.4, s = 0.16;
+      ctx.globalAlpha = 0.45 * (B.tidal ? Math.min(1, Math.abs(tide.stream) * 2) : 1); ctx.strokeStyle = '#eaf6ff'; ctx.lineWidth = 0.05;
+      for (const o of [0, -0.16]) { const bx = cx + d[0] * o, by = cy + d[1] * o; ctx.beginPath(); ctx.moveTo(bx - d[0] * s + p[0] * s, by - d[1] * s + p[1] * s); ctx.lineTo(bx, by); ctx.lineTo(bx - d[0] * s - p[0] * s, by - d[1] * s - p[1] * s); ctx.stroke(); }
+    }
+    // foam where the current runs along a quay
+    for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      if (wet(x + dx, y + dy) || Math.abs(dx * d[0] + dy * d[1]) > 0.5) continue;
+      const ph = (time * 0.5 * spd + h % 10 / 10) % 1, ex = x + 0.5 + dx * 0.44, ey = y + 0.5 + dy * 0.44;
+      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(ph * Math.PI * 2); ctx.strokeStyle = '#f4fbff'; ctx.lineWidth = 0.03;
+      ctx.beginPath(); ctx.moveTo(ex - d[0] * 0.45, ey - d[1] * 0.45); ctx.lineTo(ex + d[0] * 0.45, ey + d[1] * 0.45); ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+}
+sim.flow = () => { const F = flowField(); return { bodies: F.bodies, gauges: F.gauges, tide: tideNow() }; };   // for checking from the console
+const isFlowing = (x, y) => { const F = flowField(), id = F.region[x + y * GRID]; return id >= 0 && F.bodies[id].flowing; };
+// a tide/level gauge on the quay wall: a red-and-white staff from the quay top down into the water, the waterline moving
+// on it, and a small sign with the reading (m TAW): tidal range of about 5 m at Antwerpen, a kept level on the canals
+function gaugePost(g) {
+  const tide = tideNow(), gx = g.x + 0.5 + g.dx * 0.5, gy = g.y + 0.5 + g.dy * 0.5, ox = -g.dx * 0.04, oy = -g.dy * 0.04;
+  const top = at(gx + ox, gy + oy, 3), base = at(gx + ox, gy + oy, -WD), H = 3 + WD;
+  ctx.fillStyle = '#f4f2ec'; ctx.fillRect(top[0] - 0.7, top[1], 1.4, H);
+  ctx.fillStyle = '#c0392b'; for (let k = 0; k < H; k += 1) if (k % 2 === 0) ctx.fillRect(top[0] - 0.7, top[1] + k, 0.7, 0.5); else ctx.fillRect(top[0], top[1] + k, 0.7, 0.5);
+  // the water surface on the staff: up to 2 px above or below the drawn surface with the tide
+  const lvl = g.tidal ? tide.level : 0, wy = base[1] - lvl * 2;
+  ctx.fillStyle = 'rgba(53,111,147,0.85)'; ctx.fillRect(top[0] - 0.9, wy, 1.8, base[1] + 1 - wy);
+  ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 0.25; ctx.beginPath(); ctx.moveTo(top[0] - 1.3, wy); ctx.lineTo(top[0] + 1.3, wy); ctx.stroke();
+  // reading sign on a short post at the quay edge
+  const s = at(gx + ox * 3 - g.dx * 0.06, gy + oy * 3 - g.dy * 0.06, 6);
+  ctx.strokeStyle = '#55585e'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(s[0], s[1] + 6); ctx.lineTo(s[0], s[1]); ctx.stroke();
+  ctx.fillStyle = '#1f3b5a'; ctx.fillRect(s[0] - 3.6, s[1] - 3.4, 7.2, 3.6);
+  if (!lod) {
+    const m = g.tidal ? 2.7 + lvl * 2.4 : 4.35, arrow = g.tidal ? (tide.stream >= 0 ? '▲' : '▼') : '';
+    ctx.fillStyle = '#ffffff'; ctx.font = '600 1.9px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText(`${arrow}+${m.toFixed(2).replace('.', ',')} m`, s[0], s[1] - 1.0); ctx.textAlign = 'left';
+  }
+}
+
+// how far a floating thing is lifted: the tide on the Scheldt, plus a swell that runs across the water so neighbours rise
+// and fall one after the other
+function waterLift(gx, gy) {
+  const x = Math.floor(gx), y = Math.floor(gy);
+  if (x < 0 || y < 0 || x >= GRID || y >= GRID) return 0;
+  const F = flowField(), id = F.region[x + y * GRID];
+  return id >= 0 && F.bodies[id].tidal ? tideNow().level * 2 : 0;
+}
+const swell = (gx, gy, seed = 0) => Math.sin(time * 1.7 - gx * 0.9 - gy * 0.6 + seed * 0.3) * 0.7;
 
 // three car models: 0 = saloon, 1 = hatchback, 2 = SUV. Lengths, widths and heights in screen pixels.
 const CAR_MODEL = [
@@ -2654,33 +3451,56 @@ function frameAng(pose, hl, f, sink = 0) {
   const ex = g(pose.dx * hl, pose.dy * hl), ey = g(-pose.dy * f, pose.dx * f);
   return (u, v, z) => [p.x + ex[0] * u + ey[0] * v, p.y + ex[1] * u + ey[1] * v - z];
 }
+// a low-floor tram in De Lijn colours (white with a yellow band), built on the rig: two sections that each follow the
+// curve, a raked cab with a wraparound windscreen and a destination display at both outer ends, plug doors with glass,
+// a dark window band with pillars, skirts over the bogies, roof equipment and a pantograph on the front section
+function tramSection(pose, t, end) {
+  const K = Math.hypot(HW, HH), R = rig(pose.gx, pose.gy, t, pose), L = 0.46 * K, W = 0.19 * K, col = t.col || '#f4f2ec', Y = '#f2c230', dk = '#2a2b2f', GL = '#3f5566';
+  const e = end;                                      // +1: the cab is at +x (front section), -1: at -x (rear section)
+  R.shadow(L, W + 0.4);
+  // bogie skirts and wheels peeking out under them
+  for (const x of [-L * 0.62, L * 0.62]) for (const y of [-W + 1, W - 1]) R.wheel(x, y, 1.2, 1.2, { rim: '#55585e' });
+  // body profile: low floor, a raked nose with a deep windscreen at the cab end, square gangway at the other
+  const nose = (x0, s) => [[x0 - s * 0.2, 1.0], [x0 + s * 0.4, 2.0], [x0 + s * 0.6, 5.2], [x0 + s * 0.1, 10.6], [x0 - s * 1.6, 11.8]];
+  const a = e > 0 ? -L : L, b = e > 0 ? L : -L, cabEnd = nose(b, e);
+  const prof = [[a, 1.0], ...cabEnd, [a, 11.8]];
+  R.extrude(prof, -W, W, col, { edgeCol: (i) => (i === 3 ? GL : null) });
+  // side: skirt in dark grey, the yellow band, the window band with pillars, doors
+  R.side(-L + 0.4, L - 0.4, 1.05, 2.2, W + 0.03, '#3a3c41', { flat: true });
+  R.side(-L + 0.3, L - 0.6, 2.2, 3.6, W + 0.03, Y, { flat: true });
+  R.side(-L + 1.2, L - 2.4, 5.0, 9.9, W + 0.03, GL, { flat: true });
+  for (let x = -L + 1.2; x <= L - 2.3; x += (2 * L - 3.6) / 5) R.side(x - 0.25, x + 0.25, 5.0, 9.9, W + 0.05, col, { flat: true });
+  R.line([-L + 1.4, W + 0.06, 9.4], [-L + 4.4, W + 0.06, 5.6], 'rgba(255,255,255,0.28)', 0.5);
+  // one double plug door per section, glazed, with a yellow edge and the step light
+  const dx = e > 0 ? -L * 0.25 : L * 0.25;
+  R.side(dx - 2.4, dx + 2.4, 1.3, 10.2, W + 0.06, '#e8e6df', { flat: true });
+  R.side(dx - 2.1, dx - 0.1, 2.6, 9.6, W + 0.07, '#4a6478', { flat: true }); R.side(dx + 0.1, dx + 2.1, 2.6, 9.6, W + 0.07, '#4a6478', { flat: true });
+  R.line([dx, W + 0.08, 1.3], [dx, W + 0.08, 10.2], dk, 0.25); R.side(dx - 2.4, dx + 2.4, 1.3, 1.7, W + 0.08, Y, { flat: true });
+  // cab: the raked windscreen reads from the profile edge; destination display, headlights, wiper, mirror camera
+  const cx = b + e * 0.15;
+  R.face([[cx + e * 0.05, -W + 1, 10.3], [cx + e * 0.05, W - 1, 10.3], [cx - e * 0.35, W - 1, 11.3], [cx - e * 0.35, -W + 1, 11.3]], [e, 0, 0.6], '#141416', { layer: 2, flat: true });
+  R.face([[cx + e * 0.08, -W + 1.8, 10.5], [cx + e * 0.08, W - 1.8, 10.5], [cx - e * 0.25, W - 1.8, 11.1], [cx - e * 0.25, -W + 1.8, 11.1]], [e, 0, 0.6], e > 0 ? (night() ? '#ffaa33' : '#d98b2a') : '#3a2a14', { layer: 2, flat: true, bias: 0.02 });
+  for (const y of [-W + 1.4, W - 1.4]) R.lamp(b + e * 0.45, y, 3.4, 1.6, 0.8, e > 0 ? '#fff6d8' : '#b3261e');
+  R.end(b + e * 0.62, -W * 0.6, W * 0.6, 2.2, 3.0, Y, { flat: true });
+  R.line([b + e * 0.5, -1.2, 6.2], [b + e * 0.3, 1.2, 8.6], dk, 0.25);
+  R.box(b - e * 1.4, b - e * 0.6, W, W + 1.4, 9.2, 9.8, dk, { layer: 2 });
+  // gangway bellows at the inner end
+  R.box(Math.min(a, a - e * 0.9), Math.max(a, a - e * 0.9), -W + 1.2, W - 1.2, 1.6, 11.0, '#2f3134', { layer: 1 });
+  // roof: a long equipment pod and, on the front section, the pantograph up to the wire
+  R.box(-L * 0.55, L * 0.35, -W + 1.6, W - 1.6, 11.8, 13.0, '#d9d7d0', { layer: 2 });
+  if (e > 0) {
+    R.box(-1.2, 1.2, -1.6, 1.6, 13.0, 13.6, '#3a3c41', { layer: 2, bias: 0.1 });
+    R.line([-1, -0.8, 13.6], [1.6, -0.6, 17], '#2b2b30', 0.32, { bias: 0.2 }); R.line([-1, 0.8, 13.6], [1.6, 0.6, 17], '#2b2b30', 0.32, { bias: 0.2 });
+    R.line([1.6, -0.6, 17], [-0.4, -0.5, 20], '#2b2b30', 0.32, { bias: 0.2 }); R.line([1.6, 0.6, 17], [-0.4, 0.5, 20], '#2b2b30', 0.32, { bias: 0.2 });
+    R.line([-0.4, -2.2, 20], [-0.4, 2.2, 20], '#55585e', 0.4, { bias: 0.25 });
+  }
+  R.draw();
+  faceText((u, v, z) => R.P(u, v, z), e > 0 ? 2 : -L + 4, e > 0 ? L - 4 : -2, W + 0.1, 2.3, 3.5, 'De Lijn', Y, '#1e1f22');
+  litBand((u, v, z) => R.P(u, v * W, z), -L + 1.2, L - 2.4, 5.0, 9.9);
+  if (night()) { if (e > 0) { glow(R.P(b, -W + 1.4, 3.4), 12, LIGHT.head, 0.7); glow(R.P(b, W - 1.4, 3.4), 12, LIGHT.head, 0.7); glow(R.P(b, 0, 10.8), 6, LIGHT.led, 0.9); } else glow(R.P(b, 0, 3.4), 7, LIGHT.tail, 0.7); }
+}
 function tramCurved(front, rear, t) {
-  const stripe = '#f2c230';
-  const sec = (pose, isFront) => {
-    const pt = frameAng(pose, 0.46, 0.19);
-    // draw the faces that look towards the viewer
-    const sides = [[[-1, 1], [1, 1]], [[1, 1], [1, -1]], [[1, -1], [-1, -1]], [[-1, -1], [-1, 1]]];
-    for (const [[u0, v0], [u1, v1]] of sides) {
-      const A = pt(u0, v0, 0), B = pt(u1, v1, 0);
-      const c = pt(0, 0, 0), mx = (A[0] + B[0]) / 2 - c[0], my = (A[1] + B[1]) / 2 - c[1];
-      if (my < 0) continue; // faces pointing away from the viewer are hidden
-      poly([pt(u0, v0, 1), pt(u1, v1, 1), pt(u1, v1, 12), pt(u0, v0, 12)], shade(t.col, mx > 0 ? -0.05 : -0.15));
-      if (Math.abs(u0 - u1) > 1) {
-        poly([pt(u0, v0 * 1.01, 3), pt(u1, v1 * 1.01, 3), pt(u1, v1 * 1.01, 5), pt(u0, v0 * 1.01, 5)], stripe, null);
-        const W = [pt(u0 * 0.88, v0 * 1.01, 6.5), pt(u1 * 0.88, v1 * 1.01, 6.5), pt(u1 * 0.88, v1 * 1.01, 10.5), pt(u0 * 0.88, v0 * 1.01, 10.5)];
-        poly(W, '#6f97b0', null);
-        if (night()) { const L = W.map((q) => [...q]); L.fill = '#ffe2a8'; lights.push(L); }
-        faceText(pt, -0.85, 0.85, v0 * 1.02, 1.2, 6.2, 'De Lijn', '#f2c230', '#1e1f22');
-      }
-    }
-    poly([pt(-1, -1, 12), pt(1, -1, 12), pt(1, 1, 12), pt(-1, 1, 12)], shade(t.col, 0.1));
-    if (isFront) {
-      ctx.strokeStyle = '#333'; ctx.lineWidth = 1;
-      const a = pt(-0.4, 0, 12), b = pt(0, 0, 20), c = pt(0.4, 0, 12);
-      ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
-      if (night()) glow(pt(1, 0, 10), 14, LIGHT.warm, 0.7);
-    }
-  };
+  const sec = (pose, isFront) => tramSection(pose, t, isFront ? 1 : -1);
   // indicator: which side is the tram turning to on this stretch? (0 = straight on)
   const ox = t.ox < 0 ? t.px : t.ox, oy = t.ox < 0 ? t.py : t.oy;
   const ax = t.px - ox, ay = t.py - oy, bx = t.nx - t.px, by = t.ny - t.py;
@@ -2857,143 +3677,8 @@ function beacons(pt, z, cols) {
   cols.forEach((c, k) => { const q = pt(-0.1 + k * 0.2, k ? 0.4 : -0.4, z); ctx.fillStyle = (k === on) ? c : '#3a3d42'; ctx.fillRect(q[0] - 1.2, q[1] - 1.2, 2.4, 1.8); if (k === on) lights.push({ glow: true, x: q[0], y: q[1], r: 9, col: c === '#2f6fff' ? '80,130,255' : '255,60,50', a: 0.8 }); });
 }
 const VEHICLES = {
-  // a desert-tan main battle tank: tracks with turning road wheels and side skirts, angular hull,
-  // a turret that slowly scans left and right, long barrel with a muzzle brake, commander's hatch, aerials, dust behind it
-  tank(gx, gy, t) {
-    const fwd = t.dir > 0 ? 1 : -1, pt = frameOf(gx, gy, t, 0.48, 0.27), p = toScreen(gx, gy), col = t.col, dk = shade(col, -0.32);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 1.5, 15, 6.5, 0, 0, 7); ctx.fill();
-    // tracks on both sides (far side first), with road wheels that turn as it drives
-    for (const v of [-1, 1]) {
-      poly([pt(-1.05, v, 0.3), pt(1.05, v, 0.3), pt(1.12, v, 2.4), pt(-1.12, v, 2.4)], v > 0 ? '#2b2a27' : '#22211f', null);
-      if (v > 0) for (let k = 0; k < 6; k++) {
-        const w = pt(-0.85 + k * 0.34, 1.02, 1.3);
-        ctx.fillStyle = '#4a4740'; ctx.beginPath(); ctx.ellipse(w[0], w[1], 1.15, 0.9, 0, 0, 7); ctx.fill();
-        ctx.strokeStyle = '#2b2a27'; ctx.lineWidth = 0.3; const a = time * 5 * fwd + k; ctx.beginPath(); ctx.moveTo(w[0] + Math.cos(a) * 0.9, w[1] + Math.sin(a) * 0.7); ctx.lineTo(w[0] - Math.cos(a) * 0.9, w[1] - Math.sin(a) * 0.7); ctx.stroke();
-      }
-    }
-    // track links ticking past along the top run
-    ctx.strokeStyle = '#3a3833'; ctx.lineWidth = 0.35;
-    for (let k = 0; k < 9; k++) { const u = -1 + ((k / 9 + time * 0.6 * fwd) % 1 + 1) % 1 * 2, a = pt(u, 1.02, 2.2), b = pt(u, 1.02, 2.6); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
-    // hull with sloped glacis at the front and side skirts
-    vbox(pt, -1, 1, 2.4, 4.6, col);
-    poly([pt(fwd * 0.75, -0.95, 4.6), pt(fwd * 1.12, -0.95, 3.2), pt(fwd * 1.12, 0.95, 3.2), pt(fwd * 0.75, 0.95, 4.6)], shade(col, 0.14));
-    poly([pt(-1, 1.04, 2.6), pt(1, 1.04, 2.6), pt(1, 1.04, 4), pt(-1, 1.04, 4)], shade(col, -0.12), 'rgba(40,35,25,0.5)', 0.3);
-    ctx.strokeStyle = dk; ctx.lineWidth = 0.3; for (let k = 1; k < 5; k++) { const a = pt(-1 + k * 0.4, 1.05, 2.6), b = pt(-1 + k * 0.4, 1.05, 4); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
-    // engine deck grilles and stowage boxes at the back
-    for (let k = 0; k < 3; k++) { const g = pt(-fwd * (0.6 + k * 0.12), 0, 4.65); ctx.fillStyle = dk; ctx.fillRect(g[0] - 2, g[1] - 0.25, 4, 0.5); }
-    // turret: slowly scans, flat angular shape, barrel with a muzzle brake and a fume extractor
-    const scan = Math.sin(time * 0.4 + t.seed) * 0.6, tc = pt(-fwd * 0.08, 0, 4.6), TW = 7.5, TD = 3.4;
-    const dirx = Math.cos(scan) * fwd, diry = Math.sin(scan);
-    const ax = pt(dirx, diry, 0), o0 = pt(0, 0, 0), ux = ax[0] - o0[0], uy = ax[1] - o0[1], ul = Math.hypot(ux, uy) || 1;
-    const bx = ux / ul, by = uy / ul;
-    ctx.fillStyle = shade(col, -0.08); ctx.strokeStyle = 'rgba(40,35,25,0.55)'; ctx.lineWidth = 0.5;
-    ctx.beginPath(); ctx.ellipse(tc[0], tc[1] + 0.6, TW, TD, Math.atan2(by, bx) * 0.25, 0, 7); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = shade(col, 0.06); ctx.beginPath(); ctx.ellipse(tc[0], tc[1] - 1.4, TW * 0.85, TD * 0.8, Math.atan2(by, bx) * 0.25, 0, 7); ctx.fill(); ctx.stroke();
-    const mz = [tc[0] + bx * 22, tc[1] - 1.4 + by * 22];
-    ctx.strokeStyle = shade(col, -0.18); ctx.lineWidth = 1.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(tc[0] + bx * 5, tc[1] - 1.4 + by * 5); ctx.lineTo(mz[0], mz[1]); ctx.stroke(); ctx.lineCap = 'butt';
-    ctx.fillStyle = dk; const fe = [tc[0] + bx * 12, tc[1] - 1.4 + by * 12]; ctx.beginPath(); ctx.ellipse(fe[0], fe[1], 1.3, 1.1, 0, 0, 7); ctx.fill();     // fume extractor
-    ctx.fillRect(mz[0] - 1, mz[1] - 1, 2, 2);                                                                                                         // muzzle brake
-    // commander's hatch with a soldier, sights and aerials
-    const hx = tc[0] - bx * 2 + by * 2, hy = tc[1] - 2.6 - bx * 0.8;
-    ctx.fillStyle = dk; ctx.beginPath(); ctx.ellipse(hx, hy, 1.8, 1, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#b39b6a'; ctx.fillRect(hx - 0.9, hy - 2.4, 1.8, 2); ctx.fillStyle = '#e0b48a'; ctx.beginPath(); ctx.arc(hx, hy - 3.2, 0.9, 0, 7); ctx.fill();
-    ctx.fillStyle = '#8d7a52'; ctx.beginPath(); ctx.arc(hx, hy - 3.5, 1.05, Math.PI, 0); ctx.fill();
-    ctx.fillStyle = '#2f3a3f'; ctx.fillRect(tc[0] + bx * 3 - by * 2 - 0.8, tc[1] - 3.2, 1.6, 1);                                                      // gunner's sight
-    ctx.strokeStyle = '#2b2b2a'; ctx.lineWidth = 0.35;
-    for (const s2 of [-1, 1]) { const a0 = [tc[0] - bx * 5 + s2 * by * 3, tc[1] - 2 - s2 * bx], sw = Math.sin(time * 3 + t.seed + s2) * 1.2; ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.quadraticCurveTo(a0[0] + sw * 0.4, a0[1] - 8, a0[0] + sw, a0[1] - 15); ctx.stroke(); }
-    exhaust(pt, -fwd * 0.9, -0.6, 4.8, t, 0.18);
-    // dust kicked up behind the tracks
-    if (!ghost && Math.random() < 0.3) { const d = pt(-fwd * 1.15, (Math.random() - 0.5) * 2, 0.5); particles.push({ x: d[0], y: d[1], vx: -fwd * 0.3, vy: -0.25, life: 1, col: '#d2b98c', kind: 'puff', g: -0.002, r: 3 + Math.random() * 3 }); }
-    if (night()) { for (const v of [-0.75, 0.75]) glow(pt(fwd * 1.1, v, 3.4), 10, LIGHT.head, 0.5); }
-  },
-  // wide boxy sand-coloured Humvee: chunky tyres with turning tread, sloped bonnet with grille slots, armoured doors,
-  // roof hatch, jerrycans and a spare wheel at the back, swaying aerials, caged headlights and a little exhaust smoke
-  humvee(gx, gy, t) {
-    const fwd = t.dir > 0 ? 1 : -1, pt = frameOf(gx, gy, t, 0.38, 0.23), p = toScreen(gx, gy), col = t.col, dk = shade(col, -0.3);
-    ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 1, 12, 5.2, 0, 0, 7); ctx.fill();
-    for (const u of [-0.64, 0.64]) {
-      const w = pt(u, 1.06, 1.9);
-      ctx.fillStyle = '#1b1c1e'; ctx.beginPath(); ctx.ellipse(w[0], w[1], 2.4, 1.9, 0, 0, 7); ctx.fill();
-      ctx.strokeStyle = '#2d2e31'; ctx.lineWidth = 0.4;
-      for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + time * 3 * fwd; ctx.beginPath(); ctx.moveTo(w[0] + Math.cos(a) * 1.5, w[1] + Math.sin(a) * 1.2); ctx.lineTo(w[0] + Math.cos(a) * 2.3, w[1] + Math.sin(a) * 1.8); ctx.stroke(); }
-      ctx.fillStyle = shade(col, -0.15); ctx.beginPath(); ctx.ellipse(w[0], w[1], 1.1, 0.85, 0, 0, 7); ctx.fill();
-    }
-    vbox(pt, -1, 1, 1.2, 5, col);
-    poly([pt(fwd * 0.45, -1, 5), pt(fwd * 1, -1, 4.4), pt(fwd * 1, 1, 4.4), pt(fwd * 0.45, 1, 5)], shade(col, 0.12));
-    ctx.fillStyle = dk; for (let k = 0; k < 5; k++) { const g = pt(fwd * 1.01, -0.6 + k * 0.3, 3.2); ctx.fillRect(g[0] - 0.15, g[1] - 0.8, 0.3, 1.6); }
-    const cA = fwd > 0 ? -0.72 : -0.42, cB = fwd > 0 ? 0.42 : 0.72;
-    vbox(pt, cA, cB, 5, 9.6, shade(col, -0.06));
-    for (const u of [cA + 0.08, (cA + cB) / 2 + 0.04]) poly([pt(u, 1.01, 6.6), pt(u + 0.42, 1.01, 6.6), pt(u + 0.42, 1.01, 8.8), pt(u, 1.01, 8.8)], '#5f7784', null);
-    ctx.strokeStyle = dk; ctx.lineWidth = 0.35;
-    for (const u of [cA, (cA + cB) / 2, cB]) { const a = pt(u, 1.01, 1.4), c = pt(u, 1.01, 9.4); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); }
-    poly([pt(fwd * 0.44, -0.8, 6.2), pt(fwd * 0.44, 0.8, 6.2), pt(fwd * 0.44, 0.8, 9.2), pt(fwd * 0.44, -0.8, 9.2)], '#6f8b98', null);
-    const ws = pt(fwd * 0.44, 0, 6.2), wt = pt(fwd * 0.44, 0, 9.2); ctx.strokeStyle = dk; ctx.beginPath(); ctx.moveTo(ws[0], ws[1]); ctx.lineTo(wt[0], wt[1]); ctx.stroke();
-    const hc = pt((cA + cB) / 2, 0, 9.7); ctx.fillStyle = dk; ctx.beginPath(); ctx.ellipse(hc[0], hc[1], 2.2, 1.1, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#8a7a52'; ctx.beginPath(); ctx.ellipse(hc[0], hc[1] - 0.4, 1.6, 0.7, 0, 0, 7); ctx.fill();
-    for (const v of [-0.5, 0.1]) { const j = pt(-fwd * 0.82, v, 5); ctx.fillStyle = '#5b6b3a'; ctx.fillRect(j[0] - 0.9, j[1] - 2.2, 1.8, 2.2); ctx.fillStyle = '#3e4a27'; ctx.fillRect(j[0] - 0.3, j[1] - 2.6, 0.6, 0.5); }
-    const sp = pt(-fwd * 1.03, 0.2, 3.6); ctx.fillStyle = '#1b1c1e'; ctx.beginPath(); ctx.arc(sp[0], sp[1], 2.1, 0, 7); ctx.fill(); ctx.fillStyle = shade(col, -0.15); ctx.beginPath(); ctx.arc(sp[0], sp[1], 0.9, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#2b2b2a'; ctx.lineWidth = 0.35;
-    for (const v of [-0.85, 0.85]) { const a = pt(-fwd * 0.9, v, 5), sway = Math.sin(time * 4 + t.seed + v) * 1.5; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo(a[0] + sway * 0.4, a[1] - 7, a[0] + sway, a[1] - 13); ctx.stroke(); }
-    for (const v of [-0.7, 0.7]) { const h = pt(fwd * 1.02, v, 4); ctx.fillStyle = '#fff6d8'; ctx.beginPath(); ctx.arc(h[0], h[1], 0.75, 0, 7); ctx.fill(); ctx.strokeStyle = '#2b2b2a'; ctx.lineWidth = 0.25; ctx.strokeRect(h[0] - 0.9, h[1] - 0.9, 1.8, 1.8); }
-    exhaust(pt, -fwd * 1.05, 0.8, 3, t, 0.12);
-    if (night()) { for (const v of [-0.7, 0.7]) glow(pt(fwd, v, 4), 11, LIGHT.head, 0.6); glow(pt(-fwd, 0, 3.5), 5, LIGHT.tail, 0.7); }
-  },
-  // a donkey pulling a two-wheeled wooden cart: turning spoked wheel, plank sides, oranges and melons,
-  // a driver with a headscarf, and a donkey with saddle cloth, pale belly and muzzle, mane, ears and a swishing tail
-  cart(gx, gy, t) {
-    const fwd = t.dir > 0 ? 1 : -1, pt = frameOf(gx, gy, t, 0.4, 0.15), p = toScreen(gx, gy), step = Math.sin(time * 9 + t.seed);
-    ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 1, 10, 3.8, 0, 0, 7); ctx.fill();
-    const cu0 = fwd > 0 ? -1 : 0.02, cu1 = fwd > 0 ? -0.02 : 1;
-    vbox(pt, cu0, cu1, 2.4, 3.2, '#7a5230');
-    ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 0.4;
-    for (let k = 1; k < 4; k++) { const u = cu0 + (cu1 - cu0) * k / 4, a = pt(u, 1.01, 3.2), c = pt(u, 1.01, 5.4); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); }
-    poly([pt(cu0, 1, 3.2), pt(cu1, 1, 3.2), pt(cu1, 1, 5.4), pt(cu0, 1, 5.4)], 'rgba(139,90,43,0.55)', '#5a3a1e', 0.4);
-    for (let k = 0; k < 5; k++) { const q = pt(cu0 + 0.15 + k * 0.17, -0.3 + (k % 2) * 0.5, 5.6 + (k % 3) * 0.6); ctx.fillStyle = k % 3 === 2 ? '#6aa84f' : '#f29e4c'; ctx.beginPath(); ctx.arc(q[0], q[1], k % 3 === 2 ? 1.5 : 1.1, 0, 7); ctx.fill(); }
-    const w = pt((cu0 + cu1) / 2, 1.08, 2.4); ctx.strokeStyle = '#4a2f18'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.arc(w[0], w[1], 2.4, 0, 7); ctx.stroke();
-    ctx.lineWidth = 0.35; for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + time * 4 * fwd; ctx.beginPath(); ctx.moveTo(w[0], w[1]); ctx.lineTo(w[0] + Math.cos(a) * 2.3, w[1] + Math.sin(a) * 2.3); ctx.stroke(); }
-    const dr = pt(fwd * 0.05, 0, 6.5); ctx.fillStyle = '#e8e2d2'; ctx.fillRect(dr[0] - 1.1, dr[1] - 1, 2.2, 3);
-    ctx.fillStyle = '#c68c5e'; ctx.beginPath(); ctx.arc(dr[0], dr[1] - 2.2, 1.1, 0, 7); ctx.fill();
-    ctx.fillStyle = '#d64545'; ctx.beginPath(); ctx.arc(dr[0], dr[1] - 2.6, 1.25, Math.PI, 0); ctx.fill();
-    ctx.strokeStyle = '#5a3a1e'; ctx.lineWidth = 0.5;
-    for (const v of [-0.5, 0.5]) { const a = pt(fwd * 0.02, v, 3.4), c = pt(fwd * 0.5, v, 4.6); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); }
-    footDust(p.x + fwd * 6, p.y, 0.05); footDust(w[0], w[1] + 2.4, 0.04);
-    const body = pt(fwd * 0.6, 0, 4.6), neck = pt(fwd * 0.85, 0, 6.2), hd = pt(fwd * 0.98, 0, 6.6), grey = '#8f8a84';
-    ctx.strokeStyle = '#6e6a66'; ctx.lineWidth = 0.9; ctx.lineCap = 'round';
-    for (const [u, s2] of [[0.42, 1], [0.48, -1], [0.74, -1], [0.8, 1]]) { const a = pt(fwd * u, 0, 3.6), c = pt(fwd * (u + 0.06 * step * s2), 0, 0.2); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); ctx.fillStyle = '#3a3330'; ctx.fillRect(c[0] - 0.4, c[1] - 0.3, 0.8, 0.5); }
-    ctx.fillStyle = grey; ctx.beginPath(); ctx.ellipse(body[0], body[1], 4.2, 2.3, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#d8d2c6'; ctx.beginPath(); ctx.ellipse(body[0], body[1] + 1, 2.8, 1, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#2f6fb0'; ctx.fillRect(body[0] - 1.6, body[1] - 2.2, 3.2, 1.8); ctx.fillStyle = '#f2c94c'; ctx.fillRect(body[0] - 1.6, body[1] - 0.6, 3.2, 0.3);
-    ctx.strokeStyle = grey; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(body[0] + fwd * 2.8, body[1] - 0.8); ctx.lineTo(neck[0], neck[1]); ctx.stroke(); ctx.lineCap = 'butt';
-    ctx.fillStyle = grey; ctx.beginPath(); ctx.ellipse(hd[0], hd[1], 2, 1.3, fwd * 0.4, 0, 7); ctx.fill();
-    ctx.fillStyle = '#d8d2c6'; ctx.beginPath(); ctx.ellipse(hd[0] + fwd * 1.3, hd[1] + 0.4, 0.9, 0.7, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = '#1e1f22'; ctx.beginPath(); ctx.arc(hd[0] + fwd * 0.3, hd[1] - 0.4, 0.3, 0, 7); ctx.fill();
-    const ear = Math.sin(time * 2 + t.seed) * 0.4; ctx.fillStyle = grey;
-    for (const e of [-0.5, 0.4]) { ctx.beginPath(); ctx.ellipse(hd[0] - fwd * 0.5 + e, hd[1] - 2.6, 0.45, 1.7, fwd * (0.3 + ear) + e * 0.3, 0, 7); ctx.fill(); }
-    ctx.strokeStyle = '#4a4440'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(neck[0] - fwd * 1.6, neck[1] - 0.2); ctx.lineTo(hd[0] - fwd * 0.8, hd[1] - 1.1); ctx.stroke();
-    const tl = pt(fwd * 0.33, 0, 5); ctx.beginPath(); ctx.moveTo(tl[0], tl[1]); ctx.quadraticCurveTo(tl[0] - fwd * 1.2, tl[1] + 1.5 + Math.sin(time * 5 + t.seed), tl[0] - fwd * 0.8, tl[1] + 3.2); ctx.stroke();
-  },
-  // goats ambling along the pavement: coat with patches and a shaggy fringe, beard, curved horn, floppy ear,
-  // hooves, a perky tail, and now and then a stop to nibble the ground
-  goat(gx, gy, t) {
-    const fwd = t.dir > 0 ? 1 : -1, pt = frameOf(gx, gy, t, 0.22, 0.1), step = Math.sin(time * 8 + t.seed);
-    const kind = Math.floor(t.seed) % 4, col = ['#f1ece2', '#8a6a4a', '#3a3330', '#d9c3a0'][kind], patch = ['#c9b59a', '#5a4430', '#1e1a18', '#a8875e'][kind];
-    const graze = Math.sin(time * 1.3 + t.seed) > 0.7, b = pt(0, 0, 2.8), neck = pt(fwd * 0.6, 0, graze ? 2.4 : 3.6), hd = pt(fwd * 0.92, 0, graze ? 0.9 : 4.4);
-    const p = toScreen(gx, gy); ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 0.5, 3.4, 1.3, 0, 0, 7); ctx.fill();
-    ctx.strokeStyle = shade(col, -0.25); ctx.lineWidth = 0.6;
-    for (const [u, s2] of [[-0.55, 1], [-0.4, -1], [0.4, -1], [0.55, 1]]) { const a = pt(u, 0, 2.2), c = pt(u + 0.13 * step * s2 * (graze ? 0 : 1), 0, 0.15); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(c[0], c[1]); ctx.stroke(); ctx.fillStyle = '#2b2622'; ctx.fillRect(c[0] - 0.3, c[1] - 0.25, 0.6, 0.4); }
-    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(b[0], b[1], 2.9, 1.65, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = patch; ctx.beginPath(); ctx.ellipse(b[0] - fwd * 0.8, b[1] - 0.3, 1.1, 0.8, 0.3, 0, 7); ctx.fill();
-    ctx.strokeStyle = shade(col, -0.15); ctx.lineWidth = 0.3; for (let k = 0; k < 4; k++) { const sx = b[0] - 2 + k * 1.3; ctx.beginPath(); ctx.moveTo(sx, b[1] + 1.2); ctx.lineTo(sx + 0.3, b[1] + 1.9); ctx.stroke(); }
-    ctx.strokeStyle = col; ctx.lineWidth = 1.3; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(b[0] + fwd * 2, b[1] - 0.4); ctx.lineTo(neck[0], neck[1]); ctx.stroke(); ctx.lineCap = 'butt';
-    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(hd[0], hd[1], 1.3, 0.95, fwd * (graze ? 0.9 : 0.25), 0, 7); ctx.fill();
-    ctx.fillStyle = '#1e1f22'; ctx.beginPath(); ctx.arc(hd[0] + fwd * 0.2, hd[1] - 0.25, 0.22, 0, 7); ctx.fill();
-    ctx.strokeStyle = shade(col, -0.35); ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(hd[0] + fwd * 0.7, hd[1] + 0.6); ctx.lineTo(hd[0] + fwd * 0.6, hd[1] + 1.6); ctx.stroke();
-    ctx.strokeStyle = '#6b5a48'; ctx.lineWidth = 0.55; ctx.beginPath(); ctx.moveTo(hd[0] - fwd * 0.1, hd[1] - 0.8); ctx.quadraticCurveTo(hd[0] - fwd * 1, hd[1] - 2.6, hd[0] - fwd * 1.6, hd[1] - 1.6); ctx.stroke();
-    ctx.fillStyle = shade(col, -0.1); ctx.beginPath(); ctx.ellipse(hd[0] - fwd * 0.6, hd[1] + 0.1, 0.9, 0.35, fwd * -0.6, 0, 7); ctx.fill();
-    const tl = pt(-fwd * 1, 0, 3.6); ctx.strokeStyle = col; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(tl[0], tl[1]); ctx.lineTo(tl[0] - fwd * 0.5, tl[1] - 1.2 - Math.abs(step) * 0.4); ctx.stroke();
-    if (!graze) footDust(p.x, p.y, 0.03);
-    if (graze && Math.random() < 0.02) particles.push({ x: hd[0], y: hd[1], vx: (Math.random() - 0.5) * 0.4, vy: -0.2, life: 0.5, col: '#9db36a', kind: 'dot', g: 0.02 });
-  },
+  tank: MIL.tank, humvee: MIL.humvee, walker: MIL.walker,
+  cart: ANIMALS.cart, goat: ANIMALS.goat,
   // a two-man foot patrol of the (made-up) Nahr al-Tamr guard, drawn in detail:
   // boots, knee pads, camo trousers, plate carrier with pouches, gloves, slung rifle,
   // helmet with goggles and a radio antenna
@@ -3063,70 +3748,24 @@ const VEHICLES = {
   fire(gx, gy, t) {
     VEH3D.fire(gx, gy, t);
   },
-  moto(gx, gy, t) {
-    const raw = frameOf(gx, gy, t, 0.16, 0.03), fw = t.dir > 0 ? 1 : -1, pt = (u, v, z) => raw(u * fw, v, z);
-    ctx.fillStyle = '#1e1f22';
-    for (const u of [-1, 1]) { const w = pt(u, 0, 2.2); ctx.beginPath(); ctx.ellipse(w[0], w[1], 2.4, 2, 0, 0, 7); ctx.fill(); }
-    const a = pt(-0.7, 0, 4), b = pt(0.7, 0, 5.5);
-    ctx.strokeStyle = t.col; ctx.lineWidth = 2.6; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
-    const hip = pt(-0.2, 0, 7), sh = pt(0.35, 0, 11);
-    ctx.strokeStyle = '#2b2b30'; ctx.lineWidth = 2.6; ctx.beginPath(); ctx.moveTo(hip[0], hip[1]); ctx.lineTo(sh[0], sh[1]); ctx.stroke(); ctx.lineCap = 'butt';
-    ctx.fillStyle = t.col; ctx.beginPath(); ctx.arc(sh[0] + 0.6, sh[1] - 2.4, 2.3, 0, 7); ctx.fill();
-    ctx.fillStyle = '#9fc3d6'; ctx.fillRect(sh[0] + (fw > 0 ? 0.8 : -1.8), sh[1] - 3, 1.2, 1);
-    if (night()) glow(pt(1, 0, 5), 8, LIGHT.head, 0.7);
-  },
+  moto: TWO_WHEELS.moto, vespa: TWO_WHEELS.vespa, escooter: TWO_WHEELS.escooter,
   bus(gx, gy, t) {
     VEH3D.bus(gx, gy, t);
   },
   tram(gx, gy, t) {
-    const pt = frameOf(gx, gy, t, 0.95, 0.19);
-    // two articulated sections with a coloured stripe and a pantograph
-    vbox(pt, -1, -0.03, 1, 12, t.col);
-    vbox(pt, 0.03, 1, 1, 12, t.col);
-    const stripe = '#f2c230';
-    poly([pt(-1, 1.01, 3), pt(1, 1.01, 3), pt(1, 1.01, 5), pt(-1, 1.01, 5)], stripe, null);
-    glassBand(pt, -0.94, -0.08, 6.5, 10.5); glassBand(pt, 0.08, 0.94, 6.5, 10.5); litBand(pt, -0.94, -0.08, 6.5, 10.5); litBand(pt, 0.08, 0.94, 6.5, 10.5);
-    ctx.strokeStyle = '#333'; ctx.lineWidth = 1;
-    const a = pt(-0.2, 0, 12), b = pt(0, 0, 20), c = pt(0.2, 0, 12);
-    ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.lineTo(c[0], c[1]); ctx.stroke();
-    faceText(pt, -0.92, -0.12, 1.02, 1.2, 6.2, 'De Lijn', '#f2c230', '#1e1f22');
-    faceText(pt, 0.12, 0.92, 1.02, 1.2, 6.2, 'De Lijn', '#f2c230', '#1e1f22');
-    headlight(pt, t, 4, 'tram');
+    const f = t.dir > 0 ? 1 : -1, d = t.axis === 'x' ? [f, 0] : [0, f], at = (k) => ({ gx: gx + d[0] * k, gy: gy + d[1] * k, dx: d[0], dy: d[1] });
+    tramCurved(at(0.48), at(-0.48), { ...t, ox: -1, px: gx, py: gy, nx: gx + d[0], ny: gy + d[1] });
   },
   truck(gx, gy, t) {
     VEH3D.truck(gx, gy, t);
   },
-  bike(gx, gy, t) {
-    // u = +1 is always the front wheel, in the direction of travel
-    const raw = frameOf(gx, gy, t, 0.12, 0.02), fw = t.dir > 0 ? 1 : -1;
-    const pt = (u, v, z) => raw(u * fw, v, z);
-    const pedal = Math.sin(time * 9 + t.seed);
-    const r = pt(-1, 0, 2.5), f2 = pt(1, 0, 2.5);
-    ctx.strokeStyle = '#2b2b2b'; ctx.lineWidth = 0.9;
-    ctx.beginPath(); ctx.ellipse(r[0], r[1], 2.6, 2.2, 0, 0, 7); ctx.stroke();
-    ctx.beginPath(); ctx.ellipse(f2[0], f2[1], 2.6, 2.2, 0, 0, 7); ctx.stroke();
-    const seat = pt(-0.2, 0, 6), bar = pt(t.variant === 2 ? 0.9 : 0.7, 0, t.variant === 2 ? 6.5 : 7.5);
-    if (t.variant === 1) { ctx.lineWidth = 1.6; const bt = pt(-0.45, 0, 4.2); ctx.fillStyle = '#3a3d42'; ctx.fillRect(bt[0] - 1.6, bt[1] - 1, 3.2, 2); }   // e-bike battery
-    ctx.beginPath(); ctx.moveTo(r[0], r[1]); ctx.lineTo(seat[0], seat[1]); ctx.lineTo(bar[0], bar[1]); ctx.lineTo(f2[0], f2[1]); ctx.stroke();
-    // rider: legs pedalling, body, head
-    const hip = pt(-0.15, 0, 7), knee = pt(0.25, 0, 5 + pedal * 1.5);
-    ctx.strokeStyle = '#2e3a55'; ctx.lineWidth = 1.6;
-    ctx.beginPath(); ctx.moveTo(hip[0], hip[1]); ctx.lineTo(knee[0], knee[1]); ctx.stroke();
-    const sh = t.variant === 2 ? pt(0.55, 0, 10.5) : pt(0.25, 0, 12);   // racing cyclists lean forward
-    ctx.strokeStyle = t.col; ctx.lineWidth = 3;
-    ctx.beginPath(); ctx.moveTo(hip[0], hip[1]); ctx.lineTo(sh[0], sh[1]); ctx.stroke();
-    ctx.fillStyle = '#e8c4a0'; ctx.beginPath(); ctx.arc(sh[0] + 0.5, sh[1] - 2.5, 2, 0, 7); ctx.fill();
-    // helmet
-    ctx.fillStyle = ['#e05a5a', '#2f6fb0', '#f2c94c', '#3fa77c', '#1e1f22'][Math.floor(t.seed * 10) % 5];
-    ctx.beginPath(); ctx.arc(sh[0] + 0.5, sh[1] - 2.9, 2.3, Math.PI, 0); ctx.closePath(); ctx.fill();
-    if (night()) { glow(pt(t.dir > 0 ? 1 : -1, 0, 4), 5, LIGHT.head, 0.8); glow(pt(t.dir > 0 ? -1 : 1, 0, 4), 3, LIGHT.tail, 0.9); }
-  },
+  bike: TWO_WHEELS.bike,
 };
 
 const BOAT_HULLS = ['#2f4f7a', '#8b1e22', '#1e1f22', '#3d6b4f', '#f1f1ee'];
 function boat(pose, b) {
-  const bob = Math.sin(time * 2 + b.lane * 3) * 1;
-  const pt = frameAng(pose, 0.42, 0.17, WD - bob);
+  const bob = swell(pose.gx, pose.gy, b.lane);
+  const pt = frameAng(pose, 0.42, 0.17, WD - bob - waterLift(pose.gx, pose.gy));
   const hull = BOAT_HULLS[b.lane % BOAT_HULLS.length];
   // wake trailing behind the stern
   ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 1.1;
@@ -3209,7 +3848,9 @@ function toBeige(v) {
   CanvasGradient.prototype.addColorStop = function (o, c) { return add.call(this, o, beigeOn && typeof c === 'string' ? toBeige(c) : c); };
 }
 const beigeFor = (def) => !!mapInfo().desert && !NO_BEIGE.has(def.style);
-const SPRITE_STYLES = { row: 24, flat: 12, apt: 12, office: 10, villa: 10, industry: 8 };
+const SPRITE_STYLES = { row: 48, flat: 32, apt: 60, office: 32, villa: 24, industry: 16 };
+// floor counts come from their own hash of the seed, so height does not move in step with colour or layout
+const storeys = (seed, salt, lo, hi) => lo + (hash(seed * 97 + salt) >>> 0) % (hi - lo + 1);
 const BG_TALL = 1.05;   // ordinary buildings: (almost) true height
 const SPR_W = 90, SPR_H = 230, SPR_OX = 45, SPR_OY = 210, SPR_RES = 3;
 const spriteCache = new Map();
@@ -3697,27 +4338,109 @@ const STYLES = {
     box(x, y, f + 0.03, h, 2, '#d0c5ad');
   },
   prison(x, y, def, seed, lit) {
-    // high outer wall with watchtowers, a brick cell block inside, barred windows
-    const f = 0.92, wh = 13, wall = '#9a958c';
+    // walled compound: precast concrete wall with buttresses, an anti-climb pipe and razor-wire coils on top,
+    // watchtowers with glazed cabs, a steel sally-port gate with a barrier, patrol track and exercise court
+    const f = 0.92, wh = 13, CON = '#aaa59a';
     const T = [x, y - HH * f], Rr = [x + HW * f, y], B = [x, y + HH * f], L = [x - HW * f, y];
-    poly([T, Rr, B, L], '#8a877f', null);                                       // yard
-    const wallFace = (p, q, col) => poly([p, q, [q[0], q[1] - wh], [p[0], p[1] - wh]], col);
-    wallFace(L, T, shade(wall, -0.1)); wallFace(T, Rr, shade(wall, 0));          // back walls (inner side)
-    const tower = (c) => { box(c[0], c[1], 0.06, 0, 20, '#7d7a72'); box(c[0], c[1], 0.1, 20, 4, '#5d6168'); poly([[c[0] - 4, c[1] - 24], [c[0] + 4, c[1] - 24], [c[0], c[1] - 28]], '#3a3d42'); };
-    tower(T);                                                                    // back tower before the cell block
-    const C = box(x, y, 0.5, 0, 30, '#9c5440');                                 // cell block
-    box(x, y, 0.52, 30, 2, '#7d4434');
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 5; c++) {
-      for (const side of [winR, winL]) side(x, y, 0.5, 0, 0.06 + c * 0.19, 0.08, 6 + r * 8, 4, lit && ((seed + r * 5 + c) % 4 === 0));
+    const lerp = (p, q, u) => [p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u];
+    poly([T, Rr, B, L], '#8d8981', null);                                                  // yard
+    const g = 0.84; poly([[x, y - HH * g], [x + HW * g, y], [x, y + HH * g], [x - HW * g, y]], '#9c988e', null);   // patrol track inside
+    // exercise court behind the block: painted lines and a hoop
+    { const cx = x - HW * 0.3, cy = y - HH * 0.38, k = 0.17;
+      poly([[cx, cy - HH * k], [cx + HW * k, cy], [cx, cy + HH * k], [cx - HW * k, cy]], '#7d8a7a', 'rgba(255,255,255,0.75)', 0.45);
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 0.35; ctx.beginPath(); ctx.moveTo(cx - HW * k / 2, cy - HH * k / 2); ctx.lineTo(cx + HW * k / 2, cy + HH * k / 2); ctx.stroke();
+      ctx.fillStyle = '#3a3d42'; ctx.fillRect(cx - HW * k * 0.8 - 0.3, cy - 6, 0.6, 6); ctx.fillStyle = '#f2f2f2'; ctx.fillRect(cx - HW * k * 0.8 - 1.5, cy - 7.5, 3, 2); }
+    // one wall run: face, panel joints, buttresses (outside only), coping pipe and razor coils
+    const wallRun = (p, q, col, outside) => {
+      poly([p, q, [q[0], q[1] - wh], [p[0], p[1] - wh]], col, 'rgba(30,28,25,0.55)', 0.5);
+      ctx.strokeStyle = 'rgba(0,0,0,0.13)'; ctx.lineWidth = 0.35; ctx.beginPath();
+      for (let k = 1; k < 10; k++) { const a = lerp(p, q, k / 10); ctx.moveTo(a[0], a[1]); ctx.lineTo(a[0], a[1] - wh); }
+      const a0 = lerp(p, q, 0), a1 = lerp(p, q, 1); ctx.moveTo(a0[0], a0[1] - 4.5); ctx.lineTo(a1[0], a1[1] - 4.5); ctx.moveTo(a0[0], a0[1] - 9); ctx.lineTo(a1[0], a1[1] - 9);
+      ctx.stroke();
+      poly([p, q, [q[0], q[1] - 1.2], [p[0], p[1] - 1.2]], 'rgba(40,35,30,0.2)', null);  // damp/dirt line at the foot
+      if (outside) for (let k = 1; k < 10; k += 2) {                                        // buttresses: lit face + shadow side
+        const a = lerp(p, q, k / 10 - 0.012), b = lerp(p, q, k / 10 + 0.012), dx = q[0] > p[0] ? 1 : -1;
+        poly([a, b, [b[0], b[1] - wh + 1], [a[0], a[1] - wh + 1]], shade(col, 0.07), null);
+        poly([b, [b[0] + 0.9 * dx, b[1] + 0.45], [b[0] + 0.9 * dx, b[1] - wh + 1.6], [b[0], b[1] - wh + 1]], shade(col, -0.18), null);
+      }
+      // anti-climb pipe on the coping
+      ctx.lineCap = 'round'; ctx.strokeStyle = shade(col, -0.25); ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(p[0], p[1] - wh - 0.4); ctx.lineTo(q[0], q[1] - wh - 0.4); ctx.stroke();
+      ctx.strokeStyle = '#c9c6bf'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(p[0], p[1] - wh - 1); ctx.lineTo(q[0], q[1] - wh - 1); ctx.stroke(); ctx.lineCap = 'butt';
+      if (!lod) { ctx.strokeStyle = 'rgba(205,208,214,0.85)'; ctx.lineWidth = 0.3;                // razor-wire coils
+        for (let k = 0; k <= 24; k++) { const a = lerp(p, q, k / 24); ctx.beginPath(); ctx.ellipse(a[0], a[1] - wh - 2.6, 1.1, 1.3, 0.5, 0, 7); ctx.stroke(); } }
+    };
+    // watchtower: concrete shaft, steel gallery, glazed cab, flat roof with a searchlight
+    const tower = (c) => {   // shaft tall enough that the back tower's cab clears the cell-block roof
+      const S0 = 28;
+      box(c[0], c[1], 0.055, 0, S0, '#8f8a80');
+      box(c[0], c[1], 0.105, S0, 0.8, '#55595f');
+      box(c[0], c[1], 0.085, S0 + 0.8, 4.2, '#2c3a4a');
+      ctx.strokeStyle = 'rgba(190,200,210,0.6)'; ctx.lineWidth = 0.3; ctx.beginPath();
+      for (const dx of [-2.2, 0, 2.2]) { ctx.moveTo(c[0] + dx, c[1] - S0 - 0.8 - Math.abs(dx) * 0.3); ctx.lineTo(c[0] + dx, c[1] - S0 - 5 - Math.abs(dx) * 0.3); }
+      ctx.stroke();
+      ctx.strokeStyle = 'rgba(60,64,70,0.9)'; ctx.lineWidth = 0.35; ctx.beginPath();         // gallery railing
+      ctx.moveTo(c[0] - HW * 0.105, c[1] - S0 - 2); ctx.lineTo(c[0], c[1] + HH * 0.105 - S0 - 2); ctx.lineTo(c[0] + HW * 0.105, c[1] - S0 - 2); ctx.stroke();
+      box(c[0], c[1], 0.12, S0 + 5, 1.1, '#3a3d42');
+      ctx.fillStyle = '#d9d6cc'; ctx.fillRect(c[0] + 0.8, c[1] - S0 - 7.4, 1.6, 1.4);
+      if (lit || night()) ctx.fillStyle = 'rgba(255,230,160,0.55)', ctx.fillRect(c[0] - 2, c[1] - S0 - 4.5, 4, 3);
+    };
+    wallRun(L, T, shade(CON, -0.12), false); wallRun(T, Rr, shade(CON, -0.02), false);    // back walls, inner side
+    tower(T);
+    // cell block: brick with concrete floor bands, narrow barred cell windows with sills, a glazed stair core
+    // on the front corner, a lower admin wing towards the gate, and roof plant that stands on the roof
+    const bf = 0.5, bh = 30, BRK = '#9c5440';
+    box(x, y, bf, 0, bh, BRK);
+    for (const side of [onR, onL]) {
+      for (const z of [10, 20]) poly(faceQuad(side, x, y, bf, 0, 1, z - 0.5, z + 0.6), '#cfc8b8', null);
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 6; c++) {
+        const u = 0.06 + c * 0.155, z = 3 + r * 10, on = lit && (hash(seed + r * 7 + c * 3 + (side === onR ? 0 : 50)) & 3) === 0;
+        poly(faceQuad(side, x, y, bf, u - 0.01, u + 0.07, z - 0.7, z), '#d8d2c4', null);                       // sill
+        poly(faceQuad(side, x, y, bf, u, u + 0.06, z, z + 5), on ? '#e8c77a' : '#2a2f36', 'rgba(20,18,16,0.5)', 0.3);
+        ctx.strokeStyle = 'rgba(175,180,188,0.9)'; ctx.lineWidth = 0.3; ctx.beginPath();
+        for (const k of [0.33, 0.66]) { const q = faceQuad(side, x, y, bf, u + 0.06 * k, u + 0.06 * k, z, z + 5); ctx.moveTo(q[0][0], q[0][1]); ctx.lineTo(q[3][0], q[3][1]); }
+        ctx.stroke();
+      }
     }
-    box(x - 10, y - 5, 0.08, 30, 6, '#7d7a72');                                 // small chimney / vent
-    wallFace(L, B, shade(wall, -0.2)); wallFace(B, Rr, shade(wall, -0.05));      // front walls
-    // razor wire along the top of the front walls
-    ctx.strokeStyle = 'rgba(200,200,200,0.8)'; ctx.lineWidth = 0.5;
-    for (const [p, q] of [[L, B], [B, Rr]]) { ctx.beginPath(); for (let k = 0; k <= 16; k++) { const u = k / 16; ctx.lineTo(p[0] + (q[0] - p[0]) * u, p[1] + (q[1] - p[1]) * u - wh - 1 - (k % 2) * 1.2); } ctx.stroke(); }
-    // remaining watchtowers: sides, then the front one
+    box(x, y, bf + 0.02, bh, 2, '#7d4434');                                                         // parapet
+    box(x - HW * 0.16, y - HH * 0.1, 0.09, bh + 2, 4, '#9a9890');                                    // air handler
+    ctx.fillStyle = '#5d6168'; { const p = [x - HW * 0.16, y - HH * 0.1 - bh - 6]; ctx.beginPath(); ctx.ellipse(p[0], p[1], 1.6, 0.8, 0, 0, 7); ctx.fill(); }
+    box(x + HW * 0.18, y - HH * 0.12, 0.05, bh + 2, 2.5, '#8f8a80');                                  // vent hood
+    box(x + HW * 0.02, y - HH * 0.3, 0.04, bh + 2, 6, '#7d7a72');                                    // flue
+    // stair core on the front corner, taller than the block, with a vertical glazing strip
+    { const sx = x, sy = y + HH * bf - HH * 0.06; box(sx, sy, 0.1, 0, bh + 6, '#b9b3a6');
+      poly(faceQuad(onR, sx, sy, 0.1, 0.35, 0.65, 4, bh + 3), lit ? '#c9b98a' : '#3b4a5a', 'rgba(20,20,22,0.4)', 0.3);
+      poly(faceQuad(onL, sx, sy, 0.1, 0.35, 0.65, 4, bh + 3), lit ? '#b9a97a' : '#34414f', 'rgba(20,20,22,0.4)', 0.3); }
+    // admin wing on the gate side: light concrete, ribbon window, flat roof with parapet
+    { const wx = x + HW * 0.43, wy = y + HH * 0.23, wf = 0.16, wh2 = 17;
+      box(wx, wy, wf, 0, wh2, '#c8c2b5');
+      for (const side of [onR, onL]) poly(faceQuad(side, wx, wy, wf, 0.08, 0.92, 11, 14), lit ? '#e8d49a' : '#4b5b6b', 'rgba(20,20,22,0.4)', 0.3);
+      box(wx, wy, wf + 0.01, wh2, 1, '#9a948a');
+      box(wx + 1.5, wy - 0.5, 0.04, wh2 + 1, 2, '#9a9890'); }
+    wallRun(L, B, shade(CON, -0.2), true);                                               // front walls, outside
+    wallRun(B, Rr, shade(CON, -0.04), true);
+    // sally port in the front-right wall: steel doors, lintel, lamp, warning stripes and a barrier outside
+    { const u0 = 0.4, u1 = 0.62, gh = 9.5, o = faceOut(onR);
+      poly(faceQuad(onR, x, y, f, u0 - 0.03, u1 + 0.03, 0, gh + 1.6), '#6c6f75', 'rgba(20,20,22,0.6)', 0.4);
+      poly(faceQuad(onR, x, y, f, u0, u1, 0, gh), '#474c54', 'rgba(15,15,18,0.6)', 0.4);
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)'; ctx.lineWidth = 0.4; ctx.beginPath();
+      for (let k = 1; k < 8; k++) { const q = faceQuad(onR, x, y, f, u0 + (u1 - u0) * k / 8, u0 + (u1 - u0) * k / 8, 0.3, gh - 0.3); ctx.moveTo(q[0][0], q[0][1]); ctx.lineTo(q[3][0], q[3][1]); }
+      ctx.stroke();
+      const m = faceQuad(onR, x, y, f, (u0 + u1) / 2, (u0 + u1) / 2, 0, gh); ctx.strokeStyle = 'rgba(0,0,0,0.5)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(m[0][0], m[0][1]); ctx.lineTo(m[3][0], m[3][1]); ctx.stroke();
+      for (let k = 0; k < 6; k++) poly(faceQuad(onR, x, y, f, u0 - 0.03 + (u1 - u0 + 0.06) * k / 6, u0 - 0.03 + (u1 - u0 + 0.06) * (k + 0.5) / 6, gh + 0.4, gh + 1.4), '#e0b62e', null);
+      const lp = onR(x, y, f, (u0 + u1) / 2); ctx.fillStyle = night() ? '#ffe9a8' : '#d8d4c8'; ctx.fillRect(lp[0] - 0.8, lp[1] - gh - 3, 1.6, 0.9);
+      if (night()) lights.push({ glow: true, x: lp[0], y: lp[1] - gh - 2, r: 9, col: '255,225,160', a: 0.8 });
+      // barrier: post outside the gate and a red/white arm along the wall
+      const bp = onR(x, y, f, u1 + 0.05), px = bp[0] + o[0] * 1.8, py = bp[1] + o[1] * 1.8;
+      ctx.fillStyle = '#d9d4c6'; ctx.fillRect(px - 0.9, py - 3.2, 1.8, 3.2); ctx.fillStyle = '#b02a20'; ctx.fillRect(px - 0.9, py - 3.2, 1.8, 0.8);
+      const ap = onR(x, y, f, u0 - 0.02), ex = ap[0] + o[0] * 1.8, ey = ap[1] + o[1] * 1.8;
+      ctx.lineWidth = 0.9; for (let k = 0; k < 6; k++) { const a = k / 6, b = (k + 1) / 6; ctx.strokeStyle = k % 2 ? '#f2f2f2' : '#c0392b'; ctx.beginPath(); ctx.moveTo(px + (ex - px) * a, py - 2.6 + (ey - py) * a); ctx.lineTo(px + (ex - px) * b, py - 2.6 + (ey - py) * b); ctx.stroke(); }
+    }
     tower(L); tower(Rr); tower(B);
-    if (night()) for (const c of [L, B, Rr]) lights.push({ glow: true, x: c[0], y: c[1] - 22, r: 10, col: '255,245,220', a: 0.7 });
+    if (night()) {
+      for (const c of [L, B, Rr]) lights.push({ glow: true, x: c[0], y: c[1] - 31, r: 10, col: '255,245,220', a: 0.7 });
+      const a = tNow() * 0.6 + (seed % 7);                                                // searchlight spot sweeping the yard
+      lights.push({ glow: true, x: x + Math.cos(a) * HW * 0.6, y: y + Math.sin(a) * HH * 0.6, r: 14, col: '255,250,225', a: 0.55 });
+    }
   },
   plaza(x, y, def, seed, lit) {
     // paved square with a fountain in the middle, trees on the corners and a café terrace
@@ -3895,20 +4618,33 @@ const STYLES = {
     }
   },
   apt(x, y, def, seed, lit) {
-    // mid-rise flats: 4-6 floors, ribbon windows, balconies, flat roof with a parapet
-    const f = 0.68, floors = 4 + (seed % 3), fh = 7, h = floors * fh + 3;
-    const col = ['#d8cfbd', '#b9a48c', '#a8644a', '#cfd3d6', '#e2d6c0', '#9a8f84'][seed % 6];
-    box(x, y, f, 0, h, col);
-    for (let r = 0; r < floors; r++) for (let c = 0; c < 4; c++) {
-      winR(x, y, f, 0, 0.07 + c * 0.23, 0.16, 4 + r * fh, 4, lit && (hash(seed + r * 9 + c) & 3) === 0);
-      winL(x, y, f, 0, 0.07 + c * 0.23, 0.16, 4 + r * fh, 4, lit && (hash(seed + r * 5 + c + 40) & 3) === 0);
+    // mid-rise flats, every one a little different: 4-6 floors, brick or render, 3-5 window bays, an entrance with a canopy,
+    // balconies (bars, glass or coloured panels) on some, a shop on the ground floor of others, roof clutter
+    const s2 = hash(seed * 31 + 7) >>> 0, f = 0.64 + (s2 % 3) * 0.03, floors = storeys(seed, 11, 3, 7), fh = 7, h = floors * fh + 3;
+    const col = ['#d8cfbd', '#b9a48c', '#a8644a', '#cfd3d6', '#e2d6c0', '#9a8f84', '#8f5a45', '#e8e2d4', '#b7c2c4'][(seed + (s2 >>> 3)) % 9];
+    const bays = 3 + (s2 % 3), shop = (s2 >>> 5) % 3 === 0, balc = (s2 >>> 7) % 3, accent = ['#d98b2a', '#3d6b4f', '#2e5a8a', '#a8322c'][(s2 >>> 9) % 4];
+    const tall = (s2 >>> 11) & 1;                         // tall french windows or squat ones
+    box(x, y, f, 0, h, col); wallTex(x, y, f, 0, h, wallKind(col), s2);
+    if ((s2 >>> 12) % 3 === 0) box(x, y, f + 0.01, 0, 6.6, shade(col, -0.25));      // darker ground-floor plinth
+    const w = 0.7 / bays, gap = (1 - w * bays) / (bays + 1);
+    for (let r = shop ? 1 : 0; r < floors; r++) for (let c = 0; c < bays; c++) {
+      const u = gap + c * (w + gap), z = 4 + r * fh, wh = tall ? 5 : 3.8;
+      winR(x, y, f, 0, u, w, z, wh, lit && (hash(seed + r * 9 + c) & 3) === 0);
+      if (!(r === 0 && c === Math.floor(bays / 2))) winL(x, y, f, 0, u, w, z, wh, lit && (hash(seed + r * 5 + c + 40) & 3) === 0);
+      if (balc && r > 0 && !lod && (c + r) % (balc === 1 ? 1 : 2) === 0) balcony(onR, x, y, f, u - 0.02, w + 0.04, z - 0.6, (s2 >>> 13) % 3, accent, hash(seed + r * 3 + c));
     }
-    if (seed % 2) for (let r = 1; r < floors; r++) { const a = onR(x, y, f, 0.05), b = onR(x, y, f, 0.95); ctx.strokeStyle = 'rgba(60,55,50,0.5)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(a[0], a[1] - r * fh - 0.5); ctx.lineTo(b[0], b[1] - r * fh - 0.5); ctx.stroke(); }
-    box(x, y, f + 0.02, h, 1.5, '#8f8a80');
+    if (seed % 2) for (let r = 1; r < floors; r++) { const a = onR(x, y, f, 0.02), b = onR(x, y, f, 0.98); ctx.strokeStyle = 'rgba(60,55,50,0.4)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(a[0], a[1] - r * fh - 0.5); ctx.lineTo(b[0], b[1] - r * fh - 0.5); ctx.stroke(); }
+    if (!lod) {
+      if (shop) shopFront(x, y, f, s2, lit);
+      else { const c = Math.floor(bays / 2), u = gap + c * (w + gap); entrance(onL, x, y, f, u, w, 5.4, ['#4a3426', '#2b3a4a', '#3d4a3a', '#5a2a2a'][s2 % 4], accent, lit); }
+      downpipe(onR, x, y, f, 0.99, h); downpipe(onL, x, y, f, 0.01, h);
+    }
+    box(x, y, f + 0.02, h, 1.5, (s2 >>> 4) & 1 ? '#8f8a80' : '#e8e2d4');
+    if (!lod) roofKit(x, y, f, h + 1.5, s2);
   },
   office(x, y, def, seed, lit) {
     // glass office tower: blue-grey curtain wall with mullions, a darker crown on top
-    const f = 0.56 + (seed % 3) * 0.04, h = 60 + (seed % 5) * 12;
+    const f = 0.56 + (seed % 3) * 0.04, h = 40 + storeys(seed, 13, 0, 8) * 10;
     const glass = ['#7f9fb8', '#6f8fa6', '#8aa6a0', '#9aa8b8'][seed % 4];
     box(x, y, f, 0, 5, '#5d6168');
     box(x, y, f, 5, h - 5, glass);
@@ -3918,25 +4654,28 @@ const STYLES = {
     for (let z = 10; z < h; z += 5) for (const side of [onR, onL]) { const a = side(x, y, f, 0), b = side(x, y, f, 1); ctx.beginPath(); ctx.moveTo(a[0], a[1] - z); ctx.lineTo(b[0], b[1] - z); ctx.stroke(); }
     if (lit) for (let z = 10; z < h - 5; z += 5) if (hash(seed + z) % 3 === 0) { const a = onR(x, y, f, 0.1), b = onR(x, y, f, 0.6); lights.push([[a[0], a[1] - z], [b[0], b[1] - z], [b[0], b[1] - z - 3.5], [a[0], a[1] - z - 3.5]]); }
     box(x, y, f * 0.7, h, 6, '#4f5560');
+    if (!lod) { const s2 = hash(seed * 23 + 5) >>> 0; entrance(onL, x, y, f, 0.36, 0.28, 4.4, '#3f5566', '#2b2d31', lit); roofKit(x, y, f * 0.7, h + 6, (s2 & ~32) | 4); }
     if (seed % 2) { ctx.strokeStyle = '#3a3d42'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(x, y - h - 6); ctx.lineTo(x, y - h - 18); ctx.stroke(); }
   },
   villa(x, y, def, seed, lit) {
     // detached house with a big pitched roof, hedge and a garden
     ctx.strokeStyle = '#3f7a34'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x - HW * 0.9, y); ctx.lineTo(x, y + HH * 0.9); ctx.lineTo(x + HW * 0.9, y); ctx.stroke();
-    const f = 0.42, h = 14, col = ['#efe7d8', '#e2d6c0', '#d9b99a', '#f4f2ec'][seed % 4];
-    const B = box(x - 3, y - 2, f, 0, h, col);
+    const two = storeys(seed, 29, 0, 2) > 0, f = 0.42, h = two ? 20 : 12, col = ['#efe7d8', '#e2d6c0', '#d9b99a', '#f4f2ec'][seed % 4];
+    const B = box(x - 3, y - 2, f, 0, h, col); wallTex(x - 3, y - 2, f, 0, h, 'render', seed);
     const rh = 12, mL = [(B.t[0] + B.l[0]) / 2, (B.t[1] + B.l[1]) / 2 - rh], mR = [(B.r[0] + B.b[0]) / 2, (B.r[1] + B.b[1]) / 2 - rh];
     const roof = ['#5d5f66', '#a9483a', '#3f4248'][seed % 3];
-    poly([B.t, B.r, mR, mL], shade(roof, -0.1)); poly([B.l, B.b, mR, mL], roof);
+    poly([B.t, B.r, mR, mL], shade(roof, -0.1)); poly([B.l, B.b, mR, mL], roof); roofTex(B.l, B.b, mR, mL, roof === '#a9483a' ? 'tile' : 'slate', seed);
     poly([B.r, B.b, mR], shade(col, -0.05));
     winR(x - 3, y - 2, f, 0, 0.2, 0.3, 3, 6, lit); winR(x - 3, y - 2, f, 0, 0.6, 0.25, 3, 6, lit && seed % 2);
     winL(x - 3, y - 2, f, 0, 0.3, 0.35, 4, 5, lit && seed % 3 === 0);
+    if (two) { winR(x - 3, y - 2, f, 0, 0.2, 0.3, 12.5, 5, lit && seed % 4 === 1); winR(x - 3, y - 2, f, 0, 0.6, 0.25, 12.5, 5, lit && seed % 5 === 2); winL(x - 3, y - 2, f, 0, 0.3, 0.35, 12.5, 5, lit && seed % 3 === 1); }
+    if (!lod) { entrance(onR, x - 3, y - 2, f, 0.42, 0.14, 5.4, ['#4a3426', '#2b3a4a', '#a8322c', '#3d6b4f'][(seed >> 2) % 4], '#3a3d42', lit); const ch = lerp(lerp(mL, mR, 0.25), lerp(B.l, B.b, 0.25), 0.3); box(ch[0], ch[1] + 1.6, 0.05, 0, 6.5, '#8f5a45'); box(ch[0], ch[1] + 1.6, 0.06, 6.5, 0.8, '#6e4636'); }   // chimney rises out of the front roof slope
     for (const [dx, dy, r] of [[12, 3, 3.5], [16, 0, 2.8], [-14, 4, 3]]) { ctx.fillStyle = '#3f7a34'; ctx.beginPath(); ctx.arc(x + dx, y + dy - r * 0.6, r, 0, 7); ctx.fill(); }
   },
   industry(x, y, def, seed, lit) {
     // low workshop hall: corrugated walls, sawtooth roof lights, roller door and a vent stack
-    const f = 0.84, h = 16, col = ['#9aa3ab', '#b7b0a2', '#8e9a8c', '#a9a6a0'][seed % 4];
+    const f = 0.84, h = 12 + storeys(seed, 19, 0, 3) * 3, col = ['#9aa3ab', '#b7b0a2', '#8e9a8c', '#a9a6a0'][seed % 4];
     const B = box(x, y, f, 0, h, col);
     ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 0.5;
     for (let k = 1; k < 16; k++) for (const side of [onR, onL]) { const q = side(x, y, f, k / 16); ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0], q[1] - h); ctx.stroke(); }
@@ -3950,10 +4689,11 @@ const STYLES = {
     poly([[d[0] - 6, d[1] + 3], [d[0] + 6, d[1] - 3], [d[0] + 6, d[1] - 13], [d[0] - 6, d[1] - 7]], '#6d7178', 'rgba(40,40,40,0.4)', 0.5);
     box(x - 14, y - 4, 0.06, h, 14, '#7d7a72');
     winL(x, y, f, 0, 0.2, 0.15, 7, 5, lit); winL(x, y, f, 0, 0.6, 0.15, 7, 5, lit);
+    if (!lod) { poly(faceQuad(onL, x, y, f, 0.1, 0.9, h - 4.5, h - 1.5), ['#2e5a8a', '#a8322c', '#2f6b4a', '#d98b2a'][seed % 4], 'rgba(0,0,0,0.3)', 0.3); entrance(onL, x, y, f, 0.42, 0.1, 5, '#55585e', '#3a3d42', lit); for (const u of [0.1, 0.9]) downpipe(onR, x, y, f, u, h); }
   },
   flat(x, y, def, seed, lit) {
     // 1960s high-rise slab: concrete frame, ribbon windows and balconies, flat roof with lift housing
-    const f = 0.72, floors = 9 + (seed % 4), fh = 7.5, h = floors * fh;
+    const f = 0.72, floors = storeys(seed, 17, 6, 14), fh = 7.5, h = floors * fh;
     const concrete = ['#d8d2c4', '#cfc9bb', '#e2ddd0'][seed % 3];
     box(x, y, f, 0, 5, '#8f8a80');
     box(x, y, f, 5, h - 5, concrete);
@@ -3967,9 +4707,11 @@ const STYLES = {
       const a = [x, y + HH * f - v + 0.5], b = [x + HW * f, y - v + 0.5];
       ctx.strokeStyle = 'rgba(70,64,56,0.55)'; ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke();
+      if (!lod && seed % 3) for (let c = 0; c < 4; c++) if ((hash(seed + r * 13 + c) & 3) !== 0) balcony(onR, x, y, f, 0.05 + c * 0.235, 0.19, v - 0.8, seed % 3 === 1 ? 2 : 0, ['#d98b2a', '#3d6b4f', '#2e5a8a', '#c94a3c'][(seed >> 2) % 4], hash(seed + r + c * 7));
     }
     box(x - 4, y - 2, 0.16, h, 7, '#a9a397');
     box(x + 8, y + 1, 0.08, h, 4, '#a9a397');
+    if (!lod) { const s2 = hash(seed * 17 + 3) >>> 0; entrance(onL, x, y, f, 0.42, 0.16, 4.6, '#2b3a4a', ['#d98b2a', '#3d6b4f', '#2e5a8a', '#a8322c'][s2 % 4], lit); downpipe(onR, x, y, f, 0.99, h); roofKit(x, y, f * 0.8, h, (s2 & 64) | 256); }   // lift housing + plant room already stand there: only a dish and an aerial
   },
   row(x, y, def, seed, lit) {
     // two or three narrow terraced houses with mixed heights, brick and plaster, like a real Flemish street
@@ -3978,13 +4720,13 @@ const STYLES = {
     for (let k = 0; k < n; k++) {
       const s2 = hash(seed + k * 101), u = (k + 0.5) / n - 0.5;
       const cx = x - u * HW * 0.9 * 1, cy = y + u * HH * 0.9;
-      const f = 0.62 / n + 0.12, h = 24 + (s2 % 4) * 7;
+      const f = 0.62 / n + 0.12, h = 13 + storeys(s2, 23, 1, 4) * 11;
       const col = bricks[s2 % bricks.length];
-      const B = box(cx, cy, f, 0, h, col);
+      const B = box(cx, cy, f, 0, h, col); wallTex(cx, cy, f, 0, h, wallKind(col), s2);
       if (s2 % 3 === 0) stepped(B, 10, shade(col, -0.06));
       else if (s2 % 3 === 1) {
         const rh = 9, mL = [(B.t[0] + B.l[0]) / 2, (B.t[1] + B.l[1]) / 2 - rh], mR = [(B.r[0] + B.b[0]) / 2, (B.r[1] + B.b[1]) / 2 - rh];
-        poly([B.t, B.r, mR, mL], '#5d5f66'); poly([B.l, B.b, mR, mL], '#6e7078');
+        poly([B.t, B.r, mR, mL], '#5d5f66'); poly([B.l, B.b, mR, mL], '#6e7078'); roofTex(B.l, B.b, mR, mL, 'slate', s2);
       } else box(cx, cy, f + 0.02, h, 2, '#d8d2c4');
       for (let r = 0; r < h / 11 - 1; r++) {
         winR(cx, cy, f, 0, 0.2, 0.25, 6 + r * 11, 7, lit && (s2 >> r) & 1);
@@ -4122,6 +4864,134 @@ const STYLES = {
 // points on the two visible faces of a box centred at (cx, cy) with footprint f
 const onR = (cx, cy, f, u) => [cx + HW * f * u, cy + HH * f - HH * f * u];
 const onL = (cx, cy, f, u) => [cx - HW * f + HW * f * u, cy + HH * f * u];
+// ---------- building detail kit: doors, balconies, shop fronts, downpipes and roof clutter ----------
+// side: onR (right face, normal towards bottom-right) or onL (left face, towards bottom-left); u along the face 0..1
+const faceOut = (side) => (side === onR ? [1.7, 0.85] : [-1.7, 0.85]);
+// ---------- surface patterns: brick bond, render, cladding panels on walls; tiles, slate on roofs ----------
+// Drawn on a box's two visible faces right after the box and before its windows, so windows cover them.
+// kind: 'brick' (stretcher bond with mortar joints and the odd darker brick), 'render' (crepi speckle),
+// 'panel' (large cladding panels with open joints)
+function wallTex(cx, cy, f, z0, h, kind, seed) {
+  if (lod) return;
+  const s = seed >>> 0;
+  for (const side of [onL, onR]) {
+    const A = side(cx, cy, f, 0), B = side(cx, cy, f, 1), len = Math.hypot(B[0] - A[0], B[1] - A[1]);
+    const P = (u, z) => [A[0] + (B[0] - A[0]) * u, A[1] + (B[1] - A[1]) * u - z];
+    ctx.save(); ctx.beginPath();
+    const q = [P(0, z0), P(1, z0), P(1, z0 + h), P(0, z0 + h)]; ctx.moveTo(q[0][0], q[0][1]); for (const p of q.slice(1)) ctx.lineTo(p[0], p[1]); ctx.closePath(); ctx.clip();
+    if (kind === 'brick') {
+      const ch = 1.45, bw = 3.1 / len;
+      ctx.strokeStyle = 'rgba(236,226,208,0.3)'; ctx.lineWidth = 0.22; ctx.beginPath();
+      for (let z = z0 + ch, r = 0; z < z0 + h; z += ch, r++) {
+        const a = P(0, z), b = P(1, z); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+        for (let u = (r % 2) * bw / 2; u < 1; u += bw) { const c = P(u, z - ch), d = P(u, z); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); }
+      }
+      ctx.stroke();
+      for (let z = z0, r = 0; z < z0 + h; z += ch, r++) for (let u = (r % 2) * bw / 2, k = 0; u < 1; u += bw, k++) {
+        const v = hash(s + r * 131 + k * 17 + (side === onR ? 7 : 0)) % 9;
+        if (v > 1) continue;
+        const a = P(u, z), b = P(Math.min(1, u + bw), z), c = P(Math.min(1, u + bw), z + ch), d = P(u, z + ch);
+        poly([a, b, c, d], v ? 'rgba(255,240,220,0.08)' : 'rgba(40,20,10,0.1)', null);
+      }
+    } else if (kind === 'render') {
+      const n = Math.min(260, (len * h) / 5 | 0);
+      for (let k = 0; k < n; k++) { const r = hash(s + k * 37 + (side === onR ? 999 : 0)); const p = P((r % 997) / 997, z0 + ((r >>> 10) % 991) / 991 * h); ctx.fillStyle = r & 1 ? 'rgba(255,255,255,0.16)' : 'rgba(60,45,30,0.12)'; ctx.fillRect(p[0], p[1], 0.45, 0.45); }
+    } else if (kind === 'panel') {
+      ctx.strokeStyle = 'rgba(30,35,40,0.2)'; ctx.lineWidth = 0.3; ctx.beginPath();
+      const pw = Math.max(0.12, 9 / len);
+      for (let u = pw; u < 1; u += pw) { const a = P(u, z0), b = P(u, z0 + h); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+      for (let z = z0 + 5; z < z0 + h; z += 5) { const a = P(0, z), b = P(1, z); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+// roof covering on a slope: e0→e1 the eave, r0→r1 the ridge (r0 above e0). 'tile' clay pantiles with
+// rounded courses, 'slate' thin staggered slates
+function roofTex(e0, e1, r1, r0, kind, seed) {
+  if (lod) return;
+  const s = seed >>> 0, L = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+  const span = Math.hypot(r0[0] - e0[0], r0[1] - e0[1]), len = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]);
+  const rowH = kind === 'tile' ? 1.7 : 1.25, n = Math.max(2, span / rowH | 0), cw = (kind === 'tile' ? 2.4 : 2.8) / len;
+  ctx.save(); ctx.beginPath(); ctx.moveTo(e0[0], e0[1]); ctx.lineTo(e1[0], e1[1]); ctx.lineTo(r1[0], r1[1]); ctx.lineTo(r0[0], r0[1]); ctx.closePath(); ctx.clip();
+  ctx.strokeStyle = kind === 'tile' ? 'rgba(60,20,10,0.32)' : 'rgba(10,12,16,0.3)'; ctx.lineWidth = kind === 'tile' ? 0.35 : 0.25; ctx.beginPath();
+  for (let r = 1; r <= n; r++) {
+    const t = r / n, a = L(e0, r0, t), b = L(e1, r1, t), t0 = (r - 1) / n;
+    ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]);
+    for (let u = (r % 2) * cw / 2; u < 1; u += cw) { const c = L(L(e0, r0, t0), L(e1, r1, t0), u), d = L(a, b, u); ctx.moveTo(c[0], c[1]); ctx.lineTo(d[0], d[1]); }
+  }
+  ctx.stroke();
+  if (kind === 'tile') {           // a lighter rim on each course, and a few weathered tiles
+    ctx.strokeStyle = 'rgba(255,200,170,0.18)'; ctx.lineWidth = 0.3; ctx.beginPath();
+    for (let r = 1; r <= n; r++) { const t = r / n - 0.25 / n, a = L(e0, r0, t), b = L(e1, r1, t); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); }
+    ctx.stroke();
+  }
+  for (let r = 0; r < n; r++) for (let u = 0, k = 0; u < 1; u += cw, k++) {
+    const v = hash(s + r * 53 + k * 11) % 13; if (v > 1) continue;
+    const t0 = r / n, t1 = (r + 1) / n, a = L(L(e0, r0, t0), L(e1, r1, t0), u), b = L(L(e0, r0, t0), L(e1, r1, t0), Math.min(1, u + cw));
+    const c = L(L(e0, r0, t1), L(e1, r1, t1), Math.min(1, u + cw)), d = L(L(e0, r0, t1), L(e1, r1, t1), u);
+    poly([a, b, c, d], v ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.12)', null);
+  }
+  ctx.restore();
+}
+// which wall finish suits a colour: brick reds/browns get bond, pale stone colours render, grey-blues cladding
+function wallKind(col) {
+  const [r, g, b] = col.match(/\w\w/g).map((h) => parseInt(h, 16));
+  if (b > r - 4 && Math.abs(g - b) < 22) return 'panel';
+  return r - b > 45 && r < 215 ? 'brick' : 'render';
+}
+function faceQuad(side, x, y, f, u0, u1, z0, z1) { const a = side(x, y, f, u0), b = side(x, y, f, u1); return [[a[0], a[1] - z0], [b[0], b[1] - z0], [b[0], b[1] - z1], [a[0], a[1] - z1]]; }
+// an entrance: a recessed dark door with a frame, a step, a small canopy and a house-number light
+function entrance(side, x, y, f, u, w, h, col, canopy = '#3a3d42', lit) {
+  poly(faceQuad(side, x, y, f, u - 0.02, u + w + 0.02, 0, h + 0.8), '#e8e4da', 'rgba(40,30,20,0.3)', 0.4);
+  poly(faceQuad(side, x, y, f, u, u + w, 0.6, h), col, 'rgba(20,16,12,0.5)', 0.4);
+  if (w > 0.12) { const m = faceQuad(side, x, y, f, u + w / 2, u + w / 2, 0.6, h); ctx.strokeStyle = 'rgba(0,0,0,0.35)'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(m[0][0], m[0][1]); ctx.lineTo(m[3][0], m[3][1]); ctx.stroke(); }
+  const o = faceOut(side), q = faceQuad(side, x, y, f, u - 0.04, u + w + 0.04, h + 1.2, h + 1.2);
+  poly([q[0], q[1], [q[1][0] + o[0], q[1][1] + o[1]], [q[0][0] + o[0], q[0][1] + o[1]]], canopy, 'rgba(20,16,12,0.4)', 0.3);
+  const st = faceQuad(side, x, y, f, u - 0.03, u + w + 0.03, 0, 0); poly([st[0], st[1], [st[1][0] + o[0] * 0.6, st[1][1] + o[1] * 0.6], [st[0][0] + o[0] * 0.6, st[0][1] + o[1] * 0.6]], '#b9b4aa', null);
+  const lp = side(x, y, f, u + w + 0.04); ctx.fillStyle = lit ? '#ffe9a8' : '#d9d4c6'; ctx.fillRect(lp[0] - 0.5, lp[1] - h + 0.5, 1, 1);
+  if (lit) lights.push({ glow: true, x: lp[0], y: lp[1] - h + 1, r: 5, col: '255,214,140', a: 0.7 });
+}
+// a balcony: slab sticking out of the face, railing of bars or a coloured/glass panel, sometimes a plant
+function balcony(side, x, y, f, u, w, z, kind, accent, s2) {
+  const o = faceOut(side), q = faceQuad(side, x, y, f, u, u + w, z, z), A = q[0], B = q[1], A2 = [A[0] + o[0], A[1] + o[1]], B2 = [B[0] + o[0], B[1] + o[1]];
+  poly([A, B, B2, A2], '#cfcac0', 'rgba(40,30,20,0.35)', 0.3);
+  poly([A2, B2, [B2[0], B2[1] + 0.8], [A2[0], A2[1] + 0.8]], '#a9a397', null);
+  const top = (p) => [p[0], p[1] - 2.6];
+  if (kind === 0) { ctx.strokeStyle = 'rgba(50,50,54,0.85)'; ctx.lineWidth = 0.3; ctx.beginPath(); for (let k = 0; k <= 8; k++) { const m = lerp(A2, B2, k / 8); ctx.moveTo(m[0], m[1]); ctx.lineTo(m[0], m[1] - 2.6); } ctx.moveTo(...top(A2)); ctx.lineTo(...top(B2)); ctx.stroke(); }
+  else poly([A2, B2, top(B2), top(A2)], kind === 1 ? 'rgba(190,220,232,0.55)' : accent, 'rgba(40,40,44,0.5)', 0.3);
+  poly([A, A2, top(A2), top(A)], 'rgba(60,60,64,0.25)', null);
+  if (s2 % 3 === 0) { const m = lerp(A2, B2, 0.75); ctx.fillStyle = '#4f8a3c'; ctx.beginPath(); ctx.arc(m[0] - o[0] * 0.4, m[1] - o[1] * 0.4 - 3, 1.1, 0, 7); ctx.fill(); }
+}
+// a shop on the ground floor of the left face: big window, a sign band and a striped or plain awning
+function shopFront(x, y, f, s2, lit) {
+  s2 = s2 >>> 0;
+  const sign = ['#2f6b4a', '#a8322c', '#2e5a8a', '#1e1f22', '#d98b2a', '#6b4f8a'][s2 % 6];
+  poly(faceQuad(onL, x, y, f, 0.08, 0.92, 0, 6.4), '#2b2d31', null);
+  const g = faceQuad(onL, x, y, f, 0.12, 0.62, 0.8, 5.6); windowPoly(g, lit);
+  poly(faceQuad(onL, x, y, f, 0.68, 0.86, 0.3, 5.6), '#5a3d22', 'rgba(0,0,0,0.4)', 0.3);
+  poly(faceQuad(onL, x, y, f, 0.08, 0.92, 6.4, 8.4), sign, 'rgba(0,0,0,0.3)', 0.3);
+  if (!lod) { ctx.fillStyle = 'rgba(255,255,255,0.85)'; const s = faceQuad(onL, x, y, f, 0.25, 0.75, 7.0, 7.8); ctx.beginPath(); ctx.moveTo(...s[0]); ctx.lineTo(...s[1]); ctx.lineTo(...s[2]); ctx.lineTo(...s[3]); ctx.fill(); }
+  const n = 6, stripe = s2 % 2 === 0;
+  for (let k = 0; k < n; k++) {
+    const a = onL(x, y, f, 0.1 + 0.8 * k / n), b = onL(x, y, f, 0.1 + 0.8 * (k + 1) / n);
+    poly([[a[0], a[1] - 6.2], [b[0], b[1] - 6.2], [b[0] - 2.4, b[1] - 3.4], [a[0] - 2.4, a[1] - 3.4]], stripe && k % 2 ? '#f1ece0' : sign, 'rgba(40,30,20,0.3)', 0.25);
+  }
+  if (lit) lights.push(g);
+}
+function downpipe(side, x, y, f, u, h) { const a = side(x, y, f, u); ctx.strokeStyle = 'rgba(70,72,78,0.75)'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(a[0], a[1] - h + 0.5); ctx.stroke(); }
+// clutter on a flat roof at height h: lift/stair housing, AC units, a water tank, a satellite dish, solar panels, aerials
+function roofKit(x, y, f, h, s2) {   // spots are spaced so no two items overlap and none hangs over the edge
+  s2 = s2 >>> 0;
+  const rx = (u, v) => [x + (u - v) * HW * f * 0.5, y + (u + v) * HH * f * 0.5];          // roof point, u/v in -1..1
+  const bits = s2 >>> 2;
+  if (bits & 1) { const [a, b] = rx(-0.45, -0.35); box(a, b, f * 0.22, h, 5, '#b9b4aa'); const [c, d] = rx(-0.45, -0.35); ctx.fillStyle = '#5a4a3a'; ctx.fillRect(c - 1.2, d - h - 3.6, 1.4, 2.6); }
+  for (let k = 0; k < 1 + ((bits >> 1) & 3); k++) { const [a, b] = rx(0.15 + k * 0.22, 0.35 - k * 0.1); box(a, b, 0.07, h, 2.2, '#c9ccd1'); const t = [a, b - h - 2.2]; ctx.fillStyle = '#7a7d82'; ctx.beginPath(); ctx.ellipse(t[0], t[1] - 0.6, 1.2, 0.6, 0, 0, 7); ctx.fill(); }
+  if (bits & 8) { const [a, b] = rx(0.45, -0.4); box(a, b, 0.09, h, 1.2, '#55585e'); const t = [a, b - h - 1.2]; ctx.fillStyle = '#8a7a62'; ctx.fillRect(t[0] - 2.2, t[1] - 5, 4.4, 5); ctx.fillStyle = 'rgba(0,0,0,0.2)'; ctx.fillRect(t[0], t[1] - 5, 2.2, 5); ctx.fillStyle = '#6e5f4a'; ctx.beginPath(); ctx.ellipse(t[0], t[1] - 5, 2.2, 1.1, 0, 0, 7); ctx.fill(); }
+  if (bits & 16) { const [a, b] = rx(0.55, 0.6); ctx.strokeStyle = '#55585e'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(a, b - h); ctx.lineTo(a, b - h - 3); ctx.stroke(); ctx.fillStyle = '#e8e6e0'; ctx.beginPath(); ctx.ellipse(a + 0.8, b - h - 3.6, 1.4, 1.8, -0.5, 0, 7); ctx.fill(); ctx.strokeStyle = 'rgba(0,0,0,0.3)'; ctx.stroke(); }
+  if (bits & 32) for (let k = 0; k < 3; k++) { const [a, b] = rx(-0.75 + k * 0.25, 0.55); poly([[a - 3, b - h - 0.5], [a + 1, b - h - 2.5], [a + 3, b - h - 1.2], [a - 1, b - h + 0.8]], '#2e4a6b', 'rgba(200,210,220,0.6)', 0.3); }
+  if (bits & 64) { const [a, b] = rx(0.05, -0.75); ctx.strokeStyle = '#3a3d42'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(a, b - h); ctx.lineTo(a, b - h - 9); ctx.moveTo(a - 2, b - h - 7); ctx.lineTo(a + 2, b - h - 7); ctx.moveTo(a - 1.4, b - h - 5); ctx.lineTo(a + 1.4, b - h - 5); ctx.stroke(); }
+}
 function pinnacle(px, py, z, h, col) {
   poly([[px - 1.6, py - z], [px + 1.6, py - z], [px, py - z - h]], col, 'rgba(60,50,40,0.5)', 0.5);
 }
@@ -4726,20 +5596,8 @@ function haybales(x, y, h) {
 // a Holstein grazing: wanders slowly round its spot, head down most of the time
 function grazePos(x, y, h) { const a = time * 0.05 + h; return { gx: x + 0.5 + Math.cos(a) * 0.22, gy: y + 0.5 + Math.sin(a * 1.3) * 0.22 }; }
 function cow(x, y, h) {
-  const g = grazePos(x, y, h), p = toScreen(g.gx, g.gy), dir = Math.cos(time * 0.05 * 1.3 + h) > 0 ? 1 : -1, graze = Math.sin(time * 0.7 + h) > -0.3;
-  const brown = h % 4 === 0, body = brown ? '#8a5a3a' : '#f3f1ea', patch = brown ? '#f3f1ea' : '#1e1f22';
-  ctx.fillStyle = 'rgba(0,0,0,0.15)'; ctx.beginPath(); ctx.ellipse(p.x, p.y + 0.5, 6, 2, 0, 0, 7); ctx.fill();
-  ctx.strokeStyle = shade(body, -0.35); ctx.lineWidth = 1;
-  for (const u of [-3.2, -2.2, 2.2, 3.2]) { ctx.beginPath(); ctx.moveTo(p.x + u * dir, p.y - 3.5); ctx.lineTo(p.x + u * dir, p.y); ctx.stroke(); }
-  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(p.x, p.y - 5, 4.8, 2.5, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = patch; ctx.beginPath(); ctx.ellipse(p.x - dir * 1.5, p.y - 5.6, 1.8, 1.3, 0.4, 0, 7); ctx.fill(); ctx.beginPath(); ctx.ellipse(p.x + dir * 2, p.y - 4.4, 1.2, 1, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = '#e9b4b0'; ctx.beginPath(); ctx.ellipse(p.x - dir * 1.5, p.y - 2.7, 1, 0.6, 0, 0, 7); ctx.fill();          // udder
-  const hx = p.x + dir * 5.6, hy = p.y - (graze ? 1.6 : 6.4);
-  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(hx, hy, 1.9, 1.3, dir * (graze ? 0.9 : 0.2), 0, 7); ctx.fill();
-  ctx.fillStyle = '#d9a8a0'; ctx.beginPath(); ctx.ellipse(hx + dir * 1.3, hy + 0.5, 0.8, 0.6, 0, 0, 7); ctx.fill();
-  ctx.fillStyle = patch; ctx.beginPath(); ctx.ellipse(hx - dir * 0.8, hy - 1.1, 0.7, 0.35, 0, 0, 7); ctx.fill();               // ear
-  ctx.strokeStyle = shade(body, -0.3); ctx.lineWidth = 0.5; const tl = Math.sin(time * 3 + h) * 1.2;
-  ctx.beginPath(); ctx.moveTo(p.x - dir * 4.6, p.y - 6); ctx.quadraticCurveTo(p.x - dir * 5.8, p.y - 4, p.x - dir * 5.4 + tl * 0.3, p.y - 2); ctx.stroke();
+  const g = grazePos(x, y, h), dir = Math.cos(time * 0.05 * 1.3 + h) > 0 ? 1 : -1, graze = Math.sin(time * 0.7 + h) > -0.3;
+  cowModel(g.gx, g.gy, dir, h, graze);
 }
 // two mules pulling a walking plough, the farmer behind holding the handles and the lines
 function plowPos(x, y, h) { const s = (time * 0.04 + (h % 97) / 97) % 2, u = s < 1 ? s : 2 - s; return { gx: x + 0.12 + u * 0.76, gy: y + 0.5, dir: s < 1 ? 1 : -1 }; }
@@ -4853,6 +5711,8 @@ const unit2 = (v) => { const l = Math.hypot(v[0], v[1]) || 1; return [v[0] / l, 
 function cityExtras(items) {
   const T = (x, y) => (x >= 0 && y >= 0 && x < GRID && y < GRID ? terrain[x + y * GRID] : -1);
   const stib = S.map === 'brussel', boats = [];
+  for (const g of flowField().gauges) items.push({ d: g.x + g.y + 0.3, gx: g.x + 0.5 + g.dx * 0.5, gy: g.y + 0.5 + g.dy * 0.5, fn: () => gaugePost(g) });
+  if (!mapInfo().fleet) for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (T(x, y) === 1 && !(rail() && rail().tiles.has(x + y * GRID))) items.push({ d: x + y + 1.02, gx: x + 0.5, gy: y + 0.5, fn: () => tramWires(x, y) });
   for (let y = 1; y < GRID - 1; y++) for (let x = 1; x < GRID - 1; x++) {
     const t = T(x, y), h = hash(x * 53 + y * 1291 + 7);
     if (t === 1 && h % 19 === 0) {
@@ -4864,7 +5724,7 @@ function cityExtras(items) {
       const [px, py] = alongX ? [0, T(x, y + 1) === 0 ? 1 : -1] : [T(x + 1, y) === 0 ? 1 : -1, 0];
       if (T(x + px, y + py) !== 0) continue;
       const gx = x + 0.5 + px * 0.44, gy = y + 0.5 + py * 0.44;
-      items.push({ d: gx + gy, gx, gy, fn: () => stopShelter(gx, gy, alongX, stib) });
+      items.push({ d: gx + gy, gx, gy, fn: () => stopShelter(gx, gy, alongX, stib, alongX ? py : px, h) });
     } else if (t === 2 && S.map === 'gent' && h % 7 === 0 && boats.length < 4) {
       // moored against one quay, never two in a row: at least five tiles from the last boat
       const q = [[-1, 0], [1, 0], [0, -1], [0, 1]].find(([dx, dy]) => T(x + dx, y + dy) === 0);
@@ -4875,23 +5735,10 @@ function cityExtras(items) {
     }
   }
 }
-// a glass shelter with a dark roof and a bench, and the stop sign on its pole beside it
-function stopShelter(gx, gy, alongX, stib) {
-  const pt = frameOf(gx, gy, { axis: alongX ? 'x' : 'y' }, 0.32, 0.06);
-  ctx.fillStyle = 'rgba(0,0,0,0.14)'; const p = toScreen(gx, gy); ctx.beginPath(); ctx.ellipse(p.x, p.y + 0.5, 7, 2, 0, 0, 7); ctx.fill();
-  poly([pt(-1, -1, 0), pt(1, -1, 0), pt(1, -1, 9), pt(-1, -1, 9)], 'rgba(200,228,238,0.8)', '#3a3d42', 0.6);   // back glass
-  poly([pt(-1, -1, 9.6), pt(1, -1, 9.6), pt(1, 1, 9.6), pt(-1, 1, 9.6)], '#4a4e55', '#9a9ea5', 0.5);                            // roof
-  poly([pt(-0.7, -0.6, 2.6), pt(0.7, -0.6, 2.6), pt(0.7, 0.2, 2.6), pt(-0.7, 0.2, 2.6)], '#7a5a3a', null);          // bench
-  for (const u of [-1, 1]) { const a = pt(u, -1, 0), b = pt(u, -1, 9.6); ctx.strokeStyle = '#4a4e55'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.lineTo(b[0], b[1]); ctx.stroke(); }
-  const s0 = pt(1.5, 0.6, 0), s1 = pt(1.5, 0.6, 12);
-  ctx.strokeStyle = '#8a8d92'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(s0[0], s0[1]); ctx.lineTo(s1[0], s1[1]); ctx.stroke();
-  ctx.fillStyle = stib ? '#d71a21' : '#ffd200'; ctx.fillRect(s1[0] - 1.6, s1[1] - 1, 3.2, 2.6);
-  ctx.fillStyle = stib ? '#ffffff' : '#1e1f22'; ctx.fillRect(s1[0] - 1, s1[1] - 0.2, 2, 0.5);
-}
 // Gent's open canal tour boat: a low dark hull with a white rub stripe, rows of benches with a few
 // passengers on them and the skipper standing at the wheel in the stern
 function touringBoat(gx, gy, axis, h) {
-  const pt = frameOf(gx, gy, { axis }, 0.4, 0.12), hull = ['#1f3b5a', '#5a2a2a', '#2c4a3a'][h % 3];
+  const raw = frameOf(gx, gy, { axis }, 0.4, 0.12), lift = swell(gx, gy, h) * 0.5, pt = (u, v, z) => raw(u, v, z + lift), hull = ['#1f3b5a', '#5a2a2a', '#2c4a3a'][h % 3];
   const ring = (z, k = 1) => [pt(-1, -k, z), pt(0.85, -k, z), pt(1.15, 0, z), pt(0.85, k, z), pt(-1, k, z)];
   poly(ring(0, 1.15), 'rgba(20,40,60,0.25)', null);
   vbox(pt, -1, 0.85, 0, 3, hull);
