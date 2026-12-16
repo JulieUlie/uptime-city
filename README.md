@@ -36,6 +36,8 @@ python -m http.server
 
 ## Tests
 
+**Screen formats (16 Dec 2026, 13 tests in `tests/formats/`):** The Mayor's office, the city with its HUD, and the market tab opens on the most used phones (Galaxy S24, iPhone SE, iPhone 15, Pixel 7, iPhone 15 Pro Max), tablets (iPad Mini, iPad upright and sideways) and desktop screens (1366×768 laptop, Full HD at 125% scaling, MacBook Air, Full HD, QHD). Screen by screen from top to bottom, each test checks that nothing scrolls sideways, no heading, button, link or form field is cut off at the edge, and on touch screens every button and field meets the WCAG 2.2 target size (24 px, or far enough from its neighbours). They found one problem, fixed on 16 Dec: the button that opens the city log was 27×22 px on a large iPhone; small icon buttons are now at least 24×24 px.
+
 GitHub Actions (`.github/workflows/tests.yml`) runs the whole suite on every push, against a local copy of the app.
 
 Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game with `wrangler dev`, like Cloudflare does). The live weather from Open-Meteo is faked in the tests.
@@ -43,7 +45,7 @@ Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game 
 - `tests/logic/`: the simulation in `js/game.js`, driven directly: new cities in all four maps, placing and demolishing (with every refusal), power, the market, loans, the clock and autosave, crafting, disasters, saving and loading (also old or damaged saves).
 - `tests/ui/`: the first-visit menu and city picker, the HUD and live weather (also offline), time and pause, the build list, tools, panels, keyboard shortcuts, saving across a reload, and axe scans.
 
-57 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
+70 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
 
 ## Friedensdaal, the Amish valley
 
@@ -60,7 +62,7 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **Unavailable buttons** (for example "Craft" without the resources) are a flat, dashed tile in paper colours instead of a faded colour that looked broken.
 - **Panel tabs** are as wide as their labels, so "Integrations" and "Automate" no longer run into each other on a phone.
 - **Disaster cards** show their description as plain text, and the fifth city in the menu takes the whole row.
-- 57 tests pass.
+- 57 tests pass (70 since the screen formats of 16 Dec).
 
 ## What's new in v14 (4 Dec 2026): trains
 
