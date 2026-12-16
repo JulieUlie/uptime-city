@@ -2726,7 +2726,13 @@ function still(it, id, sway) {
   it.bake = { id, k: 1, x: p.x, y: p.y, body: it.fn, key: DKEY, sway };
   return it;
 }
-const blitRec = (c, r) => { if (r.w) { devSpace(c); c.drawImage(r.page, r.ax, r.ay, r.w, r.h, TX + r.dx, TY + r.dy, r.w, r.h); } };
+// Atlas pictures are copied in whichever space the canvas is in: switching the transform for every picture (thousands per
+// frame) was the biggest single cost on TVs. In world space the destination maps back onto the same device pixels.
+const blitRec = (c, r) => {
+  if (!r.w) return;
+  if (devOn.has(c)) c.drawImage(r.page, r.ax, r.ay, r.w, r.h, TX + r.dx, TY + r.dy, r.w, r.h);
+  else { const k = 1 / SC; c.drawImage(r.page, r.ax, r.ay, r.w, r.h, r.dx * k, r.dy * k, r.w * k, r.h * k); }
+};
 
 // fingerprint of everything the ground layers show (lots in use, trees, terrain)
 function groundRev() {
@@ -2873,6 +2879,7 @@ function drawObjects() {
     if (it.bake.live) { worldSpace(ctx); it.bake.live(); }
     return r;
   };
+  if (!nightOn && Q.level === 0 && !sel && paintCached(items, paint0)) { worldSpace(ctx); return; }
   if (!nightOn) { for (const it of items) paint(it); worldSpace(ctx); return; }
   // At night lit windows go on a separate layer that respects depth: every object first
   // erases what it hides from that layer, then adds its own lit windows on top.
@@ -2904,6 +2911,64 @@ function drawObjects() {
     ctx = main;
   }
   worldSpace(ctx); worldSpace(lc);
+}
+// Lightest setting (TVs): every still picture is copied once into a scene layer that is only rebuilt when the view
+// or the set of pictures changes. Each frame then copies that one layer, draws the moving things in depth order, and
+// after each of them copies back the few still pictures that stand in front of it, so nothing shows through a building.
+const scene = { cv: null, key: '', has: new Set(), at: 0 };
+let recUid = 0;
+function paintCached(items, paint0) {
+  const cw = ctx.canvas.width, ch = ctx.canvas.height, key = TX + ',' + TY + ',' + SC + ',' + cw + 'x' + ch;
+  const all = [];
+  let present = 0, fresh = 0;
+  for (const it of items) { const r = it.rec; if (r && r.w && !it.fade) { if (!r.uid) r.uid = ++recUid; all.push(it); if (scene.has.has(r.uid)) present++; else fresh++; } }
+  // rebuild when the view moved, something cached went away, or enough new pictures piled up (at most once a second
+  // while the atlas is still filling, so a slow device is not redrawing the whole layer every frame)
+  const now = performance.now();
+  if (!scene.cv) scene.cv = document.createElement('canvas');
+  const sc = scene.cv;
+  if (scene.key !== key || present < scene.has.size || (fresh && now - scene.at > (fresh > 60 ? 1000 : 3000))) {
+    if (sc.width !== cw || sc.height !== ch) { sc.width = cw; sc.height = ch; }
+    const g = sc.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cw, ch);
+    scene.has = new Set();
+    for (const it of all) { const r = it.rec; g.drawImage(r.page, r.ax, r.ay, r.w, r.h, TX + r.dx, TY + r.dy, r.w, r.h); scene.has.add(r.uid); }
+    scene.key = key; scene.at = now;
+  }
+  const still = [], moving = [];
+  for (const it of items) {
+    const r = it.rec;
+    if (r && r.w && !it.fade && scene.has.has(r.uid)) { still.push(it); if (it.bake.live) moving.push(it); }
+    else moving.push(it);
+  }
+  devSpace(ctx); ctx.drawImage(sc, 0, 0);
+  // moving things in depth order. A still picture in front of a moving thing is copied back once, straight after the
+  // last moving thing behind it that it overlaps: everything drawn later is either in front of it or hidden by it anyway.
+  const box = (it) => {
+    const r = it.rec;
+    if (r && r.w) return [TX + r.dx, TY + r.dy, TX + r.dx + r.w, TY + r.dy + r.h];
+    const p = toScreen(it.gx, it.gy), cx = TX + SC * p.x, cy = TY + SC * p.y, k = it.occ ? 1.7 : 1;
+    return [cx - SC * 16 * k, cy - SC * 22 * k, cx + SC * 16 * k, cy + SC * 9];
+  };
+  const after = new Array(moving.length);
+  let j = 0;
+  for (let m = 0; m < moving.length; m++) {
+    const it = moving[m];
+    if (it.smoke) continue;
+    while (j < still.length && still[j].d <= it.d) j++;
+    const [x0, y0, x1, y1] = box(it);
+    for (let i = j; i < still.length; i++) {
+      const q = still[i].rec, qx = TX + q.dx, qy = TY + q.dy;
+      if (qx < x1 && qx + q.w > x0 && qy < y1 && qy + q.h > y0) still[i].lastM = m;
+    }
+  }
+  for (const it of still) if (it.lastM != null) { (after[it.lastM] ||= []).push(it); }
+  for (let m = 0; m < moving.length; m++) {
+    const it = moving[m], r = it.rec;
+    if (r && r.w && !it.fade && scene.has.has(r.uid)) { if (it.bake.live) { worldSpace(ctx); it.bake.live(); } }
+    else paint0(it);
+    if (after[m]) { devSpace(ctx); for (const o of after[m]) { const q = o.rec; ctx.drawImage(q.page, q.ax, q.ay, q.w, q.h, TX + q.dx, TY + q.dy, q.w, q.h); o.lastM = null; } }
+  }
+  return true;
 }
 let lcv = null, ghost = false;
 // pre-rendered soft light blobs, one per colour/strength (much cheaper than a gradient per light)
