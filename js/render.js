@@ -259,27 +259,95 @@ function initMarina() {
 // a long ship along the grid x axis: hull, deck, superstructure. k 0: lightship West-Hinder (red hull, white name,
 // lantern mast); k 1: river cruise ship (white, blue band, two decks of windows)
 let eilKey = '', eilList = [];
+// berths along the quay by the MAS: water tiles in a row of three whose side touches the quay; [x, y, k, side]
+// side -1: the quay is on the low-y side, +1: on the high-y side. The ship lies against it.
 function eilSpots() {
   if (S.map !== 'antwerpen') return [];
   let mi = -1; S.tiles.forEach((t, i) => { if (t && t.type === 'mas') mi = i; });
   const key = mi + ':' + (marina ? marina.yachts.length : 0); if (key === eilKey) return eilList; eilKey = key; eilList = [];
-  if (mi < 0) return eilList; const mx = mi % GRID, my = (mi / GRID) | 0;
-  for (let d = 1; d < 6 && eilList.length < 2; d++) for (const [ox, oy] of [[d, -1], [-d, 1], [1, -d], [-1, d]]) { const x = mx + ox, y = my + oy; if (eilList.length < 2 && wet(x, y) && wet(x + 1, y) && wet(x - 1, y) && wet(x + 2, y) && wet(x - 2, y) && !(marina && marina.yachts.some((q) => Math.abs(q.gx - x - 0.5) < 2.5 && Math.abs(q.gy - y - 0.5) < 1.6)) && !eilList.some((p) => Math.abs(p[0] - x) + Math.abs(p[1] - y) < 3)) eilList.push([x, y, eilList.length]); }
+  if (mi < 0) return eilList; const mx = mi % GRID, my = (mi / GRID) | 0, cand = [];
+  for (let y = my - 9; y <= my + 9; y++) for (let x = mx - 9; x <= mx + 9; x++) for (const sd of [-1]) {
+    if (![-1, 0, 1].every((d) => wet(x + d, y) && !wet(x + d, y + sd)) || !wet(x - 2, y) || !wet(x + 2, y) || ![-2, -1, 0, 1, 2].every((d) => wet(x + d, y - sd))) continue;
+    if (marina && marina.yachts.some((q) => Math.abs(q.gx - x - 0.5) < 1.8 && Math.abs(q.gy - y - 0.5) < 1)) continue;
+    if (x + y <= mx + my + 1 && Math.abs((x - y) - (mx - my)) <= 4) continue;   // never hidden behind the MAS tower
+    cand.push([x, y, sd, Math.abs(x - mx) + Math.abs(y - my)]);
+  }
+  cand.sort((p, q) => p[3] - q[3]);
+  for (const c of cand) if (eilList.length < 2 && !eilList.some((p) => p[1] === c[1] && Math.abs(p[0] - c[0]) < 3 || Math.abs(p[0] - c[0]) + Math.abs(p[1] - c[1]) < 2)) eilList.push([c[0], c[1], eilList.length, c[2]]);
   return eilList;
 }
-function eilandShip(gx, gy, k) {
-  const L = k ? 1.3 : 0.9, W = 0.22, P = (x, y, z) => { const p = toScreen(x, y); return [p.x, p.y - z]; };
-  const hullC = k ? '#f2f1ec' : '#b8262b', hz = 6;
-  poly([P(gx - L, gy + W, -1), P(gx + L, gy + W, -1), P(gx + L + 0.15, gy, hz), P(gx + L, gy + W, hz), P(gx - L, gy + W, hz)], shade(hullC, -0.05));
-  poly([P(gx - L, gy - W, -1), P(gx - L, gy + W, -1), P(gx - L, gy + W, hz), P(gx - L, gy - W, hz)], shade(hullC, -0.2));
-  poly([P(gx - L, gy - W, hz), P(gx + L, gy - W, hz), P(gx + L + 0.15, gy, hz), P(gx + L, gy + W, hz), P(gx - L, gy + W, hz)], k ? '#d8d4c8' : '#c9b28a');
-  if (k) { const q = P(gx - L, gy + W, 3), r = P(gx + L, gy + W, 3); ctx.strokeStyle = '#2d5d9a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(r[0], r[1]); ctx.stroke();
-    for (let d = 0; d < 2; d++) { const z0 = hz + d * 4, l = L - 0.15 - d * 0.2; poly([P(gx - l, gy + W * 0.8, z0), P(gx + l, gy + W * 0.8, z0), P(gx + l, gy + W * 0.8, z0 + 4), P(gx - l, gy + W * 0.8, z0 + 4)], '#f7f6f2'); poly([P(gx - l, gy - W * 0.8, z0 + 4), P(gx + l, gy - W * 0.8, z0 + 4), P(gx + l, gy + W * 0.8, z0 + 4), P(gx - l, gy + W * 0.8, z0 + 4)], '#e9e7e0');
-      ctx.fillStyle = '#4a6b85'; for (let m = 0; m < 12; m++) { const p = P(gx - l + 0.1 + m * (2 * l - 0.2) / 12, gy + W * 0.8, z0 + 1.4); ctx.fillRect(p[0], p[1] - 1.4, 2, 1.4); } }
-  } else { ctx.fillStyle = '#fff'; ctx.font = 'bold 2.4px sans-serif'; const p = P(gx - 0.4, gy + W, 3); ctx.fillText('WEST-HINDER', p[0], p[1]);
-    poly([P(gx - 0.5, gy + W * 0.7, hz), P(gx + 0.2, gy + W * 0.7, hz), P(gx + 0.2, gy + W * 0.7, hz + 4), P(gx - 0.5, gy + W * 0.7, hz + 4)], '#f2eee4');
-    const m = P(gx + 0.1, gy, hz); ctx.strokeStyle = '#8a2020'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(m[0], m[1]); ctx.lineTo(m[0], m[1] - 18); ctx.stroke();
-    ctx.fillStyle = '#c33'; ctx.fillRect(m[0] - 2, m[1] - 21, 4, 3); ctx.fillStyle = '#ffeaa0'; ctx.fillRect(m[0] - 1.5, m[1] - 23, 3, 2); }
+// k 0: lightship West-Hinder (red hull, white name, lantern mast, white deckhouse); k 1: white river cruise ship with a
+// blue band, two decks of windows, a wheelhouse and a funnel. Moored against the quay with bow and stern lines,
+// springs and fenders, as in the aerial photos.
+function eilandShip(gx, gy, k, sd) {
+  const L = k ? 1.2 : 0.95, W = k ? 0.24 : 0.2, P = (x, y, z) => { const p = toScreen(x, y); return [p.x, p.y - z]; };
+  const hullC = k ? '#f4f3ee' : '#b3242a', hz = k ? 5 : 6, nY = gy + W, fY = gy - W;
+  // hull: sheer rising to the bow, a pointed bow, a rounded stern
+  const side = (y, z0, z1) => [P(gx - L, y, z0), P(gx + L - 0.2, y, z0), P(gx + L + 0.12, gy, z1 + 1.5), P(gx + L - 0.2, y, z1 + 1), P(gx - L, y, z1)];
+  ctx.fillStyle = 'rgba(10,30,50,0.3)'; ctx.beginPath(); for (const p of [P(gx - L, nY + 0.05, -1), P(gx + L, nY + 0.05, -1), P(gx + L + 0.15, gy, -1)]) ctx.lineTo(p[0], p[1]); ctx.fill();
+  poly(side(nY, -1, hz), shade(hullC, -0.04));
+  poly([P(gx - L, fY, -1), P(gx - L, nY, -1), P(gx - L, nY, hz), P(gx - L, fY, hz)], shade(hullC, -0.22));
+  poly([P(gx - L, fY, hz), P(gx + L - 0.2, fY, hz + 1), P(gx + L + 0.12, gy, hz + 1.5), P(gx + L - 0.2, nY, hz + 1), P(gx - L, nY, hz)], k ? '#dcd8cc' : '#bfa57c');
+  // boot-top and waterline, rubbing strake
+  const ln = (y, z, c, w) => { const q = P(gx - L, y, z), r = P(gx + L - 0.2, y, z + 0.6); ctx.strokeStyle = c; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(r[0], r[1]); ctx.stroke(); };
+  ln(nY, 0, k ? '#2a3550' : '#2b2b2e', 0.9); ln(nY, hz - 0.8, k ? '#2d5d9a' : '#8e1c20', 0.6);
+  if (!lod) { ctx.fillStyle = k ? '#2d5d9a' : '#f2e9d8'; for (let m = 0; m < 9; m++) { const p = P(gx - L + 0.15 + m * (2 * L - 0.5) / 9, nY, hz - 2.6); ctx.beginPath(); ctx.arc(p[0], p[1], 0.35, 0, 7); ctx.fill(); } }
+  // deck railing
+  if (!lod) { ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 0.25; const q = P(gx - L, nY, hz + 1.6), r = P(gx + L - 0.2, nY, hz + 2.6); ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(r[0], r[1]); ctx.stroke(); }
+  const deckBox = (x0, x1, w, z0, h, c, win) => {
+    poly([P(x0, gy - w, z0 + h), P(x1, gy - w, z0 + h), P(x1, gy + w, z0 + h), P(x0, gy + w, z0 + h)], shade(c, 0.1));
+    poly([P(x0, gy + w, z0), P(x1, gy + w, z0), P(x1, gy + w, z0 + h), P(x0, gy + w, z0 + h)], c);
+    poly([P(x1, gy + w, z0), P(x1, gy - w, z0), P(x1, gy - w, z0 + h), P(x1, gy + w, z0 + h)], shade(c, -0.12));
+    if (win && !lod) { const n = Math.round((x1 - x0) * 9); ctx.fillStyle = win; for (let m = 0; m < n; m++) { const p = P(x0 + 0.06 + m * (x1 - x0 - 0.1) / n, gy + w, z0 + h * 0.3); ctx.fillRect(p[0], p[1] - h * 0.45, 1.4, h * 0.45); } }
+  };
+  if (k) {
+    deckBox(gx - L + 0.1, gx + L - 0.4, W * 0.85, hz, 3.6, '#f7f6f2', '#3e5f7a');
+    deckBox(gx - L + 0.25, gx + L - 0.6, W * 0.8, hz + 3.6, 3.2, '#f7f6f2', '#3e5f7a');
+    deckBox(gx + L - 0.95, gx + L - 0.6, W * 0.6, hz + 6.8, 2.6, '#f2f1ec', '#22303c');   // wheelhouse
+    deckBox(gx - L + 0.4, gx - L + 0.55, 0.06, hz + 6.8, 3, '#2d5d9a');                     // funnel
+  } else {
+    deckBox(gx - 0.55, gx + 0.25, W * 0.7, hz + 1, 4, '#f2eee4', '#2b3440');
+    deckBox(gx - 0.1, gx + 0.2, W * 0.5, hz + 5, 2.4, '#f2eee4', '#2b3440');
+    if (!lod) { ctx.fillStyle = '#fff'; ctx.font = 'bold 2.2px sans-serif'; const p = P(gx - L + 0.25, nY, hz - 2.2); ctx.save(); ctx.translate(p[0], p[1]); ctx.transform(1, HH / HW, 0, 1, 0, 0); ctx.fillText('WEST-HINDER', 0, 0); ctx.restore(); }
+    const m = P(gx + 0.45, gy, hz); ctx.strokeStyle = '#7a1c1c'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(m[0], m[1]); ctx.lineTo(m[0], m[1] - 20); ctx.stroke();
+    ctx.fillStyle = '#3a3a3e'; ctx.fillRect(m[0] - 2, m[1] - 22.5, 4, 0.8); ctx.fillStyle = '#ffeaa0'; ctx.fillRect(m[0] - 1.6, m[1] - 25.5, 3.2, 3); ctx.fillStyle = '#c33'; ctx.beginPath(); ctx.moveTo(m[0] - 2, m[1] - 25.5); ctx.lineTo(m[0], m[1] - 27.5); ctx.lineTo(m[0] + 2, m[1] - 25.5); ctx.fill();
+    const m2 = P(gx - L + 0.2, gy, hz); ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(m2[0], m2[1]); ctx.lineTo(m2[0], m2[1] - 11); ctx.stroke();
+  }
+  if (!lod) {
+    // anchors in the hawse pipes at the bow, with a bit of chain
+    for (const yy of [nY]) { const p = P(gx + L - 0.32, yy, hz - 1.6); ctx.strokeStyle = '#2a2c30'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(p[0], p[1] - 1.4); ctx.lineTo(p[0], p[1] + 0.8); ctx.moveTo(p[0] - 1, p[1]); ctx.quadraticCurveTo(p[0], p[1] + 1.4, p[0] + 1, p[1]); ctx.stroke(); ctx.fillStyle = '#55585e'; ctx.beginPath(); ctx.arc(p[0], p[1] - 1.8, 0.5, 0, 7); ctx.fill(); }
+    // lifeboats in their davits: two on the near side
+    for (const u of k ? [-0.6, 0.15] : [-0.45, 0.05]) {
+      const z0 = k ? hz + 3.9 : hz + 1.4, y0 = nY - 0.02, b0 = P(gx + u, y0, z0), b1 = P(gx + u + 0.32, y0, z0 + 0.5);
+      ctx.strokeStyle = '#4a4d52'; ctx.lineWidth = 0.4; ctx.beginPath(); for (const b of [b0, b1]) { ctx.moveTo(b[0], b[1] + 1.5); ctx.lineTo(b[0], b[1] - 2.6); ctx.lineTo(b[0] + 0.8, b[1] - 3); } ctx.stroke();
+      ctx.fillStyle = '#e8762b'; ctx.beginPath(); ctx.moveTo(b0[0] - 0.4, b0[1] - 1.2); ctx.lineTo(b1[0] + 0.4, b1[1] - 1.2); ctx.lineTo(b1[0] - 0.2, b1[1] + 0.5); ctx.lineTo(b0[0] + 0.2, b0[1] + 0.5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = '#f4f2ec'; ctx.beginPath(); ctx.moveTo(b0[0] - 0.4, b0[1] - 1.2); ctx.lineTo(b1[0] + 0.4, b1[1] - 1.2); ctx.lineTo(b1[0] + 0.2, b1[1] - 2); ctx.lineTo(b0[0] - 0.2, b0[1] - 2); ctx.closePath(); ctx.fill();
+    }
+    // life rings on the rail, a flag at the stern
+    ctx.strokeStyle = '#e04a2a'; ctx.lineWidth = 0.5; for (const u of [-0.15, 0.55]) { const p = P(gx + u, nY, hz + 1.2); ctx.beginPath(); ctx.ellipse(p[0], p[1], 0.7, 0.8, 0, 0, 7); ctx.stroke(); }
+    const fs0 = P(gx - L + 0.05, gy, hz); ctx.strokeStyle = '#d8d8d8'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(fs0[0], fs0[1]); ctx.lineTo(fs0[0], fs0[1] - 6); ctx.stroke();
+    ctx.fillStyle = '#1a1a1a'; ctx.fillRect(fs0[0] - 3, fs0[1] - 6, 1, 2); ctx.fillStyle = '#f5d000'; ctx.fillRect(fs0[0] - 2, fs0[1] - 6, 1, 2); ctx.fillStyle = '#e1262c'; ctx.fillRect(fs0[0] - 1, fs0[1] - 6, 1, 2);
+    // bollards and hatches on the foredeck, a gangway to the quay
+    ctx.fillStyle = '#3a3d42'; for (const u of [L - 0.5, L - 0.65]) { const p = P(gx + u, gy, hz + 1); ctx.fillRect(p[0] - 0.4, p[1] - 0.8, 0.8, 0.8); }
+    const h0 = P(gx + L - 0.9, gy, hz + 1.1); ctx.fillStyle = k ? '#9aa4ad' : '#6b5a3e'; ctx.fillRect(h0[0] - 1.2, h0[1] - 0.6, 2.4, 1.2);
+    const g0 = P(gx - 0.2, fY, hz + 1), g1 = P(gx - 0.2, fY - 0.28, 1.6); ctx.strokeStyle = '#c9c4b8'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(g0[0], g0[1]); ctx.lineTo(g1[0], g1[1]); ctx.stroke();
+    // fenders hanging along the quay side, visible over the far gunwale
+    ctx.fillStyle = '#2a2a2a'; for (let m = 0; m < 5; m++) { const p = P(gx - L + 0.3 + m * 0.38, fY - 0.03, hz - 0.2); ctx.fillRect(p[0] - 0.45, p[1] - 0.6, 0.9, 2.2); }
+    if (k) { // sun deck: loungers and a parasol
+      for (let m = 0; m < 4; m++) { const p = P(gx - L + 0.5 + m * 0.25, gy, hz + 6.8); ctx.fillStyle = '#2d5d9a'; ctx.fillRect(p[0] - 0.9, p[1] - 0.4, 1.8, 0.6); }
+      const pa = P(gx + 0.2, gy, hz + 6.8); ctx.strokeStyle = '#888'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(pa[0], pa[1]); ctx.lineTo(pa[0], pa[1] - 3.5); ctx.stroke(); ctx.fillStyle = '#e8e2d0'; ctx.beginPath(); ctx.ellipse(pa[0], pa[1] - 3.6, 2.2, 0.8, 0, 0, 7); ctx.fill();
+    } else { // radar on the bridge roof, the foghorn
+      const r = P(gx + 0.05, gy, hz + 7.4); ctx.fillStyle = '#e8e4da'; ctx.fillRect(r[0] - 1.6, r[1] - 0.5, 3.2, 0.5); ctx.fillStyle = '#c9a227'; ctx.fillRect(r[0] + 1.6, r[1] - 1.4, 1, 0.8);
+    }
+  }
+  // mooring: bollards on the quay edge, bow/stern lines and two springs, fenders between hull and quay
+  const qy = gy + sd * 0.5, hy = sd > 0 ? nY : fY;
+  ctx.strokeStyle = '#e8dcc0'; ctx.lineWidth = 0.35;
+  for (const [hx, bx] of [[gx + L - 0.1, gx + L + 0.35], [gx - L + 0.05, gx - L - 0.35], [gx + 0.3, gx - 0.15], [gx - 0.3, gx + 0.15]]) {
+    const a = P(hx, hy, hz + 0.8), c = P(bx, qy + sd * 0.06, 1.8); ctx.beginPath(); ctx.moveTo(a[0], a[1]); ctx.quadraticCurveTo((a[0] + c[0]) / 2, Math.max(a[1], c[1]) + 1.2, c[0], c[1]); ctx.stroke();
+    ctx.fillStyle = '#2a2c30'; ctx.fillRect(c[0] - 0.7, c[1] - 0.4, 1.4, 2.2); ctx.beginPath(); ctx.ellipse(c[0], c[1] - 0.4, 1, 0.5, 0, 0, 7); ctx.fill();
+  }
+  if (sd > 0) { ctx.fillStyle = '#2a2a2a'; for (let m = 0; m < 4; m++) { const p = P(gx - L + 0.35 + m * 0.45, nY + 0.02, hz - 2); ctx.fillRect(p[0] - 0.5, p[1], 1, 2.4); } }
 }
 function yacht(y) {
   const lift = waterLift(y.gx, y.gy), rd = ride(y.gx, y.gy, 0, y.side, y.seed, 0.15);   // tied up: only a slow, gentle bob
@@ -2050,6 +2118,13 @@ function drawTable() {
 
 // ---------- city ground ----------
 // part: 'base' = water, 'waves' = the moving glints on it, 'rest' = quays, land and bridges; default all
+// Het Eilandje round the MAS and the Willemdok marina is all paved quay: no grass there
+let nmKey = -2, nmX = 0, nmY = 0;
+function nearMas(x, y) {
+  if (S.map !== 'antwerpen') return false;
+  if (nmKey === -2 || !S.tiles[nmKey] || S.tiles[nmKey].type !== 'mas') { nmKey = -1; S.tiles.forEach((t, i) => { if (t && t.type === 'mas') nmKey = i; }); nmX = nmKey % GRID; nmY = (nmKey / GRID) | 0; }
+  return nmKey >= 0 && Math.max(Math.abs(x - nmX), Math.abs(y - nmY)) <= 9;
+}
 function drawGround(part) {
   // 1 · water, sunk below the quays
   if (part !== 'rest') planeZ(-WD, () => {
@@ -2074,13 +2149,6 @@ function drawGround(part) {
     ctx.fillStyle = 'rgba(10,40,70,0.25)';
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (terrain[x + y * GRID] === 4 || (terrain[x + y * GRID] === 6 && railWet(x, y))) ctx.fillRect(x + 0.05, y + 0.2, 0.95, 0.9);
     // marina pontoons: one long jetty with short fingers
-    if (marina) {
-      const { x0, x1, ym } = marina;
-      ctx.fillStyle = '#b7a27e'; ctx.fillRect(x0 + 0.1, ym - 0.08, x1 - x0 + 0.8, 0.16);
-      ctx.fillStyle = 'rgba(60,45,30,0.35)'; ctx.fillRect(x0 + 0.1, ym + 0.08, x1 - x0 + 0.8, 0.04);
-      ctx.fillStyle = '#b7a27e';
-      for (const y of marina.yachts) if (y.finger) ctx.fillRect(y.gx - 0.5 - 0.03 + (y.side > 0 ? 0.2 : -0.2), Math.min(ym, y.gy - 0.5), 0.06, Math.abs(y.gy - 0.5 - ym));
-    }
     }
     if (part === 'base') return;
     // little waves and glints
@@ -2096,6 +2164,21 @@ function drawGround(part) {
     ctx.globalAlpha = 1;
   });
   if (part === 'waves' || part === undefined) planeZ(-WD + (S.map === 'antwerpen' ? tideNow().level * 2 : 0), drawFlow);
+  // the marina pontoons float: drawn at the water level of this moment, so they rise and fall with the tide like the boats
+  if ((part === 'waves' || part === undefined) && marina) planeZ(-WD + (S.map === 'antwerpen' ? tideNow().level * 2 : 0) + 0.8, () => {
+  if (marina) {
+    const { x0, x1 } = marina, ym = marina.ym + 0.25;   // boats stand a quarter tile lower on screen than their plane point
+    ctx.fillStyle = '#b7a27e'; ctx.fillRect(x0 + 0.1, ym - 0.08, x1 - x0 + 0.8, 0.16);
+    ctx.fillStyle = 'rgba(60,45,30,0.35)'; ctx.fillRect(x0 + 0.1, ym + 0.08, x1 - x0 + 0.8, 0.04);
+    // gangway from the pontoon to the nearest quay along it, deck planks, and the piles that hold it in place
+    { const yi = Math.floor(ym); let lx = x0; while (lx > x0 - 4 && wet(lx - 1, yi) && wet(lx - 1, yi - 1)) lx--;
+      if (lx < x0 + 0.1) { ctx.fillStyle = '#a8946e'; ctx.fillRect(lx, ym - 0.05, x0 + 0.1 - lx, 0.1); ctx.fillStyle = 'rgba(60,45,30,0.4)'; ctx.fillRect(lx, ym + 0.05, x0 + 0.1 - lx, 0.025); } }
+    if (!lod) { ctx.strokeStyle = 'rgba(90,70,45,0.45)'; ctx.lineWidth = 0.008; ctx.beginPath(); for (let px = x0 + 0.1; px < x1 + 0.9; px += 0.05) { ctx.moveTo(px, ym - 0.08); ctx.lineTo(px, ym + 0.08); } ctx.stroke();
+      ctx.fillStyle = '#4a3c2c'; for (let px = x0 + 0.3; px < x1 + 0.9; px += 1) for (const dy of [-0.1, 0.1]) { ctx.beginPath(); ctx.arc(px, ym + dy, 0.035, 0, 7); ctx.fill(); } }
+    ctx.fillStyle = '#b7a27e';
+    for (const y of marina.yachts) if (y.finger) ctx.fillRect(y.gx - 0.5 - 0.03 + (y.side > 0 ? 0.2 : -0.2), Math.min(ym, y.gy - 0.25), 0.06, Math.abs(y.gy - 0.25 - ym));
+  }
+  });
   if (part === 'base' || part === 'waves') return;
   // 2 · stone quay walls on the visible (north / west) banks
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
@@ -2119,10 +2202,10 @@ function drawGround(part) {
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
       const t = terrain[x + y * GRID], h = hash(x * 97 + y * 41);
       if (t === 0) {
-        ctx.fillStyle = S.tiles[x + y * GRID]?.type === 'mas' ? '#8f9396' : LOT[h % LOT.length]; ctx.fillRect(x, y, 1.01, 1.01);   // the MAS stands on the paved quay
+        ctx.fillStyle = nearMas(x, y) ? '#8f9396' : LOT[h % LOT.length]; ctx.fillRect(x, y, 1.01, 1.01);   // the MAS stands on the paved quay
         land.rect(x, y, 1, 1);
       } else if (t === 3) {
-        ctx.fillStyle = farm ? CROP_GROUND[cropAt(x, y)] : PARK[h % 2]; ctx.fillRect(x, y, 1.01, 1.01);
+        ctx.fillStyle = farm ? CROP_GROUND[cropAt(x, y)] : nearMas(x, y) ? '#8f9396' : PARK[h % 2]; ctx.fillRect(x, y, 1.01, 1.01);
         land.rect(x, y, 1, 1);
       } else if (t === 5) {
         ctx.fillStyle = ['#b98a5c', '#b3845a', '#c09163'][h % 3]; ctx.fillRect(x, y, 1.01, 1.01);   // rocky ground under the mountains
@@ -2136,7 +2219,7 @@ function drawGround(part) {
       const cut = bendCut(x, y);
       if (!cut) continue;
       const bx = x + (cut[1] === 'e' ? 1 : -1), by = y, t = terrain[bx + by * GRID], h = hash(bx * 97 + by * 41);
-      ctx.fillStyle = t === 3 ? (farm ? CROP_GROUND[cropAt(bx, by)] : PARK[h % 2]) : t === 5 ? ['#b98a5c', '#b3845a', '#c09163'][h % 3] : LOT[h % LOT.length];
+      ctx.fillStyle = nearMas(bx, by) ? '#8f9396' : t === 3 ? (farm ? CROP_GROUND[cropAt(bx, by)] : PARK[h % 2]) : t === 5 ? ['#b98a5c', '#b3845a', '#c09163'][h % 3] : LOT[h % LOT.length];
       const tri = new Path2D(), cx = x + 0.5, cy = y + 0.5;
       CUT_TRI[cut].forEach(([u, v], i) => { const px = cx + (u - 0.5) * 1.02, py = cy + (v - 0.5) * 1.02; i ? tri.lineTo(px, py) : tri.moveTo(px, py); });
       tri.closePath(); ctx.fill(tri); land.addPath(tri);
@@ -2376,7 +2459,7 @@ function drawLotDecor() {
   // Het Eilandje: the MAS stands on a paved quay between the Willemdok and the Bonapartedok, with the
   // Hanzestedenplaats square (Luc Tuymans' mosaic in the paving) at its foot; no gardens or playgrounds there
   let masI = -1; S.tiles.forEach((t, i) => { if (t && t.type === 'mas') masI = i; });
-  const quay = (x, y) => masI >= 0 && Math.max(Math.abs(x - masI % GRID), Math.abs(y - ((masI / GRID) | 0))) <= 3;
+  const quay = (x, y) => nearMas(x, y);
   const quayKind = (x, y, kind) => (quay(x, y) ? 13 : kind);
   // flat parts in the board plane
   plane(() => {
@@ -3003,7 +3086,7 @@ function drawObjects() {
   // moored yachts bob gently; on the lightest setting they lie still and come from the picture atlas
   if (marina) for (const y of marina.yachts) { const it = { d: y.gx + y.gy, gx: y.gx, gy: y.gy, fn: () => yacht(y) }; items.push(Q.sway ? it : still(it, 'ya' + y.seed)); }
   // moored at the quay by the MAS (as in aerial photos): the red lightship West-Hinder and a white river cruise ship
-  for (const [x, y, k] of eilSpots()) { const it = { d: x + y + 1, gx: x + 0.5, gy: y + 0.5, fn: () => eilandShip(x + 0.5, y + 0.5, k) }; items.push(still(it, 'eil' + k)); }
+  for (const [x, y, k, sd] of eilSpots()) { const gy = y + 0.5 + sd * 0.12; const it = { d: x + y + 1, gx: x + 0.5, gy, fn: () => eilandShip(x + 0.5, gy, k, sd) }; items.push(still(it, 'eil' + k)); }
   for (const d of docks) dockItems(d, items);
   for (const f of ferries) {
     const fp = ferryPose(f, dt);
