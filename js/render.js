@@ -4596,10 +4596,14 @@ const beigeFor = (def) => !!mapInfo().desert && !NO_BEIGE.has(def.style);
 // reads as one place. The types of building stay mixed (houses, flats, shops and offices side by side); only the
 // materials, colours and roofs follow the neighbourhood, and one building in six still breaks the pattern.
 const DISTRICTS = [
-  { id: 'oud', walls: ['#a85c45', '#9c5440', '#b86e52', '#8f4f3c', '#c47a5c'], roof: 'step', flats: ['#a8644a', '#8f5a45', '#b9a48c'] },              // old core: red brick, stepped gables
-  { id: 'belle', walls: ['#efe7d8', '#e2d6c0', '#f2e9d2', '#d7c4a3', '#e8dcc8'], roof: 'slate', flats: ['#e8e2d4', '#e2d6c0', '#d8cfbd'] },         // 19th-century plaster, slate roofs, cornices
-  { id: 'arbeid', walls: ['#7d4a38', '#8f6a55', '#6e4434', '#94604a', '#835542'], roof: 'tile', flats: ['#8f5a45', '#9a8f84', '#a8644a'] },          // workers' streets: dark brick, tiled roofs
-  { id: 'modern', walls: ['#cfd3d6', '#e6e6e2', '#b7c2c4', '#d8d6cf', '#c4bfb4'], roof: 'flat', flats: ['#cfd3d6', '#b7c2c4', '#e8e2d4', '#9a8f84'] }, // post-war and new: light render, flat roofs
+  { id: 'oud', walls: ['#a85c45', '#9c5440', '#b86e52', '#8f4f3c', '#c47a5c'], roof: 'step', flats: ['#a8644a', '#8f5a45', '#b9a48c'],
+    glass: ['#8a8574', '#7d8a86', '#9a8f7a'], plinth: '#8f4f3c', villa: ['#b86e52', '#a85c45', '#efe7d8'], villaRoof: ['#a9483a', '#5d5f66'], ind: ['#9c5440', '#a85c45', '#8f6a55'] },              // old core: red brick, stepped gables
+  { id: 'belle', walls: ['#efe7d8', '#e2d6c0', '#f2e9d2', '#d7c4a3', '#e8dcc8'], roof: 'slate', flats: ['#e8e2d4', '#e2d6c0', '#d8cfbd'],
+    glass: ['#9aa8b8', '#a6b0b4', '#8f9ea6'], plinth: '#cfc3a8', villa: ['#efe7d8', '#f4f2ec', '#e2d6c0'], villaRoof: ['#3f4248', '#5d5f66'], ind: ['#c9bfa8', '#b7b0a2', '#d1c7b0'] },         // 19th-century plaster, slate roofs, cornices
+  { id: 'arbeid', walls: ['#7d4a38', '#8f6a55', '#6e4434', '#94604a', '#835542'], roof: 'tile', flats: ['#8f5a45', '#9a8f84', '#a8644a'],
+    glass: ['#6f7f86', '#76848a', '#68777e'], plinth: '#6e4434', villa: ['#94604a', '#8f6a55', '#d9b99a'], villaRoof: ['#a9483a', '#9a4434'], ind: ['#7d4a38', '#8f6a55', '#6e4434'] },          // workers' streets: dark brick, tiled roofs
+  { id: 'modern', walls: ['#cfd3d6', '#e6e6e2', '#b7c2c4', '#d8d6cf', '#c4bfb4'], roof: 'flat', flats: ['#cfd3d6', '#b7c2c4', '#e8e2d4', '#9a8f84'],
+    glass: ['#7f9fb8', '#6f8fa6', '#8aa6a0'], plinth: '#5d6168', villa: ['#f4f2ec', '#e6e6e2', '#cfd3d6'], villaRoof: ['#3f4248', '#55585e'], ind: ['#9aa3ab', '#a9a6a0', '#b7c2c4'] }, // post-war and new: light render, flat roofs
 ];
 let DIST = null;
 function districtAt(x, y) {
@@ -5495,8 +5499,8 @@ const STYLES = {
   office(x, y, def, seed, lit) {
     // glass office tower: blue-grey curtain wall with mullions, a darker crown on top
     const f = 0.56 + (seed % 3) * 0.04, h = 40 + storeys(seed, 13, 0, 8) * 10;
-    const glass = ['#7f9fb8', '#6f8fa6', '#8aa6a0', '#9aa8b8'][seed % 4];
-    box(x, y, f, 0, 5, '#5d6168');
+    const glass = DIST ? DIST.glass[seed % DIST.glass.length] : ['#7f9fb8', '#6f8fa6', '#8aa6a0', '#9aa8b8'][seed % 4];
+    box(x, y, f, 0, 5, DIST ? DIST.plinth : '#5d6168');
     box(x, y, f, 5, h - 5, glass);
     ctx.strokeStyle = 'rgba(235,245,250,0.35)'; ctx.lineWidth = 0.5;
     for (let k = 1; k < 8; k++) for (const side of [onR, onL]) { const q = side(x, y, f, k / 8); ctx.beginPath(); ctx.moveTo(q[0], q[1] - 5); ctx.lineTo(q[0], q[1] - h); ctx.stroke(); }
@@ -5511,10 +5515,10 @@ const STYLES = {
     // detached house with a big pitched roof, hedge and a garden
     ctx.strokeStyle = '#3f7a34'; ctx.lineWidth = 2;
     ctx.beginPath(); ctx.moveTo(x - HW * 0.9, y); ctx.lineTo(x, y + HH * 0.9); ctx.lineTo(x + HW * 0.9, y); ctx.stroke();
-    const two = storeys(seed, 29, 0, 2) > 0, f = 0.42, h = two ? 20 : 12, col = ['#efe7d8', '#e2d6c0', '#d9b99a', '#f4f2ec'][seed % 4];
+    const two = storeys(seed, 29, 0, 2) > 0, f = 0.42, h = two ? 20 : 12, col = DIST ? DIST.villa[seed % DIST.villa.length] : ['#efe7d8', '#e2d6c0', '#d9b99a', '#f4f2ec'][seed % 4];
     const B = box(x - 3, y - 2, f, 0, h, col); wallTex(x - 3, y - 2, f, 0, h, 'render', seed);
     const rh = 12, mL = [(B.t[0] + B.l[0]) / 2, (B.t[1] + B.l[1]) / 2 - rh], mR = [(B.r[0] + B.b[0]) / 2, (B.r[1] + B.b[1]) / 2 - rh];
-    const roof = ['#5d5f66', '#a9483a', '#3f4248'][seed % 3];
+    const roof = DIST ? DIST.villaRoof[seed % DIST.villaRoof.length] : ['#5d5f66', '#a9483a', '#3f4248'][seed % 3];
     poly([B.t, B.r, mR, mL], shade(roof, -0.1)); poly([B.l, B.b, mR, mL], roof); roofTex(B.l, B.b, mR, mL, roof === '#a9483a' ? 'tile' : 'slate', seed);
     poly([B.r, B.b, mR], shade(col, -0.05));
     winR(x - 3, y - 2, f, 0, 0.2, 0.3, 3, 6, lit); winR(x - 3, y - 2, f, 0, 0.6, 0.25, 3, 6, lit && seed % 2);
@@ -5525,7 +5529,7 @@ const STYLES = {
   },
   industry(x, y, def, seed, lit) {
     // low workshop hall: corrugated walls, sawtooth roof lights, roller door and a vent stack
-    const f = 0.84, h = 12 + storeys(seed, 19, 0, 3) * 3, col = ['#9aa3ab', '#b7b0a2', '#8e9a8c', '#a9a6a0'][seed % 4];
+    const f = 0.84, h = 12 + storeys(seed, 19, 0, 3) * 3, col = DIST ? DIST.ind[seed % DIST.ind.length] : ['#9aa3ab', '#b7b0a2', '#8e9a8c', '#a9a6a0'][seed % 4];
     const B = box(x, y, f, 0, h, col);
     ctx.strokeStyle = 'rgba(0,0,0,0.12)'; ctx.lineWidth = 0.5;
     for (let k = 1; k < 16; k++) for (const side of [onR, onL]) { const q = side(x, y, f, k / 16); ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(q[0], q[1] - h); ctx.stroke(); }
