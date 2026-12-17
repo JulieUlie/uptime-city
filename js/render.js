@@ -2347,6 +2347,11 @@ function drawLotDecor() {
   for (const i of pathKind.keys()) { const x = i % GRID, y = (i / GRID) | 0; if (DIRS.some(([dx, dy]) => road(x + dx, y + dy))) { reach.add(i); queue.push(i); } }
   while (queue.length) { const i = queue.pop(), x = i % GRID, y = (i / GRID) | 0; for (const [dx, dy] of DIRS) { const j = x + dx + (y + dy) * GRID; if (pathKind.has(j) && !reach.has(j) && inGrid(x + dx, y + dy)) { reach.add(j); queue.push(j); } } }
   for (const i of [...pathKind.keys()]) if (!reach.has(i)) pathKind.delete(i);
+  // Het Eilandje: the MAS stands on a paved quay between the Willemdok and the Bonapartedok, with the
+  // Hanzestedenplaats square (Luc Tuymans' mosaic in the paving) at its foot; no gardens or playgrounds there
+  let masI = -1; S.tiles.forEach((t, i) => { if (t && t.type === 'mas') masI = i; });
+  const quay = (x, y) => masI >= 0 && Math.max(Math.abs(x - masI % GRID), Math.abs(y - ((masI / GRID) | 0))) <= 3;
+  const quayKind = (x, y, kind) => (quay(x, y) ? 13 : kind);
   // flat parts in the board plane
   plane(() => {
     for (const [x, y, h] of empty) {
@@ -2354,7 +2359,17 @@ function drawLotDecor() {
       // a path that leads nowhere or a square away from buildings: lawn on the farm, gravel or old concrete in town
       if ((kind === 2 || kind === 5) && !pathKind.has(x + y * GRID)) kind = mapInfo().farm ? 0 : 3;
       if ((kind === 4 || kind === 8) && !nextToBuilding(x, y)) kind = mapInfo().farm ? 1 : 12;
-      if (kind === 2 || kind === 5) {
+      kind = quayKind(x, y, kind);
+      if (kind === 13) {
+        // bluestone setts in rows, a granite quay edge where it meets the water, and (next to the MAS) the dark mosaic
+        ctx.fillStyle = '#8f9396'; ctx.fillRect(x, y, 1, 1);
+        if (!lod) { ctx.strokeStyle = 'rgba(50,55,60,0.35)'; ctx.lineWidth = 0.006; ctx.beginPath();
+          for (let k = 0; k <= 16; k++) { ctx.moveTo(x, y + k / 16); ctx.lineTo(x + 1, y + k / 16); for (let m = 0; m < 10; m++) { const xx = x + (m + (k % 2) * 0.5) / 10; if (xx < x + 1) { ctx.moveTo(xx, y + k / 16); ctx.lineTo(xx, y + (k + 1) / 16); } } }
+          ctx.stroke(); }
+        const mi = masI % GRID, mj = (masI / GRID) | 0;
+        if (Math.abs(x - mi) + Math.abs(y - mj) === 1 && !lod) { for (let k = 0; k < 120; k++) { const q = hash(x * 31 + y * 7 + k); const v = 70 + (q % 90); ctx.fillStyle = 'rgba(' + v + ',' + v + ',' + (v + 6) + ',0.55)'; ctx.fillRect(x + 0.15 + ((k % 12) * 0.058), y + 0.15 + (((k / 12) | 0) * 0.07), 0.052, 0.062); } }
+        ctx.fillStyle = '#c9c4b8'; for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (wet(x + dx, y + dy)) { if (dx) ctx.fillRect(dx > 0 ? x + 0.92 : x, y, 0.08, 1); else ctx.fillRect(x, dy > 0 ? y + 0.92 : y, 1, 0.08); }
+      } else if (kind === 2 || kind === 5) {
         // footpath (2) or brick back lane (5): a segment from the middle to every linked side (dead ends allowed)
         const w = kind === 5 ? 0.3 : 0.2, col = kind === 5 ? '#a8775a' : '#d6cdbb', L = links(x, y);
         // mown verge either side, then the path with a stone edging, and its paving pattern
@@ -2454,6 +2469,16 @@ function drawLotDecor() {
     let kind = lotKind(h);
     if ((kind === 2 || kind === 5) && !pathKind.has(x + y * GRID)) kind = mapInfo().farm ? 0 : 3;
     if ((kind === 4 || kind === 8) && !nextToBuilding(x, y)) kind = mapInfo().farm ? 1 : 12;
+    kind = quayKind(x, y, kind);
+    if (kind === 13) {
+      // cast-iron bollards along the quay edge, a lamp and now and then a bench facing the dock
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (wet(x + dx, y + dy)) for (const u of [0.25, 0.75]) {
+        const q = toScreen(x + (dx ? (dx > 0 ? 0.94 : 0.06) : u), y + (dy ? (dy > 0 ? 0.94 : 0.06) : u));
+        ctx.fillStyle = '#2a2c30'; ctx.fillRect(q.x - 0.7, q.y - 2.2, 1.4, 2.2); ctx.beginPath(); ctx.ellipse(q.x, q.y - 2.3, 1, 0.5, 0, 0, 7); ctx.fill();
+      }
+      if (h % 3 === 0) { const lp = toScreen(x + 0.5, y + 0.5); ctx.strokeStyle = '#2f3237'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(lp.x, lp.y); ctx.lineTo(lp.x, lp.y - 13); ctx.stroke(); ctx.fillStyle = '#f4f2ec'; ctx.beginPath(); ctx.arc(lp.x, lp.y - 13.5, 1.2, 0, 7); ctx.fill(); }
+      continue;
+    }
     if (kind === 0 || kind === 1 || kind === 2) {
       const n = 2 + (h >> 3) % 3;
       for (let k = 0; k < n; k++) {
@@ -5697,12 +5722,41 @@ const STYLES = {
     }
   },
   mas(x, y, def, seed, lit) {
+    // MAS, Museum aan de Stroom (Neutelings Riedijk, 2011): ten storeys of red Indian sandstone boxes, each turned a
+    // quarter round on the one below so the glass galleries spiral up; between the boxes, walls of wavy (corrugated)
+    // glass. The stone is hung with about 3000 small aluminium hands, the city's emblem. Roof: a panorama terrace.
+    const stone = ['#b5523b', '#a94a35', '#bd5a42'];
     let z = 0;
     for (let k = 0; k < 5; k++) {
-      box(x + (k % 2 ? 3 : -3), y + (k % 2 ? -1 : 1), 0.56, z, 14, '#b5523b'); z += 14;
-      box(x, y, 0.5, z, 4, '#bfe3f2'); z += 4;
+      const ox = k % 2 ? 3 : -3, oy = k % 2 ? -1 : 1, bh = 14;
+      const B = box(x + ox, y + oy, 0.56, z, bh, stone[k % 3]);
+      if (!lod) {
+        // stone panels in horizontal courses with fine vertical joints
+        ctx.strokeStyle = 'rgba(90,30,20,0.35)'; ctx.lineWidth = 0.25;
+        for (const side of [onR, onL]) {
+          for (let c = 1; c < 4; c++) { const a0 = side(x + ox, y + oy, 0.56, 0), a1 = side(x + ox, y + oy, 0.56, 1); ctx.beginPath(); ctx.moveTo(a0[0], a0[1] - z - c * 3.5); ctx.lineTo(a1[0], a1[1] - z - c * 3.5); ctx.stroke(); }
+          for (let c = 1; c < 10; c++) { const q = side(x + ox, y + oy, 0.56, c / 10); for (let r = 0; r < 4; r++) { const sh = (r % 2) * 0.05; const qq = side(x + ox, y + oy, 0.56, Math.min(1, c / 10 + sh)); ctx.beginPath(); ctx.moveTo(qq[0], qq[1] - z - r * 3.5); ctx.lineTo(qq[0], qq[1] - z - r * 3.5 - 3.5); ctx.stroke(); } }
+          // aluminium hands: small bright marks scattered over the stone
+          for (let m = 0; m < 8; m++) { const hsh = hash(k * 97 + m * 13 + (side === onR ? 5 : 0)); const q = side(x + ox, y + oy, 0.56, 0.12 + (hsh % 76) / 100); const zz = z + 2.5 + ((hsh >> 7) % 9); ctx.fillStyle = '#e4e8ec'; ctx.beginPath(); ctx.ellipse(q[0], q[1] - zz, 0.45, 0.6, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#9aa2aa'; ctx.fillRect(q[0] - 0.05, q[1] - zz - 0.9, 0.1, 0.4); }
+        }
+        // the sunlit edge of the box
+        ctx.strokeStyle = 'rgba(255,200,170,0.45)'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(B.b[0], B.b[1]); ctx.lineTo(B.b[0], B.b[1] + bh); ctx.stroke();
+      }
+      z += bh;
+      // wavy glass storey: corrugated glass, the folds catching light
+      const G = box(x, y, 0.5, z, 4, '#9fcde0');
+      if (!lod) {
+        for (const side of [onR, onL]) for (let c = 0; c <= 24; c++) { const q = side(x, y, 0.5, c / 24); ctx.strokeStyle = c % 2 ? 'rgba(255,255,255,0.55)' : 'rgba(40,80,100,0.35)'; ctx.lineWidth = 0.3; ctx.beginPath(); ctx.moveTo(q[0], q[1] - z); ctx.lineTo(q[0], q[1] - z - 4); ctx.stroke(); }
+        // people on the gallery behind the glass
+        for (let m = 0; m < 2; m++) { const q = onR(x, y, 0.5, 0.25 + m * 0.4 + (k % 2) * 0.1); ctx.fillStyle = 'rgba(40,40,50,0.55)'; ctx.fillRect(q[0] - 0.3, q[1] - z - 3.3, 0.6, 2.4); }
+      }
       if (lit) lights.push([[x - 14, y - z + 2], [x + 14, y - z + 2], [x + 14, y - z - 1], [x - 14, y - z - 1]]);
+      z += 4;
     }
+    // roof: the panorama terrace with a glass balustrade
+    const T = box(x, y, 0.5, z, 0.6, '#c9c1b0');
+    if (!lod) { ctx.strokeStyle = 'rgba(200,230,240,0.8)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(T.l[0], T.l[1] - 1.5); ctx.lineTo(T.b[0], T.b[1] - 1.5); ctx.lineTo(T.r[0], T.r[1] - 1.5); ctx.stroke();
+      for (let m = 0; m < 4; m++) { const px = x - 6 + m * 4, py = y - z - 1 + (m % 2); ctx.fillStyle = ['#2f4f7a', '#c0392b', '#3d6b4f', '#e8e4da'][m]; ctx.fillRect(px - 0.3, py - 2.2, 0.6, 2.2); } }
   },
   // The Atomium (Expo 58, Laeken): an iron crystal blown up 165 billion times. Nine stainless-steel spheres, one at
   // each corner of a cube standing on one corner plus one in the middle, joined by tubes along the twelve edges and
