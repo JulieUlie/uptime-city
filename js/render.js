@@ -2320,7 +2320,7 @@ function parkBench(x, y) {
 // 0/1 lawn, 2 footpath, 3 garden, 4 square, 5 brick lane, 6 meadow, 7 car park, 8 courtyard,
 // 9 gravel lot, 10 building site behind a hoarding, 11 old concrete, 12 playground. The city is kept fairly neat:
 // mostly paved squares, lanes, courtyards, gardens and car parks, now and then a building site or a gravel lot.
-const LOT_KINDS = [4, 3, 2, 5, 7, 8, 12, 4, 8, 2, 3, 5, 7, 10, 9, 12];
+const LOT_KINDS = [8, 2, 3, 7, 12, 8, 2, 7, 3, 10, 2, 12, 8, 9, 4, 2];
 const FARM_LOTS = [0, 1, 3, 6, 6, 0, 3, 1];   // a farm valley: lawns, gardens and meadows, no car parks or squares
 const lotKind = (h) => (mapInfo().farm ? FARM_LOTS[h % FARM_LOTS.length] : LOT_KINDS[h % LOT_KINDS.length]);
 // little squares only appear against buildings, never on their own in a field
@@ -2371,9 +2371,10 @@ function drawLotDecor() {
         }
       } else if (kind === 3) {
         // garden: low hedge around a flower bed
+        // a front garden: low hedge, and a curved border of flowers in the grass (no bare soil squares)
         ctx.strokeStyle = '#3f7a34'; ctx.lineWidth = 0.08; ctx.strokeRect(x + 0.12, y + 0.12, 0.76, 0.76);
-        ctx.fillStyle = '#7a5a3a'; ctx.fillRect(x + 0.3, y + 0.3, 0.4, 0.4);
-        if (!lod) for (let k = 0; k < 9; k++) { ctx.fillStyle = FLOWERS[(h + k) % FLOWERS.length]; ctx.fillRect(x + 0.33 + (k % 3) * 0.12, y + 0.33 + Math.floor(k / 3) * 0.12, 0.07, 0.07); }
+        ctx.fillStyle = '#4f8a3c'; ctx.beginPath(); ctx.ellipse(x + 0.5, y + 0.55, 0.26, 0.14, 0.5, 0, 7); ctx.fill();
+        if (!lod) for (let k = 0; k < 14; k++) { const a = k / 14 * Math.PI * 2; ctx.fillStyle = FLOWERS[(h + k) % FLOWERS.length]; ctx.beginPath(); ctx.arc(x + 0.5 + Math.cos(a) * 0.2 * Math.cos(0.5) - Math.sin(a) * 0.1 * Math.sin(0.5), y + 0.55 + Math.cos(a) * 0.2 * Math.sin(0.5) + Math.sin(a) * 0.1 * Math.cos(0.5), 0.03, 0, 7); ctx.fill(); }
       } else if (kind === 4) {
         // little square: paving with a lighter border
         // paved square: a granite border, a field of small setts in arcs (Belgian 'kasseien'), a round tree pit
@@ -2434,7 +2435,6 @@ function drawLotDecor() {
           for (let k = 1; k < 8; k++) { const yy = y + 0.04 + k * 0.115; ctx.moveTo(x + 0.04, yy); ctx.lineTo(x + 0.96, yy); for (let m = 0; m < 4; m++) { const xx = x + 0.04 + (m + (k % 2) * 0.5) * 0.23; ctx.moveTo(xx, yy); ctx.lineTo(xx, yy - 0.115); } }
           ctx.stroke(); }
         ctx.fillStyle = '#5f8a45'; ctx.fillRect(x + 0.04, y + 0.04, 0.1, 0.92); ctx.fillRect(x + 0.04, y + 0.04, 0.92, 0.1);
-        ctx.fillStyle = '#5a4a3a'; ctx.fillRect(x + 0.42, y + 0.42, 0.16, 0.16);
       } else if (kind === 12) {
         // playground: soft red safety surface in a timber edge, sand pit, a path round it
         ctx.fillStyle = '#d6cdbb'; ctx.fillRect(x + 0.04, y + 0.04, 0.92, 0.92);
