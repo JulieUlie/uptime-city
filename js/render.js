@@ -2093,7 +2093,7 @@ function drawGround(part) {
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
       const t = terrain[x + y * GRID], h = hash(x * 97 + y * 41);
       if (t === 0) {
-        ctx.fillStyle = LOT[h % LOT.length]; ctx.fillRect(x, y, 1.01, 1.01);
+        ctx.fillStyle = S.tiles[x + y * GRID]?.type === 'mas' ? '#8f9396' : LOT[h % LOT.length]; ctx.fillRect(x, y, 1.01, 1.01);   // the MAS stands on the paved quay
         land.rect(x, y, 1, 1);
       } else if (t === 3) {
         ctx.fillStyle = farm ? CROP_GROUND[cropAt(x, y)] : PARK[h % 2]; ctx.fillRect(x, y, 1.01, 1.01);
@@ -5737,7 +5737,7 @@ const STYLES = {
           for (let c = 1; c < 4; c++) { const a0 = side(x + ox, y + oy, 0.56, 0), a1 = side(x + ox, y + oy, 0.56, 1); ctx.beginPath(); ctx.moveTo(a0[0], a0[1] - z - c * 3.5); ctx.lineTo(a1[0], a1[1] - z - c * 3.5); ctx.stroke(); }
           for (let c = 1; c < 10; c++) { const q = side(x + ox, y + oy, 0.56, c / 10); for (let r = 0; r < 4; r++) { const sh = (r % 2) * 0.05; const qq = side(x + ox, y + oy, 0.56, Math.min(1, c / 10 + sh)); ctx.beginPath(); ctx.moveTo(qq[0], qq[1] - z - r * 3.5); ctx.lineTo(qq[0], qq[1] - z - r * 3.5 - 3.5); ctx.stroke(); } }
           // aluminium hands: small bright marks scattered over the stone
-          for (let m = 0; m < 8; m++) { const hsh = hash(k * 97 + m * 13 + (side === onR ? 5 : 0)); const q = side(x + ox, y + oy, 0.56, 0.12 + (hsh % 76) / 100); const zz = z + 2.5 + ((hsh >> 7) % 9); ctx.fillStyle = '#e4e8ec'; ctx.beginPath(); ctx.ellipse(q[0], q[1] - zz, 0.45, 0.6, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#9aa2aa'; ctx.fillRect(q[0] - 0.05, q[1] - zz - 0.9, 0.1, 0.4); }
+          for (let m = 0; m < 8; m++) { const hsh = hash(k * 97 + m * 13 + (side === onR ? 5 : 0)); const q = side(x + ox, y + oy, 0.56, 0.12 + (hsh % 76) / 100); const zz = z + 2.5 + ((hsh >>> 7) % 9); ctx.fillStyle = '#e4e8ec'; ctx.beginPath(); ctx.ellipse(q[0], q[1] - zz, 0.45, 0.6, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#9aa2aa'; ctx.fillRect(q[0] - 0.05, q[1] - zz - 0.9, 0.1, 0.4); }
         }
         // the sunlit edge of the box
         ctx.strokeStyle = 'rgba(255,200,170,0.45)'; ctx.lineWidth = 0.4; ctx.beginPath(); ctx.moveTo(B.b[0], B.b[1]); ctx.lineTo(B.b[0], B.b[1] + bh); ctx.stroke();
