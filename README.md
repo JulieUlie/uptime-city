@@ -67,6 +67,8 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **Fixes:** smoke and lights behind buildings no longer show in front of them; the yellow light bands on trams stay on the side facing you; the Brabo hand's plaque says ANTWERPEN.
 - **Faster on every device:** cars, buses and trucks on the lighter settings are drawn once per heading and then copied, the photo colour grade and vignette are page layers instead of canvas drawing, and big + and − buttons on the right zoom on a TV remote (also Page Up/Down and the channel buttons).
 - **Softer backdrop:** a pale sage-blue sky fading into warm cream.
+- **Neighbourhoods:** the city is cut into blocks of about 7×7 lots, each with one character: the old core in red brick with stepped gables, 19th-century streets in light plaster with slate roofs and cornices, workers' streets in dark brick with tiled roofs, and a modern quarter with light render and flat roofs. Houses, flats, shops and offices stay mixed, and one building in six breaks the pattern.
+- **Cathedral roof and windows:** slate courses with staggered joints, a lead ridge with iron cresting, three dormers, a stone cornice, and hood moulds and sills around the stained glass.
 - 78 tests pass (8 new: ferries and boats never overlap, pedalling cadence, the follow camera, deeper zoom, TV zoom buttons, and a performance chapter in `tests/perf/` that checks the frame rate on a laptop, a phone and a TV browser).
 
 ## What's new in v16 (16 Dec 2026): a more detailed city

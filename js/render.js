@@ -4592,6 +4592,20 @@ function toBeige(v) {
   CanvasGradient.prototype.addColorStop = function (o, c) { return add.call(this, o, beigeOn && typeof c === 'string' ? toBeige(c) : c); };
 }
 const beigeFor = (def) => !!mapInfo().desert && !NO_BEIGE.has(def.style);
+// Neighbourhoods: the city is cut into blocks of about 7×7 lots, and each block has one building character, so a street
+// reads as one place. The types of building stay mixed (houses, flats, shops and offices side by side); only the
+// materials, colours and roofs follow the neighbourhood, and one building in six still breaks the pattern.
+const DISTRICTS = [
+  { id: 'oud', walls: ['#a85c45', '#9c5440', '#b86e52', '#8f4f3c', '#c47a5c'], roof: 'step', flats: ['#a8644a', '#8f5a45', '#b9a48c'] },              // old core: red brick, stepped gables
+  { id: 'belle', walls: ['#efe7d8', '#e2d6c0', '#f2e9d2', '#d7c4a3', '#e8dcc8'], roof: 'slate', flats: ['#e8e2d4', '#e2d6c0', '#d8cfbd'] },         // 19th-century plaster, slate roofs, cornices
+  { id: 'arbeid', walls: ['#7d4a38', '#8f6a55', '#6e4434', '#94604a', '#835542'], roof: 'tile', flats: ['#8f5a45', '#9a8f84', '#a8644a'] },          // workers' streets: dark brick, tiled roofs
+  { id: 'modern', walls: ['#cfd3d6', '#e6e6e2', '#b7c2c4', '#d8d6cf', '#c4bfb4'], roof: 'flat', flats: ['#cfd3d6', '#b7c2c4', '#e8e2d4', '#9a8f84'] }, // post-war and new: light render, flat roofs
+];
+let DIST = null;
+function districtAt(x, y) {
+  const h = hash(Math.floor(x / 7) * 31 + Math.floor(y / 7) * 977 + (S.map || '').length * 7);
+  return DISTRICTS[h % DISTRICTS.length];
+}
 const SPRITE_STYLES = { row: 48, flat: 32, apt: 60, office: 32, villa: 24, industry: 16 };
 // floor counts come from their own hash of the seed, so height does not move in step with colour or layout
 const storeys = (seed, salt, lo, hi) => lo + (hash(seed * 97 + salt) >>> 0) % (hi - lo + 1);
@@ -4617,7 +4631,7 @@ function facadeDetail(cx, cy, f, h, s2) {
   }
 }
 function buildingSprite(def, variant) {
-  const key = def.style + variant + (beigeFor(def) ? ':beige' : '') + (isBelgian() ? ':be' : '');
+  const key = def.style + variant + (beigeFor(def) ? ':beige' : '') + (isBelgian() ? ':be' : '') + (DIST ? ':' + DIST.id : '');
   let sp = spriteCache.get(key);
   if (sp) return sp;
   const c = document.createElement('canvas'); c.width = SPR_W * SPR_RES; c.height = SPR_H * SPR_RES;
@@ -4663,7 +4677,9 @@ function drawBuildingBody(b) {
   const beige = beigeFor(def);
   if (SPRITE_STYLES[styleOf(def)] && k === 1 && pop === 1) {
     // static background buildings come from a pre-drawn picture (with their lit windows remembered)
+    DIST = hash(seed * 7 + 3) % 6 === 0 ? null : districtAt(b.x, b.y);
     const sp = buildingSprite(def, seed % SPRITE_STYLES[def.style]);
+    DIST = null;
     ctx.drawImage(sp.canvas, p.x - SPR_OX, p.y - SPR_OY, SPR_W, SPR_H);
     if (lit) for (const L of sp.lights) lights.push(L.glow ? { ...L, x: L.x + p.x, y: L.y + p.y } : Object.assign(L.map(([x, y]) => [x + p.x, y + p.y]), { fill: L.fill }));
   } else { beigeOn = beige; try { tall(p, () => { S2(p.x, p.y, def, seed, lit, b); if (k > 1 && DETAIL[styleOf(def)]) DETAIL[styleOf(def)](p.x, p.y, def, seed, lit, b); }, k); } finally { beigeOn = false; } }
@@ -4945,6 +4961,36 @@ const STYLES = {
     const rh = 14;
     poly([B.t, B.r, [(B.r[0] + B.b[0]) / 2, (B.r[1] + B.b[1]) / 2 - rh], [(B.t[0] + B.l[0]) / 2, (B.t[1] + B.l[1]) / 2 - rh]], '#7c8a9a');
     poly([B.l, B.b, [(B.r[0] + B.b[0]) / 2, (B.r[1] + B.b[1]) / 2 - rh], [(B.t[0] + B.l[0]) / 2, (B.t[1] + B.l[1]) / 2 - rh]], '#8e9cad');
+    if (!lod) {
+      // slate roof: courses parallel to the eaves, staggered joints, lead ridge with iron cresting and three dormers
+      const R1 = [(B.r[0] + B.b[0]) / 2, (B.r[1] + B.b[1]) / 2 - rh], R2 = [(B.t[0] + B.l[0]) / 2, (B.t[1] + B.l[1]) / 2 - rh];
+      const L = (p, q, t) => [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+      for (const [e0, e1, r0, r1, al] of [[B.l, B.b, R2, R1, 0.3], [B.t, B.r, R2, R1, 0.22]]) {
+        ctx.lineWidth = 0.25;
+        for (let k = 1; k < 12; k++) {
+          const t = k / 12, p = L(e0, r0, t), q = L(e1, r1, t);
+          ctx.strokeStyle = 'rgba(40,50,62,' + al + ')'; ctx.beginPath(); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke();
+          ctx.strokeStyle = 'rgba(40,50,62,' + al * 0.6 + ')'; ctx.beginPath();
+          for (let m = (k % 2) * 0.5 + 0.5; m < 14; m++) { const u = m / 14, a0 = L(p, q, u), a1 = L(L(e0, r0, t - 1 / 12), L(e1, r1, t - 1 / 12), u); ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0], a1[1]); }
+          ctx.stroke();
+        }
+      }
+      // ridge: lead roll and cresting
+      ctx.strokeStyle = '#4b555f'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(R2[0], R2[1]); ctx.lineTo(R1[0], R1[1]); ctx.stroke();
+      ctx.strokeStyle = '#2f3438'; ctx.lineWidth = 0.3; ctx.beginPath();
+      for (let m = 0; m <= 16; m++) { const p = L(R2, R1, m / 16); ctx.moveTo(p[0], p[1]); ctx.lineTo(p[0], p[1] - 1.6); ctx.moveTo(p[0] - 0.4, p[1] - 1.2); ctx.lineTo(p[0] + 0.4, p[1] - 1.2); }
+      ctx.stroke();
+      // three small dormers on the near slope
+      for (const u of [0.25, 0.5, 0.75]) {
+        const base = L(L(B.l, R2, 0.35), L(B.b, R1, 0.35), u), w = 1.6, hgt = 2.6;
+        poly([[base[0] - w, base[1]], [base[0] - w, base[1] - hgt], [base[0], base[1] - hgt - 1.8], [base[0] + w, base[1] - hgt], [base[0] + w, base[1]]], '#d8ceb7', 'rgba(70,60,45,0.6)', 0.3);
+        ctx.fillStyle = '#39424c'; ctx.fillRect(base[0] - 0.6, base[1] - hgt + 0.2, 1.2, hgt - 0.4);
+        poly([[base[0] - w - 0.5, base[1] - hgt + 0.2], [base[0], base[1] - hgt - 2.3], [base[0] + w + 0.5, base[1] - hgt + 0.2], [base[0] + w, base[1] - hgt], [base[0], base[1] - hgt - 1.8], [base[0] - w, base[1] - hgt]], '#5d6873');
+      }
+      // eaves: a stone cornice with a shadow line under it
+      ctx.strokeStyle = '#efe6d0'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(B.l[0], B.l[1]); ctx.lineTo(B.b[0], B.b[1]); ctx.lineTo(B.r[0], B.r[1]); ctx.stroke();
+      ctx.strokeStyle = 'rgba(60,50,38,0.45)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(B.l[0], B.l[1] + 0.8); ctx.lineTo(B.b[0], B.b[1] + 0.8); ctx.lineTo(B.r[0], B.r[1] + 0.8); ctx.stroke();
+    }
     // rose window
     ctx.fillStyle = '#c96fa8'; ctx.beginPath(); ctx.arc(x + 14, y - 10, 4, 0, 7); ctx.fill(); ctx.stroke();
   },
@@ -5425,7 +5471,7 @@ const STYLES = {
     // mid-rise flats, every one a little different: 4-6 floors, brick or render, 3-5 window bays, an entrance with a canopy,
     // balconies (bars, glass or coloured panels) on some, a shop on the ground floor of others, roof clutter
     const s2 = hash(seed * 31 + 7) >>> 0, f = 0.64 + (s2 % 3) * 0.03, floors = storeys(seed, 11, 3, 7), fh = 7, h = floors * fh + 3;
-    const col = ['#d8cfbd', '#b9a48c', '#a8644a', '#cfd3d6', '#e2d6c0', '#9a8f84', '#8f5a45', '#e8e2d4', '#b7c2c4'][(seed + (s2 >>> 3)) % 9];
+    const col = DIST ? DIST.flats[(seed + (s2 >>> 3)) % DIST.flats.length] : ['#d8cfbd', '#b9a48c', '#a8644a', '#cfd3d6', '#e2d6c0', '#9a8f84', '#8f5a45', '#e8e2d4', '#b7c2c4'][(seed + (s2 >>> 3)) % 9];
     const bays = 3 + (s2 % 3), shop = (s2 >>> 5) % 3 === 0, balc = (s2 >>> 7) % 3, accent = ['#d98b2a', '#3d6b4f', '#2e5a8a', '#a8322c'][(s2 >>> 9) % 4];
     const tall = (s2 >>> 11) & 1;                         // tall french windows or squat ones
     box(x, y, f, 0, h, col); wallTex(x, y, f, 0, h, wallKind(col), s2);
@@ -5525,13 +5571,17 @@ const STYLES = {
       const s2 = hash(seed + k * 101), u = (k + 0.5) / n - 0.5;
       const cx = x - u * HW * 0.9 * 1, cy = y + u * HH * 0.9;
       const f = 0.62 / n + 0.12, h = 13 + storeys(s2, 23, 1, 4) * 11;
-      const col = bricks[s2 % bricks.length];
+      const col = DIST ? DIST.walls[s2 % DIST.walls.length] : bricks[s2 % bricks.length];
       const B = box(cx, cy, f, 0, h, col); wallTex(cx, cy, f, 0, h, wallKind(col), s2);
-      if (s2 % 3 === 0) stepped(B, 10, shade(col, -0.06));
-      else if (s2 % 3 === 1) {
+      const roof = DIST ? ({ step: [0, 0, 1], slate: [1, 1, 2], tile: [3, 3, 0], flat: [2, 2, 1] })[DIST.roof][s2 % 3] : s2 % 3;
+      if (roof === 0) stepped(B, 10, shade(col, -0.06));
+      else if (roof === 3) {
+        const rh = 8, mL = [(B.t[0] + B.l[0]) / 2, (B.t[1] + B.l[1]) / 2 - rh], mR = [(B.r[0] + B.b[0]) / 2, (B.r[1] + B.b[1]) / 2 - rh];
+        poly([B.t, B.r, mR, mL], '#9a4434'); poly([B.l, B.b, mR, mL], '#b5543f'); roofTex(B.l, B.b, mR, mL, 'tile', s2);
+      } else if (roof === 1) {
         const rh = 9, mL = [(B.t[0] + B.l[0]) / 2, (B.t[1] + B.l[1]) / 2 - rh], mR = [(B.r[0] + B.b[0]) / 2, (B.r[1] + B.b[1]) / 2 - rh];
         poly([B.t, B.r, mR, mL], '#5d5f66'); poly([B.l, B.b, mR, mL], '#6e7078'); roofTex(B.l, B.b, mR, mL, 'slate', s2);
-      } else box(cx, cy, f + 0.02, h, 2, '#d8d2c4');
+      } else box(cx, cy, f + 0.02, h, DIST && DIST.id === 'belle' ? 3 : 2, DIST && DIST.id === 'modern' ? '#9aa0a4' : '#d8d2c4');
       for (let r = 0; r < h / 11 - 1; r++) {
         winR(cx, cy, f, 0, 0.2, 0.25, 6 + r * 11, 7, lit && (s2 >> r) & 1);
         winR(cx, cy, f, 0, 0.58, 0.25, 6 + r * 11, 7, lit && (s2 >> (r + 4)) & 1);
@@ -6092,6 +6142,11 @@ function lancet(right, cx, cy, f, z, u, w, v, h, lit, seed = 0) {
   for (let k = 1; k < 5; k++) { const yy = top + (by - top) * k / 5; ctx.moveTo(bx, yy); ctx.lineTo(bx + dx, yy + dy); }
   ctx.stroke();
   P(); ctx.strokeStyle = '#efe6d0'; ctx.lineWidth = 0.45; ctx.stroke();
+  // hood mould: a projecting stone drip arch over the window, lit on top and shadowed below
+  ctx.save(); ctx.translate(0, -0.9); ctx.beginPath(); ctx.moveTo(bx - 0.5, top + 1.5); ctx.quadraticCurveTo(bx - 0.5, my - h * 0.2, mx, my - h * 0.32); ctx.quadraticCurveTo(bx + dx + 0.5, my - h * 0.2, bx + dx + 0.5, top + dy + 1.5);
+  ctx.strokeStyle = 'rgba(70,58,42,0.55)'; ctx.lineWidth = 0.7; ctx.stroke(); ctx.strokeStyle = '#f4ecd8'; ctx.lineWidth = 0.3; ctx.translate(0, -0.25); ctx.stroke(); ctx.restore();
+  // stone sill under the window
+  ctx.strokeStyle = '#efe6d0'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(bx - 0.4, by + 0.3); ctx.lineTo(bx + dx + 0.4, by + dy + 0.3); ctx.stroke();
   if (lit) lights.push({ glow: true, x: mx, y: my + h * 0.3, r: 6, col: '255,190,120', a: 0.45 });
 }
 // the cathedral tower's fine detail (clock, stage ledges, belfry, pinnacles, openwork spire), drawn straight after the
