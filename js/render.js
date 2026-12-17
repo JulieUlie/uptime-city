@@ -256,6 +256,31 @@ function initMarina() {
 }
 // moored yachts: a sloop (mast, boom with the furled mainsail under its cover, stays) or a motor cruiser, built on the
 // rig, rocking gently at the pontoon. The bow points away from the pontoon.
+// a long ship along the grid x axis: hull, deck, superstructure. k 0: lightship West-Hinder (red hull, white name,
+// lantern mast); k 1: river cruise ship (white, blue band, two decks of windows)
+let eilKey = '', eilList = [];
+function eilSpots() {
+  if (S.map !== 'antwerpen') return [];
+  let mi = -1; S.tiles.forEach((t, i) => { if (t && t.type === 'mas') mi = i; });
+  const key = mi + ':' + (marina ? marina.yachts.length : 0); if (key === eilKey) return eilList; eilKey = key; eilList = [];
+  if (mi < 0) return eilList; const mx = mi % GRID, my = (mi / GRID) | 0;
+  for (let d = 1; d < 6 && eilList.length < 2; d++) for (const [ox, oy] of [[d, -1], [-d, 1], [1, -d], [-1, d]]) { const x = mx + ox, y = my + oy; if (eilList.length < 2 && wet(x, y) && wet(x + 1, y) && wet(x - 1, y) && wet(x + 2, y) && wet(x - 2, y) && !(marina && marina.yachts.some((q) => Math.abs(q.gx - x - 0.5) < 2.5 && Math.abs(q.gy - y - 0.5) < 1.6)) && !eilList.some((p) => Math.abs(p[0] - x) + Math.abs(p[1] - y) < 3)) eilList.push([x, y, eilList.length]); }
+  return eilList;
+}
+function eilandShip(gx, gy, k) {
+  const L = k ? 1.3 : 0.9, W = 0.22, P = (x, y, z) => { const p = toScreen(x, y); return [p.x, p.y - z]; };
+  const hullC = k ? '#f2f1ec' : '#b8262b', hz = 6;
+  poly([P(gx - L, gy + W, -1), P(gx + L, gy + W, -1), P(gx + L + 0.15, gy, hz), P(gx + L, gy + W, hz), P(gx - L, gy + W, hz)], shade(hullC, -0.05));
+  poly([P(gx - L, gy - W, -1), P(gx - L, gy + W, -1), P(gx - L, gy + W, hz), P(gx - L, gy - W, hz)], shade(hullC, -0.2));
+  poly([P(gx - L, gy - W, hz), P(gx + L, gy - W, hz), P(gx + L + 0.15, gy, hz), P(gx + L, gy + W, hz), P(gx - L, gy + W, hz)], k ? '#d8d4c8' : '#c9b28a');
+  if (k) { const q = P(gx - L, gy + W, 3), r = P(gx + L, gy + W, 3); ctx.strokeStyle = '#2d5d9a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q[0], q[1]); ctx.lineTo(r[0], r[1]); ctx.stroke();
+    for (let d = 0; d < 2; d++) { const z0 = hz + d * 4, l = L - 0.15 - d * 0.2; poly([P(gx - l, gy + W * 0.8, z0), P(gx + l, gy + W * 0.8, z0), P(gx + l, gy + W * 0.8, z0 + 4), P(gx - l, gy + W * 0.8, z0 + 4)], '#f7f6f2'); poly([P(gx - l, gy - W * 0.8, z0 + 4), P(gx + l, gy - W * 0.8, z0 + 4), P(gx + l, gy + W * 0.8, z0 + 4), P(gx - l, gy + W * 0.8, z0 + 4)], '#e9e7e0');
+      ctx.fillStyle = '#4a6b85'; for (let m = 0; m < 12; m++) { const p = P(gx - l + 0.1 + m * (2 * l - 0.2) / 12, gy + W * 0.8, z0 + 1.4); ctx.fillRect(p[0], p[1] - 1.4, 2, 1.4); } }
+  } else { ctx.fillStyle = '#fff'; ctx.font = 'bold 2.4px sans-serif'; const p = P(gx - 0.4, gy + W, 3); ctx.fillText('WEST-HINDER', p[0], p[1]);
+    poly([P(gx - 0.5, gy + W * 0.7, hz), P(gx + 0.2, gy + W * 0.7, hz), P(gx + 0.2, gy + W * 0.7, hz + 4), P(gx - 0.5, gy + W * 0.7, hz + 4)], '#f2eee4');
+    const m = P(gx + 0.1, gy, hz); ctx.strokeStyle = '#8a2020'; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(m[0], m[1]); ctx.lineTo(m[0], m[1] - 18); ctx.stroke();
+    ctx.fillStyle = '#c33'; ctx.fillRect(m[0] - 2, m[1] - 21, 4, 3); ctx.fillStyle = '#ffeaa0'; ctx.fillRect(m[0] - 1.5, m[1] - 23, 3, 2); }
+}
 function yacht(y) {
   const lift = waterLift(y.gx, y.gy), rd = ride(y.gx, y.gy, 0, y.side, y.seed, 0.15);   // tied up: only a slow, gentle bob
   const pose = { gx: y.gx, gy: y.gy, dx: 0, dy: y.side, sink: WD - lift - rd.rise, pitch: rd.pitch, roll: rd.roll };
@@ -1595,6 +1620,7 @@ sim.waterOverlaps = () => {
   for (const f of ferries) { const p = ferryPose(f, 0); if (p.alpha > 0) hulls.push({ x: p.gx, y: p.gy, dx: p.dx, dy: p.dy, h: f.spec.half, w: f.spec.beam }); }
   for (const b of boats) if (!b.hidden && b.init) { const p = curvePose(b, b.t, 0); hulls.push({ x: p.gx, y: p.gy, dx: p.dx, dy: p.dy, h: 0.3, w: 0.14 }); }
   if (marina) for (const y of marina.yachts) hulls.push({ x: y.gx, y: y.gy, dx: 0, dy: 1, h: 0.28, w: 0.1 });
+  for (const [x, y, k] of eilSpots()) hulls.push({ x: x + 0.5, y: y + 0.5, dx: 1, dy: 0, h: k ? 1.4 : 1, w: 0.3 });
   let n = 0;
   // sample points along each hull's centre line; two hulls overlap when any two samples are closer than their beams
   const pts = hulls.map((H) => [-1, -0.5, 0, 0.5, 1].map((u) => [H.x + H.dx * H.h * u, H.y + H.dy * H.h * u]));
@@ -2976,6 +3002,8 @@ function drawObjects() {
   for (const L of streetLamps) items.push(still({ d: L.gx + L.gy, gx: L.gx, gy: L.gy, fn: () => streetLamp(L) }, 'sl' + L.gx + ',' + L.gy));
   // moored yachts bob gently; on the lightest setting they lie still and come from the picture atlas
   if (marina) for (const y of marina.yachts) { const it = { d: y.gx + y.gy, gx: y.gx, gy: y.gy, fn: () => yacht(y) }; items.push(Q.sway ? it : still(it, 'ya' + y.seed)); }
+  // moored at the quay by the MAS (as in aerial photos): the red lightship West-Hinder and a white river cruise ship
+  for (const [x, y, k] of eilSpots()) { const it = { d: x + y + 1, gx: x + 0.5, gy: y + 0.5, fn: () => eilandShip(x + 0.5, y + 0.5, k) }; items.push(still(it, 'eil' + k)); }
   for (const d of docks) dockItems(d, items);
   for (const f of ferries) {
     const fp = ferryPose(f, dt);
