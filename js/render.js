@@ -475,6 +475,8 @@ function initFerry() {
   }
   for (const d of docks) for (let y = d.y0 - 0.25; y <= d.y1 + 0.25; y += 0.25) for (let x = d.x0 - 0.25; x <= d.x1 + 0.25; x += 0.25) { const c = cellAt(x, y); if (c >= 0) dockCells.add(c); }
   if (marina) for (let y = marina.ym - 1.4; y <= marina.ym + 1.6; y += 0.5) for (let x = marina.x0; x <= marina.x1 + 1; x += 0.5) { const c = cellAt(x, y); if (c >= 0) dockCells.add(c); }
+  // the moored lightship and cruise ship by the MAS: boats keep clear of their berths
+  eilKey = ''; for (const [x, y, k, sd] of eilSpots()) { const gy = y + 0.5 + sd * 0.12, L = (k ? 1.2 : 0.95) + 0.5; for (let yy = gy - 0.8; yy <= gy + 0.8; yy += 0.25) for (let xx = x + 0.5 - L; xx <= x + 0.5 + L; xx += 0.25) { const c = cellAt(xx, yy); if (c >= 0) dockCells.add(c); } }
   mooredTiles.clear();
 }
 // cells a ferry's hull covers at s on its leg, from stern to bow plus `ahead` tiles of water in front
@@ -1688,7 +1690,7 @@ sim.waterOverlaps = () => {
   for (const f of ferries) { const p = ferryPose(f, 0); if (p.alpha > 0) hulls.push({ x: p.gx, y: p.gy, dx: p.dx, dy: p.dy, h: f.spec.half, w: f.spec.beam }); }
   for (const b of boats) if (!b.hidden && b.init) { const p = curvePose(b, b.t, 0); hulls.push({ x: p.gx, y: p.gy, dx: p.dx, dy: p.dy, h: 0.3, w: 0.14 }); }
   if (marina) for (const y of marina.yachts) hulls.push({ x: y.gx, y: y.gy, dx: 0, dy: 1, h: 0.28, w: 0.1 });
-  for (const [x, y, k] of eilSpots()) hulls.push({ x: x + 0.5, y: y + 0.5, dx: 1, dy: 0, h: k ? 1.4 : 1, w: 0.3 });
+  for (const [x, y, k, sd] of eilSpots()) hulls.push({ x: x + 0.5, y: y + 0.5 + sd * 0.12, dx: 1, dy: 0, h: k ? 1.2 : 0.95, w: k ? 0.24 : 0.2 });
   let n = 0;
   // sample points along each hull's centre line; two hulls overlap when any two samples are closer than their beams
   const pts = hulls.map((H) => [-1, -0.5, 0, 0.5, 1].map((u) => [H.x + H.dx * H.h * u, H.y + H.dy * H.h * u]));
