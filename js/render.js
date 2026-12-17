@@ -2319,7 +2319,7 @@ function parkBench(x, y) {
 // what an empty lot shows: about half paved (squares, lanes, car parks, courtyards), half green
 // 0/1 lawn, 2 footpath, 3 garden, 4 square, 5 brick lane, 6 meadow, 7 car park, 8 courtyard,
 // 9 gravel wasteland, 10 building site behind a hoarding, 11 old cracked concrete. A real city has few tidy lawns.
-const LOT_KINDS = [9, 3, 2, 4, 5, 7, 8, 10, 11, 7, 9, 1, 11, 6];
+const LOT_KINDS = [9, 3, 2, 4, 5, 7, 8, 10, 11, 7, 9, 11, 10, 9];
 const FARM_LOTS = [0, 1, 3, 6, 6, 0, 3, 1];   // a farm valley: lawns, gardens and meadows, no car parks or squares
 const lotKind = (h) => (mapInfo().farm ? FARM_LOTS[h % FARM_LOTS.length] : LOT_KINDS[h % LOT_KINDS.length]);
 // little squares only appear against buildings, never on their own in a field
@@ -2350,8 +2350,9 @@ function drawLotDecor() {
   plane(() => {
     for (const [x, y, h] of empty) {
       let kind = lotKind(h);
-      if ((kind === 2 || kind === 5) && !pathKind.has(x + y * GRID)) kind = 0;
-      if ((kind === 4 || kind === 8) && !nextToBuilding(x, y)) kind = 1;
+      // a path that leads nowhere or a square away from buildings: lawn on the farm, gravel or old concrete in town
+      if ((kind === 2 || kind === 5) && !pathKind.has(x + y * GRID)) kind = mapInfo().farm ? 0 : 9;
+      if ((kind === 4 || kind === 8) && !nextToBuilding(x, y)) kind = mapInfo().farm ? 1 : 11;
       if (kind === 2 || kind === 5) {
         // footpath (2) or brick back lane (5): a segment from the middle to every linked side (dead ends allowed)
         const w = kind === 5 ? 0.3 : 0.16, col = kind === 5 ? '#a8775a' : '#d9c7a0';
@@ -2428,8 +2429,8 @@ function drawLotDecor() {
   // small upright things: shrubs, a bench and a young tree on the squares
   for (const [x, y, h] of empty) {
     let kind = lotKind(h);
-    if ((kind === 2 || kind === 5) && !pathKind.has(x + y * GRID)) kind = 0;
-    if ((kind === 4 || kind === 8) && !nextToBuilding(x, y)) kind = 1;
+    if ((kind === 2 || kind === 5) && !pathKind.has(x + y * GRID)) kind = mapInfo().farm ? 0 : 9;
+    if ((kind === 4 || kind === 8) && !nextToBuilding(x, y)) kind = mapInfo().farm ? 1 : 11;
     if (kind === 0 || kind === 1 || kind === 2) {
       const n = 2 + (h >> 3) % 3;
       for (let k = 0; k < n; k++) {
