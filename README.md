@@ -45,7 +45,7 @@ Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game 
 - `tests/logic/`: the simulation in `js/game.js`, driven directly: new cities in all four maps, placing and demolishing (with every refusal), power, the market, loans, the clock and autosave, crafting, disasters, saving and loading (also old or damaged saves).
 - `tests/ui/`: the first-visit menu and city picker, the HUD and live weather (also offline), time and pause, the build list, tools, panels, keyboard shortcuts, saving across a reload, and axe scans.
 
-74 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
+78 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
 
 ## Friedensdaal, the Amish valley
 
@@ -65,7 +65,9 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **Follow a citizen:** click someone in the street (or press C, or the 🚶 button) and the camera rides along; zoom goes up to 6× (pinch on touch screens, + and − keys).
 - **Models:** layered, slightly see-through tree crowns with branches; an Atomium with nine mirror-steel spheres in its real cube layout, tubes and bipods; dressed stone, stained glass and correct overlap for the cathedrals (Sint-Baafs now has its flat-topped tower, the Onze-Lieve-Vrouwekathedraal its unfinished south tower); a detailed hospital and Het Steen.
 - **Fixes:** smoke and lights behind buildings no longer show in front of them; the yellow light bands on trams stay on the side facing you; the Brabo hand's plaque says ANTWERPEN.
-- 74 tests pass (4 new: ferries and boats never overlap, pedalling cadence, the follow camera, deeper zoom).
+- **Faster on every device:** cars, buses and trucks on the lighter settings are drawn once per heading and then copied, the photo colour grade and vignette are page layers instead of canvas drawing, and big + and − buttons on the right zoom on a TV remote (also Page Up/Down and the channel buttons).
+- **Softer backdrop:** a pale sage-blue sky fading into warm cream.
+- 78 tests pass (8 new: ferries and boats never overlap, pedalling cadence, the follow camera, deeper zoom, TV zoom buttons, and a performance chapter in `tests/perf/` that checks the frame rate on a laptop, a phone and a TV browser).
 
 ## What's new in v16 (16 Dec 2026): a more detailed city
 

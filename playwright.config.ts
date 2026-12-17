@@ -31,6 +31,8 @@ export default defineConfig({
     { name: 'mobile', testDir: './tests/ui', grep: /@mobile/, use: { ...devices['Pixel 7'] } },
     // Screen formats: the most used phones, tablets and desktop screens (tests/formats/formats.ts), in Chromium.
     { name: 'formats', testDir: './tests/formats' },
+    // fps on a laptop, phone and TV browser; run alone with: npx playwright test --project=perf
+    { name: 'perf', testDir: './tests/perf' },
   ],
   webServer: {
     command: `npx wrangler dev --port ${PORT} --ip 127.0.0.1`,

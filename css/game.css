@@ -28,7 +28,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
 .speed button:focus-visible, .tabs button:focus-visible { outline-offset: -4px; }
 #city { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
-body.photo #city { filter: contrast(1.07) saturate(1.12); }
+body.photo:not(.lite) #city { filter: contrast(1.07) saturate(1.12); }
 #city.dragging { cursor: grabbing; }
 #city.placing { cursor: crosshair; }
 

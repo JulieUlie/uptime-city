@@ -1682,6 +1682,8 @@ function resize() {
 }
 export function setQuality(level) {
   level = Math.max(0, Math.min(2, level | 0));
+  // the CSS colour filter on the whole canvas is re-applied every frame by the GPU: full detail only
+  document.body.classList.toggle('lite', level < 2);
   const traffic = Q.traffic;
   Object.assign(Q, QUALITY[level], { level });
   if (!cv) return;
@@ -1766,8 +1768,10 @@ export function draw(dt) {
   const night = nightFactor(hr);
   const g = ctx.createLinearGradient(0, 0, 0, H);
   const gloom = weather.gloom || 0;
-  g.addColorStop(0, mix(mix('#bfe6f5', '#9aa6b2', gloom), '#1d2547', night));
-  g.addColorStop(1, mix(mix('#fdf3dc', '#d9d6cf', gloom), '#2c2f55', night));
+  // a soft, warm backdrop: pale sage-blue sky fading into the cream of the table light, no hard bands
+  g.addColorStop(0, mix(mix('#d6e9e6', '#a9b1b8', gloom), '#1d2547', night));
+  g.addColorStop(0.55, mix(mix('#f1eedf', '#d3d1ca', gloom), '#262b52', night));
+  g.addColorStop(1, mix(mix('#f6e4c4', '#d9d2c4', gloom), '#2c2f55', night));
   ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
   drawClouds(night, dt);
 
@@ -2775,6 +2779,30 @@ function groundLayers() {
 const blitGround = (G, i) => blitAt(ctx, G.cvs[i].canvas, 0, 0, G.w, G.h, TX + G.ox0, TY + G.oy0);
 
 // ---------- objects (depth sorted) ----------
+// Lighter settings: a car, bus or truck is drawn once per look (kind, model, colour, heading in 16 steps, slope and
+// lean rounded) into a small picture, and after that only copied. A vehicle that looks the same as a moment ago costs
+// one copy instead of dozens of faces. Daytime only (headlights at night need the live drawing); wheels stand still.
+const vsprites = new Map();
+let vspriteSC = 0;
+const vr = (v, k) => Math.round((v || 0) * k) / k;
+function vehicleSprite(gx, gy, t, draw) {
+  if (vspriteSC !== SC) { vsprites.clear(); vspriteSC = SC; }
+  const D = t.drive, st = Math.PI / 12, ang = (x, y) => Math.round(Math.atan2(y, x) / st) * st, h1 = D && ang(D.bx, D.by), m1 = D && Math.hypot(D.bx, D.by), h2 = D && ang(D.vx, D.vy), m2 = D && vr(Math.hypot(D.vx, D.vy), 4);
+  const q = D ? { bx: vr(Math.cos(h1) * m1, 100), by: vr(Math.sin(h1) * m1, 100), vx: vr(Math.cos(h2) * m2, 100), vy: vr(Math.sin(h2) * m2, 100), slope: vr(D.slope, 1), lean: vr(D.lean, 1) } : null;
+  const key = t.kind + '|' + (t.model ?? '') + '|' + t.col + '|' + t.dir + '|' + t.axis + '|' + (q ? q.bx + ',' + q.by + ',' + q.vx + ',' + q.vy + ',' + q.slope + ',' + q.lean : '') + '|' + lod + '|' + (t.siren ? 1 : 0);
+  let sp = vsprites.get(key);
+  const p = toScreen(gx, gy);
+  if (!sp) {
+    if (vsprites.size > 600) vsprites.clear();
+    const R = 46, n = Math.ceil(R * 2 * SC), c = document.createElement('canvas'); c.width = c.height = n;
+    const g = c.getContext('2d'), main = ctx, keepD = t.drive, nl = lights.length;
+    g.setTransform(SC, 0, 0, SC, n / 2 - p.x * SC, n / 2 - p.y * SC);
+    ctx = g; if (q) t.drive = q;
+    try { draw(); } finally { ctx = main; t.drive = keepD; lights.length = nl; }
+    sp = { c, R }; vsprites.set(key, sp);
+  }
+  ctx.drawImage(sp.c, p.x - sp.R, p.y - sp.R, sp.R * 2, sp.R * 2);
+}
 function drawObjects() {
   const items = [];
   const nfH = nightFactor(S.hour), nightOn = nightFactor(S.hour + (S._frac || 0)) > 0.02;
@@ -2825,7 +2853,8 @@ function drawObjects() {
     }
     const { gx, gy } = drivePose(t, t.lane || 0.2, dt);
     if (farmMap && insideCoveredBridge(t, gx, gy)) continue;
-    items.push({ d: gx + gy, gx, gy, occ: t.kind === 'bus' || t.kind === 'truck' || t.kind === 'fire' || t.kind === 'tank', fn: () => lifted(gx, gy, () => (VEHICLES[t.kind] || car)(gx, gy, t)) });
+    const vfn = () => (VEHICLES[t.kind] || car)(gx, gy, t);
+    items.push({ d: gx + gy, gx, gy, occ: t.kind === 'bus' || t.kind === 'truck' || t.kind === 'fire' || t.kind === 'tank', fn: () => lifted(gx, gy, () => (Q.level < 2 && !nightOn && !CITIZEN[t.kind] && !FOOT[t.kind] ? vehicleSprite(gx, gy, t, vfn) : vfn())) });
   }
   for (const t of streetTrees) items.push(still({ d: t.gx + t.gy, gx: t.gx, gy: t.gy, fn: () => streetTree(t) }, 'st' + t.gx + ',' + t.gy, () => streetTreeSway(t)));
   for (const L of streetLamps) items.push(still({ d: L.gx + L.gy, gx: L.gx, gy: L.gy, fn: () => streetLamp(L) }, 'sl' + L.gx + ',' + L.gy));
