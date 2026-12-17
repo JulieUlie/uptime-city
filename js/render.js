@@ -2317,8 +2317,9 @@ function parkBench(x, y) {
   if (night()) lights.push({ glow: true, x: q.x, y: q.y - 14, r: 12, col: '255,220,150', a: 0.5 });
 }
 // what an empty lot shows: about half paved (squares, lanes, car parks, courtyards), half green
-// 0/1 lawn, 2 footpath, 3 garden, 4 square, 5 brick lane, 6 meadow, 7 car park, 8 courtyard
-const LOT_KINDS = [0, 3, 2, 4, 5, 7, 8, 4, 1, 6];
+// 0/1 lawn, 2 footpath, 3 garden, 4 square, 5 brick lane, 6 meadow, 7 car park, 8 courtyard,
+// 9 gravel wasteland, 10 building site behind a hoarding, 11 old cracked concrete. A real city has few tidy lawns.
+const LOT_KINDS = [9, 3, 2, 4, 5, 7, 8, 10, 11, 7, 9, 1, 11, 6];
 const FARM_LOTS = [0, 1, 3, 6, 6, 0, 3, 1];   // a farm valley: lawns, gardens and meadows, no car parks or squares
 const lotKind = (h) => (mapInfo().farm ? FARM_LOTS[h % FARM_LOTS.length] : LOT_KINDS[h % LOT_KINDS.length]);
 // little squares only appear against buildings, never on their own in a field
@@ -2372,11 +2373,44 @@ function drawLotDecor() {
         for (let k = 1; k < 4; k++) { ctx.moveTo(x + 0.1 + k * 0.2, y + 0.1); ctx.lineTo(x + 0.1 + k * 0.2, y + 0.9); ctx.moveTo(x + 0.1, y + 0.1 + k * 0.2); ctx.lineTo(x + 0.9, y + 0.1 + k * 0.2); }
         ctx.stroke();
       } else if (kind === 7) {
-        // small car park: asphalt with white bays and a couple of parked cars
-        ctx.fillStyle = '#8a8d94'; ctx.fillRect(x + 0.06, y + 0.06, 0.88, 0.88);
-        ctx.fillStyle = 'rgba(255,255,255,0.8)';
-        for (let k = 0; k <= 4; k++) { ctx.fillRect(x + 0.1 + k * 0.2, y + 0.1, 0.015, 0.3); ctx.fillRect(x + 0.1 + k * 0.2, y + 0.6, 0.015, 0.3); }
-        for (let k = 0; k < 4; k++) if (hash(h + k) % 3) { ctx.fillStyle = CAR_PAINT[hash(h * 3 + k) % CAR_PAINT.length]; ctx.fillRect(x + 0.13 + k * 0.2, y + (k % 2 ? 0.62 : 0.13), 0.14, 0.24); }
+        // car park: kerbed asphalt with patches, two rows of painted, numbered bays, a drive aisle with arrows and a
+        // green strip at the end; the parked cars, the pay machine and the P sign stand up later
+        ctx.fillStyle = '#d3cdbf'; ctx.fillRect(x + 0.03, y + 0.03, 0.94, 0.94);
+        ctx.fillStyle = '#6f727a'; ctx.fillRect(x + 0.06, y + 0.06, 0.88, 0.88);
+        ctx.fillStyle = 'rgba(40,42,48,0.35)'; ctx.fillRect(x + 0.2 + (h % 5) / 10, y + 0.45, 0.22, 0.12); ctx.fillRect(x + 0.6, y + 0.1 + (h % 3) / 10, 0.12, 0.08);
+        ctx.fillStyle = 'rgba(30,30,30,0.18)'; ctx.beginPath(); ctx.ellipse(x + 0.3, y + 0.25, 0.06, 0.03, 0.4, 0, 7); ctx.fill();
+        // two rows of three bays (cars are about a quarter of a lot wide), a narrow aisle with arrows between them
+        ctx.fillStyle = 'rgba(250,250,245,0.9)';
+        // a car is over half a lot long, so a lot holds one bay per row (parallel to the street, like a forecourt)
+        for (const bx of [0.12, 0.88]) { ctx.fillRect(x + bx, y + 0.08, 0.014, 0.32); ctx.fillRect(x + bx, y + 0.6, 0.014, 0.32); }
+        ctx.fillRect(x + 0.06, y + 0.08, 0.88, 0.012); ctx.fillRect(x + 0.06, y + 0.91, 0.88, 0.012);
+        if (!lod) { ctx.font = '0.07px sans-serif'; ctx.fillText(String(1 + (h % 40)), x + 0.16, y + 0.38); ctx.fillText(String(2 + (h % 40)), x + 0.16, y + 0.66); }
+        ctx.fillStyle = 'rgba(250,250,245,0.75)';
+        for (const ax of [0.3, 0.62]) { ctx.beginPath(); ctx.moveTo(x + ax, y + 0.47); ctx.lineTo(x + ax + 0.08, y + 0.5); ctx.lineTo(x + ax, y + 0.53); ctx.closePath(); ctx.fill(); ctx.fillRect(x + ax - 0.08, y + 0.49, 0.08, 0.02); }
+      } else if (kind === 9) {
+        // gravel wasteland: loose gravel, weeds, a puddle and a path trodden diagonally across
+        ctx.fillStyle = ['#b3a991', '#a89f88', '#bab09a'][h % 3]; ctx.fillRect(x + 0.02, y + 0.02, 0.96, 0.96);
+        if (!lod) for (let k = 0; k < 60; k++) { const q = hash(h * 7 + k); ctx.fillStyle = q & 1 ? 'rgba(90,80,65,0.35)' : 'rgba(240,235,220,0.4)'; ctx.fillRect(x + 0.04 + (q % 92) / 100, y + 0.04 + ((q >> 8) % 92) / 100, 0.018, 0.018); }
+        ctx.strokeStyle = 'rgba(120,100,75,0.55)'; ctx.lineWidth = 0.09; ctx.beginPath(); ctx.moveTo(x + 0.02, y + 0.2 + (h % 4) / 10); ctx.quadraticCurveTo(x + 0.5, y + 0.55, x + 0.98, y + 0.85 - (h % 3) / 10); ctx.stroke();
+        ctx.fillStyle = 'rgba(110,140,160,0.55)'; ctx.beginPath(); ctx.ellipse(x + 0.7, y + 0.3, 0.1, 0.06, 0.3, 0, 7); ctx.fill();
+        for (let k = 0; k < 14; k++) { const q = hash(h * 13 + k); ctx.fillStyle = ['#6f8a3c', '#829a46', '#5b7a35'][q % 3]; ctx.beginPath(); ctx.arc(x + 0.06 + (q % 88) / 100, y + 0.06 + ((q >> 7) % 88) / 100, 0.025 + (q % 3) * 0.01, 0, 7); ctx.fill(); }
+      } else if (kind === 10) {
+        // building site: churned sand and mud, tyre tracks, a foundation slab with rebar
+        ctx.fillStyle = '#b89a6e'; ctx.fillRect(x + 0.02, y + 0.02, 0.96, 0.96);
+        ctx.fillStyle = 'rgba(110,80,50,0.35)'; for (let k = 0; k < 6; k++) { const q = hash(h + k * 5); ctx.beginPath(); ctx.ellipse(x + 0.15 + (q % 70) / 100, y + 0.15 + ((q >> 6) % 70) / 100, 0.08, 0.05, q % 3, 0, 7); ctx.fill(); }
+        ctx.strokeStyle = 'rgba(80,60,40,0.4)'; ctx.lineWidth = 0.03; ctx.beginPath(); ctx.moveTo(x + 0.05, y + 0.75); ctx.lineTo(x + 0.6, y + 0.9); ctx.moveTo(x + 0.05, y + 0.82); ctx.lineTo(x + 0.6, y + 0.97); ctx.stroke();
+        ctx.fillStyle = '#b9b6ad'; ctx.fillRect(x + 0.3, y + 0.2, 0.45, 0.4); ctx.strokeStyle = 'rgba(60,60,60,0.5)'; ctx.lineWidth = 0.015; ctx.strokeRect(x + 0.3, y + 0.2, 0.45, 0.4);
+        ctx.strokeStyle = 'rgba(150,70,40,0.7)'; ctx.lineWidth = 0.01; ctx.beginPath(); for (let k = 1; k < 5; k++) { ctx.moveTo(x + 0.3 + k * 0.09, y + 0.2); ctx.lineTo(x + 0.3 + k * 0.09, y + 0.6); } ctx.stroke();
+      } else if (kind === 11) {
+        // old concrete: slabs with joints, cracks with weeds, stains and a puddle
+        ctx.fillStyle = ['#a7a59f', '#b2afa6', '#9d9b95'][h % 3]; ctx.fillRect(x + 0.02, y + 0.02, 0.96, 0.96);
+        ctx.strokeStyle = 'rgba(60,60,58,0.45)'; ctx.lineWidth = 0.015; ctx.beginPath(); for (let k = 1; k < 3; k++) { ctx.moveTo(x + 0.02 + k * 0.32, y + 0.02); ctx.lineTo(x + 0.02 + k * 0.32, y + 0.98); ctx.moveTo(x + 0.02, y + 0.02 + k * 0.32); ctx.lineTo(x + 0.98, y + 0.02 + k * 0.32); } ctx.stroke();
+        ctx.strokeStyle = 'rgba(40,40,38,0.6)'; ctx.lineWidth = 0.012; ctx.beginPath();
+        for (let c = 0; c < 3; c++) { const q = hash(h * 3 + c); let px = x + 0.1 + (q % 80) / 100, py = y + 0.1 + ((q >> 7) % 80) / 100; ctx.moveTo(px, py); for (let k = 0; k < 4; k++) { px += ((hash(q + k) % 21) - 10) / 100; py += ((hash(q + k * 7) % 21) - 10) / 100; ctx.lineTo(px, py); } }
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(70,60,50,0.2)'; ctx.beginPath(); ctx.ellipse(x + 0.4, y + 0.6, 0.15, 0.08, 0.2, 0, 7); ctx.fill();
+        ctx.fillStyle = 'rgba(120,150,170,0.5)'; ctx.beginPath(); ctx.ellipse(x + 0.65 + (h % 2) / 10, y + 0.75, 0.09, 0.05, 0.1, 0, 7); ctx.fill();
+        for (let k = 0; k < 8; k++) { const q = hash(h * 11 + k); ctx.fillStyle = '#6f8a3c'; ctx.fillRect(x + 0.02 + ((q % 2) + 1) * 0.32 - 0.012, y + 0.05 + (q % 90) / 100, 0.025, 0.025); }
       } else if (kind === 8) {
         // paved courtyard / forecourt with a planter
         ctx.fillStyle = '#c9c1b0'; ctx.fillRect(x + 0.04, y + 0.04, 0.92, 0.92);
@@ -2410,6 +2444,27 @@ function drawLotDecor() {
       shrub(x + 0.68, y + 0.35, 4.2, h, true);
     } else if (kind === 3 && !lod) {
       shrub(x + 0.2, y + 0.2, 2.2, h); shrub(x + 0.8, y + 0.8, 2.2, h + 1);
+    } else if (kind === 9 || kind === 11) {
+      // weed clumps, and now and then a buddleia bush on the wasteland
+      for (let k = 0; k < (kind === 9 ? 3 : 2); k++) { const q = hash(h + k * 41); shrub(x + 0.15 + (q % 70) / 100, y + 0.15 + ((q >> 6) % 70) / 100, 1.4 + (q % 2), q); }
+      if (kind === 9 && h % 3 === 0) shrub(x + 0.8, y + 0.2, 3.2, h + 9);
+    } else if (kind === 10) {
+      // site cabin at the back, a pallet of bricks and a skip, and a hoarding with an orange band along the front
+      const c3 = toScreen(x + 0.2, y + 0.25); box(c3.x, c3.y, 0.16, 0, 7, '#f4f2ec'); ctx.fillStyle = '#5a7f98'; ctx.fillRect(c3.x + 1, c3.y - 5.5, 3, 2);
+      const c1 = toScreen(x + 0.3, y + 0.75); box(c1.x, c1.y, 0.12, 0, 3, '#b5523b');
+      const c2 = toScreen(x + 0.72, y + 0.7); box(c2.x, c2.y, 0.14, 0, 3.4, '#e0b13a');
+      const fence = (a, b) => { const A = toScreen(a[0], a[1]), B = toScreen(b[0], b[1]); poly([[A.x, A.y], [B.x, B.y], [B.x, B.y - 5], [A.x, A.y - 5]], '#e8e4da', 'rgba(60,60,60,0.5)', 0.3); ctx.fillStyle = '#d98b2a'; ctx.beginPath(); ctx.moveTo(A.x, A.y - 4.2); ctx.lineTo(B.x, B.y - 4.2); ctx.lineTo(B.x, B.y - 3.4); ctx.lineTo(A.x, A.y - 3.4); ctx.fill(); };
+      fence([x + 0.98, y + 0.02], [x + 0.98, y + 0.98]); fence([x + 0.02, y + 0.98], [x + 0.6, y + 0.98]);
+    } else if (kind === 7) {
+      // parked cars in some bays, a pay machine and a blue P sign; a tree on the green strip
+      for (let k = 0; k < 2; k++) {
+        if (hash(h + k) % 4 === 0) continue;
+        const row = k, gx = x + 0.5, gy = y + (row ? 0.82 : 0.18);
+        car(gx, gy, { kind: 'car', axis: 'x', dir: row ? -1 : 1, col: CAR_PAINT[hash(h * 3 + k) % CAR_PAINT.length], model: hash(h + k * 9) % 3, seed: k });
+      }
+      const m = toScreen(x + 0.96, y + 0.5); ctx.fillStyle = '#3a3d42'; ctx.fillRect(m.x - 0.7, m.y - 4, 1.4, 4); ctx.fillStyle = '#7fa2b6'; ctx.fillRect(m.x - 0.5, m.y - 3.6, 1, 0.8);
+      const sg = toScreen(x + 0.06, y + 0.5); ctx.strokeStyle = '#55585e'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(sg.x, sg.y); ctx.lineTo(sg.x, sg.y - 9); ctx.stroke();
+      ctx.fillStyle = '#1f5fa8'; ctx.fillRect(sg.x - 2, sg.y - 13, 4, 4); ctx.fillStyle = '#fff'; ctx.font = 'bold 3.4px sans-serif'; ctx.fillText('P', sg.x - 1.1, sg.y - 9.8);
     }
   }
 }
