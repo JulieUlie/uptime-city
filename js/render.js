@@ -2318,8 +2318,9 @@ function parkBench(x, y) {
 }
 // what an empty lot shows: about half paved (squares, lanes, car parks, courtyards), half green
 // 0/1 lawn, 2 footpath, 3 garden, 4 square, 5 brick lane, 6 meadow, 7 car park, 8 courtyard,
-// 9 gravel wasteland, 10 building site behind a hoarding, 11 old cracked concrete. A real city has few tidy lawns.
-const LOT_KINDS = [9, 3, 2, 4, 5, 7, 8, 10, 11, 7, 9, 11, 10, 9];
+// 9 gravel lot, 10 building site behind a hoarding, 11 old concrete, 12 playground. The city is kept fairly neat:
+// mostly paved squares, lanes, courtyards, gardens and car parks, now and then a building site or a gravel lot.
+const LOT_KINDS = [4, 3, 2, 5, 7, 8, 12, 4, 8, 2, 3, 5, 7, 10, 9, 12];
 const FARM_LOTS = [0, 1, 3, 6, 6, 0, 3, 1];   // a farm valley: lawns, gardens and meadows, no car parks or squares
 const lotKind = (h) => (mapInfo().farm ? FARM_LOTS[h % FARM_LOTS.length] : LOT_KINDS[h % LOT_KINDS.length]);
 // little squares only appear against buildings, never on their own in a field
@@ -2351,16 +2352,22 @@ function drawLotDecor() {
     for (const [x, y, h] of empty) {
       let kind = lotKind(h);
       // a path that leads nowhere or a square away from buildings: lawn on the farm, gravel or old concrete in town
-      if ((kind === 2 || kind === 5) && !pathKind.has(x + y * GRID)) kind = mapInfo().farm ? 0 : 9;
-      if ((kind === 4 || kind === 8) && !nextToBuilding(x, y)) kind = mapInfo().farm ? 1 : 11;
+      if ((kind === 2 || kind === 5) && !pathKind.has(x + y * GRID)) kind = mapInfo().farm ? 0 : 3;
+      if ((kind === 4 || kind === 8) && !nextToBuilding(x, y)) kind = mapInfo().farm ? 1 : 12;
       if (kind === 2 || kind === 5) {
         // footpath (2) or brick back lane (5): a segment from the middle to every linked side (dead ends allowed)
-        const w = kind === 5 ? 0.3 : 0.16, col = kind === 5 ? '#a8775a' : '#d9c7a0';
-        ctx.fillStyle = col;
-        ctx.fillRect(x + 0.5 - w / 2, y + 0.5 - w / 2, w, w);
-        for (const [dx, dy] of links(x, y)) {
-          if (dx) ctx.fillRect(dx > 0 ? x + 0.5 : x, y + 0.5 - w / 2, 0.5, w);
-          else ctx.fillRect(x + 0.5 - w / 2, dy > 0 ? y + 0.5 : y, w, 0.5);
+        const w = kind === 5 ? 0.3 : 0.2, col = kind === 5 ? '#a8775a' : '#d6cdbb', L = links(x, y);
+        // mown verge either side, then the path with a stone edging, and its paving pattern
+        const seg = (f) => { f(x + 0.5 - w / 2, y + 0.5 - w / 2, w, w); for (const [dx, dy] of L) { if (dx) f(dx > 0 ? x + 0.5 : x, y + 0.5 - w / 2, 0.5, w); else f(x + 0.5 - w / 2, dy > 0 ? y + 0.5 : y, w, 0.5); } };
+        ctx.fillStyle = 'rgba(70,110,50,0.25)'; seg((a, b, c, d) => ctx.fillRect(a - 0.06, b - 0.06, c + 0.12, d + 0.12));
+        ctx.fillStyle = '#ece6d8'; seg((a, b, c, d) => ctx.fillRect(a - 0.02, b - 0.02, c + 0.04, d + 0.04));
+        ctx.fillStyle = col; seg((a, b, c, d) => ctx.fillRect(a, b, c, d));
+        if (!lod) {
+          ctx.save(); ctx.beginPath(); seg((a, b, c, d) => ctx.rect(a, b, c, d)); ctx.clip();
+          ctx.strokeStyle = kind === 5 ? 'rgba(90,50,30,0.45)' : 'rgba(120,110,95,0.4)'; ctx.lineWidth = 0.008; ctx.beginPath();
+          if (kind === 5) { for (let k = -10; k < 20; k++) { const o = k * 0.05; ctx.moveTo(x + o, y); ctx.lineTo(x + o + 1, y + 1); ctx.moveTo(x + o + 0.025, y + 1); ctx.lineTo(x + o + 1.025, y); } }   // herringbone-ish brick
+          else { for (let k = 0; k <= 10; k++) { ctx.moveTo(x + k * 0.1, y); ctx.lineTo(x + k * 0.1, y + 1); ctx.moveTo(x, y + k * 0.1); ctx.lineTo(x + 1, y + k * 0.1); } }        // square concrete tiles
+          ctx.stroke(); ctx.restore();
         }
       } else if (kind === 3) {
         // garden: low hedge around a flower bed
@@ -2369,10 +2376,17 @@ function drawLotDecor() {
         if (!lod) for (let k = 0; k < 9; k++) { ctx.fillStyle = FLOWERS[(h + k) % FLOWERS.length]; ctx.fillRect(x + 0.33 + (k % 3) * 0.12, y + 0.33 + Math.floor(k / 3) * 0.12, 0.07, 0.07); }
       } else if (kind === 4) {
         // little square: paving with a lighter border
-        ctx.fillStyle = '#cfc6b4'; ctx.fillRect(x + 0.1, y + 0.1, 0.8, 0.8);
-        ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 0.02; ctx.beginPath();
-        for (let k = 1; k < 4; k++) { ctx.moveTo(x + 0.1 + k * 0.2, y + 0.1); ctx.lineTo(x + 0.1 + k * 0.2, y + 0.9); ctx.moveTo(x + 0.1, y + 0.1 + k * 0.2); ctx.lineTo(x + 0.9, y + 0.1 + k * 0.2); }
-        ctx.stroke();
+        // paved square: a granite border, a field of small setts in arcs (Belgian 'kasseien'), a round tree pit
+        ctx.fillStyle = '#9fa0a2'; ctx.fillRect(x + 0.04, y + 0.04, 0.92, 0.92);
+        ctx.fillStyle = '#cfc6b4'; ctx.fillRect(x + 0.08, y + 0.08, 0.84, 0.84);
+        if (!lod) {
+          ctx.save(); ctx.beginPath(); ctx.rect(x + 0.08, y + 0.08, 0.84, 0.84); ctx.clip();
+          ctx.strokeStyle = 'rgba(120,110,95,0.35)'; ctx.lineWidth = 0.006;
+          for (let r = 0.05; r < 1.4; r += 0.05) { ctx.beginPath(); ctx.arc(x + 0.5, y + 1.15, r, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke(); }
+          ctx.restore();
+        }
+        ctx.fillStyle = '#7a5a3a'; ctx.beginPath(); ctx.arc(x + 0.68, y + 0.35, 0.09, 0, 7); ctx.fill();
+        ctx.strokeStyle = '#55585e'; ctx.lineWidth = 0.015; ctx.beginPath(); ctx.arc(x + 0.68, y + 0.35, 0.1, 0, 7); ctx.stroke();
       } else if (kind === 7) {
         // car park: kerbed asphalt with patches, two rows of painted, numbered bays, a drive aisle with arrows and a
         // green strip at the end; the parked cars, the pay machine and the P sign stand up later
@@ -2414,11 +2428,20 @@ function drawLotDecor() {
         for (let k = 0; k < 8; k++) { const q = hash(h * 11 + k); ctx.fillStyle = '#6f8a3c'; ctx.fillRect(x + 0.02 + ((q % 2) + 1) * 0.32 - 0.012, y + 0.05 + (q % 90) / 100, 0.025, 0.025); }
       } else if (kind === 8) {
         // paved courtyard / forecourt with a planter
+        // forecourt: large pale slabs in a running bond, a planted border along two sides, a bike rack and a bin
         ctx.fillStyle = '#c9c1b0'; ctx.fillRect(x + 0.04, y + 0.04, 0.92, 0.92);
-        ctx.strokeStyle = 'rgba(255,255,255,0.3)'; ctx.lineWidth = 0.02; ctx.beginPath();
-        for (let k = 1; k < 6; k++) { ctx.moveTo(x + 0.04, y + 0.04 + k * 0.15); ctx.lineTo(x + 0.96, y + 0.04 + k * 0.15); }
-        ctx.stroke();
+        if (!lod) { ctx.strokeStyle = 'rgba(110,100,85,0.35)'; ctx.lineWidth = 0.008; ctx.beginPath();
+          for (let k = 1; k < 8; k++) { const yy = y + 0.04 + k * 0.115; ctx.moveTo(x + 0.04, yy); ctx.lineTo(x + 0.96, yy); for (let m = 0; m < 4; m++) { const xx = x + 0.04 + (m + (k % 2) * 0.5) * 0.23; ctx.moveTo(xx, yy); ctx.lineTo(xx, yy - 0.115); } }
+          ctx.stroke(); }
+        ctx.fillStyle = '#5f8a45'; ctx.fillRect(x + 0.04, y + 0.04, 0.1, 0.92); ctx.fillRect(x + 0.04, y + 0.04, 0.92, 0.1);
         ctx.fillStyle = '#5a4a3a'; ctx.fillRect(x + 0.42, y + 0.42, 0.16, 0.16);
+      } else if (kind === 12) {
+        // playground: soft red safety surface in a timber edge, sand pit, a path round it
+        ctx.fillStyle = '#d6cdbb'; ctx.fillRect(x + 0.04, y + 0.04, 0.92, 0.92);
+        ctx.fillStyle = '#8a5a3a'; ctx.fillRect(x + 0.1, y + 0.1, 0.8, 0.8);
+        ctx.fillStyle = '#c4604c'; ctx.fillRect(x + 0.12, y + 0.12, 0.76, 0.76);
+        ctx.fillStyle = '#4f86a8'; ctx.beginPath(); ctx.arc(x + 0.7, y + 0.7, 0.14, 0, 7); ctx.fill();
+        ctx.fillStyle = '#e8d39a'; ctx.fillRect(x + 0.16, y + 0.6, 0.26, 0.24);
       } else if (kind === 6) {
         // meadow: taller, darker grass with wildflowers
         ctx.fillStyle = 'rgba(70,110,50,0.35)'; ctx.fillRect(x + 0.05, y + 0.05, 0.9, 0.9);
@@ -2429,8 +2452,8 @@ function drawLotDecor() {
   // small upright things: shrubs, a bench and a young tree on the squares
   for (const [x, y, h] of empty) {
     let kind = lotKind(h);
-    if ((kind === 2 || kind === 5) && !pathKind.has(x + y * GRID)) kind = mapInfo().farm ? 0 : 9;
-    if ((kind === 4 || kind === 8) && !nextToBuilding(x, y)) kind = mapInfo().farm ? 1 : 11;
+    if ((kind === 2 || kind === 5) && !pathKind.has(x + y * GRID)) kind = mapInfo().farm ? 0 : 3;
+    if ((kind === 4 || kind === 8) && !nextToBuilding(x, y)) kind = mapInfo().farm ? 1 : 12;
     if (kind === 0 || kind === 1 || kind === 2) {
       const n = 2 + (h >> 3) % 3;
       for (let k = 0; k < n; k++) {
@@ -2443,6 +2466,18 @@ function drawLotDecor() {
       ctx.fillStyle = '#7a5235'; ctx.fillRect(p.x - 4, p.y - 3, 8, 1.6); ctx.fillRect(p.x - 4, p.y - 6, 8, 1.2);
       ctx.fillRect(p.x - 3.5, p.y - 1.4, 1, 1.6); ctx.fillRect(p.x + 2.5, p.y - 1.4, 1, 1.6);
       shrub(x + 0.68, y + 0.35, 4.2, h, true);
+      const bn = toScreen(x + 0.2, y + 0.25); ctx.fillStyle = '#2f6b4a'; ctx.fillRect(bn.x - 1, bn.y - 3, 2, 3); ctx.fillStyle = '#244f38'; ctx.fillRect(bn.x - 1.1, bn.y - 3.3, 2.2, 0.5);
+      const lp = toScreen(x + 0.85, y + 0.85); ctx.strokeStyle = '#2f3237'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(lp.x, lp.y); ctx.lineTo(lp.x, lp.y - 12); ctx.stroke(); ctx.fillStyle = '#f4f2ec'; ctx.beginPath(); ctx.arc(lp.x, lp.y - 12.5, 1.2, 0, 7); ctx.fill();
+    } else if (kind === 8) {
+      const br = toScreen(x + 0.7, y + 0.75); ctx.strokeStyle = '#7a7d84'; ctx.lineWidth = 0.4; for (let k = 0; k < 4; k++) { ctx.beginPath(); ctx.arc(br.x - 4 + k * 2.4, br.y - 1.2 + k * 1.2, 1.1, Math.PI, 0); ctx.stroke(); }
+      shrub(x + 0.09, y + 0.5, 2.2, h + 2); shrub(x + 0.5, y + 0.09, 2.2, h + 4);
+    } else if (kind === 12) {
+      // swing frame, a slide with a ladder, a spring rider; a bench for the parents
+      const sw = toScreen(x + 0.3, y + 0.3); ctx.strokeStyle = '#2e5a8a'; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.moveTo(sw.x - 6, sw.y + 1); ctx.lineTo(sw.x - 4, sw.y - 9); ctx.lineTo(sw.x + 4, sw.y - 13); ctx.lineTo(sw.x + 6, sw.y - 3); ctx.stroke();
+      ctx.strokeStyle = '#3a3d42'; ctx.lineWidth = 0.25; ctx.beginPath(); ctx.moveTo(sw.x - 1.5, sw.y - 10.4); ctx.lineTo(sw.x - 1.5, sw.y - 4); ctx.moveTo(sw.x + 1.5, sw.y - 11.8); ctx.lineTo(sw.x + 1.5, sw.y - 5); ctx.stroke(); ctx.fillStyle = '#d98b2a'; ctx.fillRect(sw.x - 2.2, sw.y - 4.6, 4.4, 0.8);
+      const sl = toScreen(x + 0.7, y + 0.35); box(sl.x - 3, sl.y, 0.06, 0, 8, '#e0b13a'); ctx.fillStyle = '#c94a3c'; ctx.beginPath(); ctx.moveTo(sl.x - 1, sl.y - 8); ctx.lineTo(sl.x + 6, sl.y - 1); ctx.lineTo(sl.x + 7.5, sl.y - 1.8); ctx.lineTo(sl.x + 0.5, sl.y - 9); ctx.closePath(); ctx.fill();
+      const sr = toScreen(x + 0.5, y + 0.75); ctx.strokeStyle = '#55585e'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(sr.x, sr.y); ctx.lineTo(sr.x, sr.y - 2); ctx.stroke(); ctx.fillStyle = '#3d9a5a'; ctx.beginPath(); ctx.ellipse(sr.x, sr.y - 3, 2, 1.3, 0, 0, 7); ctx.fill();
+      shrub(x + 0.88, y + 0.12, 3, h + 5, true);
     } else if (kind === 3 && !lod) {
       shrub(x + 0.2, y + 0.2, 2.2, h); shrub(x + 0.8, y + 0.8, 2.2, h + 1);
     } else if (kind === 9 || kind === 11) {
