@@ -1814,7 +1814,7 @@ export function draw(dt) {
   drawHover();
   drawWeather(dt, night);
   stepDust(Math.min(0.1, dt)); drawDust();
-  if (photo.on) postFX(night);
+  postFX(night);
 
   if (night > 0.02) {
     // dim the world, then paint lights on top so they glow
@@ -6446,21 +6446,24 @@ function grain() {
   g.putImageData(d, 0, 0);
   return (grainPat = ctx.createPattern(c, 'repeat'));
 }
+// The grade and vignette are two page layers over the canvas instead of canvas drawing: a full-screen soft-light
+// fill and a radial gradient every frame made the browser re-composite the whole canvas (about 40% of a laptop frame).
+// The compositor blends the layers for free.
+let fxEls = null, fxKey = '';
 function postFX(night) {
-  const w = cv.width, h = cv.height;
-  // vignette centres on the middle of the board
+  if (!fxEls) {
+    const mk = (css) => { const d = document.createElement('div'); d.setAttribute('aria-hidden', 'true'); d.style.cssText = 'position:absolute;pointer-events:none;' + css; cv.parentElement.appendChild(d); return d; };
+    fxEls = [mk('mix-blend-mode:soft-light;'), mk('')];
+  }
   const mid = toScreen(GRID / 2, GRID / 2).y;
-  const fy = Math.max(0.2, Math.min(0.8, (H / 2 + (mid + cam.y) * cam.z) / H)) || 0.5;   // || 0.5: H is 0 while the page is still laying out
-  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
-  // warm, slightly contrasty grade (soft-light), like a sunny photo of a scale model
-  ctx.globalCompositeOperation = 'soft-light';
-  ctx.fillStyle = night > 0.5 ? 'rgba(90,110,190,0.25)' : 'rgba(255,196,130,0.22)'; ctx.fillRect(0, 0, w, h);
-  ctx.globalCompositeOperation = 'source-over';
-  // lens vignette
-  const v = ctx.createRadialGradient(w / 2, h * fy, Math.min(w, h) * 0.35, w / 2, h * fy, Math.max(w, h) * 0.8);
-  v.addColorStop(0, 'rgba(20,14,8,0)'); v.addColorStop(1, 'rgba(20,14,8,0.42)');
-  ctx.fillStyle = v; ctx.fillRect(0, 0, w, h);
-  ctx.restore();
+  const fy = Math.round((Math.max(0.2, Math.min(0.8, (H / 2 + (mid + cam.y) * cam.z) / H)) || 0.5) * 50) / 50;
+  const key = (night > 0.5 ? 'n' : 'd') + fy + ',' + cv.offsetLeft + ',' + cv.offsetTop + ',' + cv.clientWidth + 'x' + cv.clientHeight + (photo.on ? 1 : 0);
+  if (key === fxKey) return;
+  fxKey = key;
+  const box = 'left:' + cv.offsetLeft + 'px;top:' + cv.offsetTop + 'px;width:' + cv.clientWidth + 'px;height:' + cv.clientHeight + 'px;';
+  fxEls[0].style.cssText = 'position:absolute;pointer-events:none;mix-blend-mode:soft-light;' + box + 'background:' + (night > 0.5 ? 'rgba(90,110,190,0.25)' : 'rgba(255,196,130,0.22)');
+  fxEls[1].style.cssText = 'position:absolute;pointer-events:none;' + box + 'background:radial-gradient(farthest-corner at 50% ' + fy * 100 + '%, rgba(20,14,8,0) 35%, rgba(20,14,8,0.42) 100%)';
+  for (const e of fxEls) e.style.display = photo.on ? '' : 'none';
 }
 
 // =====================================================================================================
