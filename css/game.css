@@ -60,7 +60,7 @@ body.photo:not(.lite) #city { filter: contrast(1.07) saturate(1.12); }
 .clock { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .time { background: var(--ink); color: #fff; border-radius: 10px; padding: 5px 10px; font-size: 14px; }
 .speed { display: flex; border: 2px solid var(--ink); border-radius: 10px; overflow: hidden; }
-.speed button { border: 0; background: #fff; padding: 4px 8px; font-size: 14px; }
+.speed button { border: 0; background: #fff; padding: 4px 8px; font-size: 14px; min-width: 28px; } /* emoji glyphs differ per OS: keep every speed button 24px+ wide */
 .speed button + button { border-left: 2px solid var(--ink); }
 .speed button.on { background: var(--yellow); }
 .icon-btn { border: 2px solid var(--ink); background: #fff; border-radius: 10px; padding: 3px 9px; font-size: 16px; }
