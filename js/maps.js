@@ -22,12 +22,13 @@ export const MAPS = {
     // between the pontoon at Steenplein by Het Steen (the Ponton Van Dijck) and the Sint-Anna pontoon on Linkeroever.
     // DeWaterbus comes down from the port (Lillo, Liefkenshoek), calls at Sint-Anna and Steenplein and sails on south
     // towards Kruibeke and Hemiksem, off the board at both ends. at = berth, hd = heading at the berth (n/e/s/w),
+    // The two berths at a pontoon lie far enough apart for one ferry to come, go and swing round past the other.
     // quay = the side of the boat the pontoon is on; plain [x, y] points are waypoints in the channel.
-    docks: [{ name: 'Steenplein', x: [5.77, 6.0], y: [5.76, 7.74] }, { name: 'Sint-Anna', x: [1.8, 2.03], y: [8.28, 10.2] }],
+    docks: [{ name: 'Steenplein', x: [5.77, 6.0], y: [5.52, 7.98] }, { name: 'Sint-Anna', x: [1.8, 2.03], y: [8.04, 10.5] }],
     ferries: [
-      { kind: 'veer', route: [{ at: [5.65, 6.24], hd: 's', quay: 'e', stop: 'Steenplein' }, { at: [2.15, 9.72], hd: 's', quay: 'w', stop: 'Sint-Anna' }] },
-      { kind: 'waterbus', route: [{ at: [4.5, -0.8], hd: 'n', off: true }, [4.32, 3.6], [4.08, 7.56], { at: [2.15, 8.76], hd: 'n', quay: 'w', stop: 'Sint-Anna' },
-        { at: [5.65, 7.32], hd: 's', quay: 'e', stop: 'Steenplein' }, [3.6, 14.4], { at: [3.48, 24.8], hd: 's', off: true }] },
+      { kind: 'veer', route: [{ at: [5.65, 5.86], hd: 's', quay: 'e', stop: 'Steenplein' }, { at: [2.15, 10.14], hd: 's', quay: 'w', stop: 'Sint-Anna' }] },
+      { kind: 'waterbus', route: [{ at: [4.5, -0.8], hd: 'n', off: true }, [4.32, 3.6], [4.08, 7.56], { at: [2.15, 8.38], hd: 'n', quay: 'w', stop: 'Sint-Anna' },
+        { at: [5.65, 7.6], hd: 's', quay: 'e', stop: 'Steenplein' }, [3.6, 14.4], { at: [3.48, 24.8], hd: 's', off: true }] },
     ],
     marina: [13, 1, 16, 3],
     props: [['crane', 17, 3], ['crane', 20, 3], ['crane', 22, 1], ['containers', 18, 3], ['containers', 21, 3], ['containers', 19, 4],

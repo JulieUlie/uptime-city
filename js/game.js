@@ -1,6 +1,6 @@
 // Game state + simulation. No DOM or canvas code in here.
 import { MAPS, buildTerrain, T_LOT, T_ROAD, T_WATER, T_PARK, T_BRIDGE, landmarksOf, flatsOf, propsOf } from './maps.js';
-import {
+import { CITY_PLACES,
   GRID, RESOURCES, RAW, RECIPES, BUILDINGS, INTEGRATIONS,
   TRIGGERS, ACTIONS, RULE_COMPUTE, BASE_COMPUTE, INCIDENTS, CUR, DISASTERS, REPAIR_COST, CLEAN_COST, TAX,
 } from './config.js';
@@ -33,6 +33,41 @@ export function buildLimit(type) {
 // smooth 2D value noise in 0..1 (seeded by the map), used to group buildings into districts
 let zoneSeed = 1;
 function lattice(ix, iy) { let h = (ix * 374761393 + iy * 668265263 + zoneSeed * 2147483647) | 0; h = (h ^ (h >>> 13)) * 1274126177; return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
+// Everyday places (shops, restaurants, gyms, schools, playgrounds...) take over some of the existing houses along
+// the streets. Same city, same places: the choice only depends on the map. Every kind comes once before any returns.
+function placeCityPlaces(s, lot, road) {
+  const homes = new Set(['rowhouse', 'apt', 'office', 'villa', 'industry']), mapId = s.map;
+  const c = MAPS[mapId].center || [12, 12], k = GRID / 24, taken = [], spots = [];
+  const mix = (n) => { n = Math.imul(n ^ (n >>> 15), 0x2c1b3c6d); n = Math.imul(n ^ (n >>> 12), 0x297a2d39); return (n ^ (n >>> 15)) >>> 0; };
+  const salt = [...mapId].reduce((a, ch) => a * 31 + ch.charCodeAt(0), 11) >>> 0;
+  let houses = 0;
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    const t = s.tiles[x + y * GRID]; if (!t || !homes.has(t.type)) continue; houses++;
+    if (!(road(x + 1, y) || road(x - 1, y) || road(x, y + 1) || road(x, y - 1))) continue;
+    spots.push({ x, y, r: mix(x * 73 + y * 1999 + salt), d: Math.hypot(x - (c[0] + 0.5) * k, y - (c[1] + 0.5) * k) / (13 * k) });
+  }
+  spots.sort((a, b) => a.r - b.r);
+  const clear = (x, y, gap) => taken.every(([a, b]) => Math.max(Math.abs(a - x), Math.abs(b - y)) >= gap);
+  const max = Math.floor(houses * 0.22); let n = 0;
+  // the big ones first: two by two lots of houses or open ground
+  for (const type of CITY_PLACES.big) {
+    const at = spots.find(({ x, y }) => [[0, 0], [1, 0], [0, 1], [1, 1]].every(([i, j]) => { const t = s.tiles[x + i + (y + j) * GRID]; return lot(x + i, y + j) && (!t || homes.has(t.type)); }) && clear(x, y, 5));
+    if (!at || n + 4 > max) continue;
+    const o = at.x + at.y * GRID; s.tiles[o] = { type, id: s.nextId++, born: 0, incident: null, size: 2 };
+    for (const [i, j] of [[1, 0], [0, 1], [1, 1]]) s.tiles[o + i + j * GRID] = { part: o };
+    taken.push([at.x, at.y], [at.x + 1, at.y + 1]); n += 4;
+  }
+  const pools = { old: [...CITY_PLACES.old], mix: [...CITY_PLACES.mix], out: [...CITY_PLACES.out] };
+  for (const p in pools) pools[p].sort((a, b) => mix(salt + a.length * 7 + a.charCodeAt(3) * 131 + a.charCodeAt(4)) - mix(salt + b.length * 7 + b.charCodeAt(3) * 131 + b.charCodeAt(4)));
+  const next = { old: 0, mix: 0, out: 0 };
+  for (const gap of [3, 2]) for (const { x, y, r, d } of spots) {
+    if (n >= max) return;
+    const t = s.tiles[x + y * GRID]; if (!t || !homes.has(t.type) || !clear(x, y, gap)) continue;
+    let zone = d < 0.42 ? (r % 4 ? 'old' : 'mix') : d < 0.8 ? 'mix' : r % 3 ? 'out' : 'mix';
+    if (next[zone] >= pools[zone].length) zone = ['old', 'mix', 'out'].sort((a, b) => next[a] / pools[a].length - next[b] / pools[b].length)[0];
+    t.type = pools[zone][next[zone]++ % pools[zone].length]; taken.push([x, y]); n++;
+  }
+}
 function zoneNoise(x, y) {
   const ix = Math.floor(x), iy = Math.floor(y), fx = x - ix, fy = y - iy;
   const sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
@@ -152,6 +187,7 @@ function newState(mapId) {
       }
     }
   }
+  if (!MAPS[mapId].farm) placeCityPlaces(s, lot, road);
   // a square is always framed by buildings: give every plaza at least two neighbouring houses
   const isBld = (x, y) => { const t = x >= 0 && y >= 0 && x < GRID && y < GRID && s.tiles[x + y * GRID]; return !!t && t.type !== 'p_plaza'; };
   s.tiles.forEach((t, i) => {

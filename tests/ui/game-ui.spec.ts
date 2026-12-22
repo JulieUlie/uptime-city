@@ -361,8 +361,38 @@ test.describe('Water, traffic and camera (v17)', () => {
     expect(worst).toBe(0);
   });
 
+  // Regression test: a ferry that waits for the other must never wait for ever (each needed the other's berth).
+  test('every ferry in Antwerpen keeps sailing from stage to stage', async ({ city: page }) => {
+    await render(page);
+    await page.getByRole('button', { name: 'Super fast' }).click();
+    const legs = () => page.evaluate(async () => { const R: any = await import('/js/render.js'); return R.sim.water().ferries.map((f: any) => f.leg); });
+    const start = await legs();
+    expect(start.length).toBe(2);
+    const moved = start.map(() => false);
+    await expect.poll(async () => { (await legs()).forEach((l: number, i: number) => { if (l !== start[i]) moved[i] = true; }); return moved; }, { timeout: 40_000 }).toEqual([true, true]);
+  });
+
   // Regression test: until v17 the pedals' angle was time x speed, so it raced whenever a cyclist sped up or
   // braked (and turned backwards). Now it is integrated per frame: it only moves on, at a rider's cadence.
+  test('houses drawn by day light their windows after dark', async ({ city: page }) => {
+    // count warm lamplight pixels in the same view, first by day and then at 23:00 (the pictures of the houses are cached)
+    const { day, night } = await page.evaluate(async () => {
+      const R = await import('/js/render.js'), G = await import('/js/game.js');
+      const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+      const warm = () => {
+        const c = document.querySelector('canvas') as HTMLCanvasElement, d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
+        let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 235 && d[i + 1] > 170 && d[i + 2] > 80 && d[i + 2] < 180) n++;
+        return n / (d.length / 4);
+      };
+      R.sim.speed = 0; G.S.hour = 12; R.cancelFit();
+      const q = R.toScreen(16, 20); R.cam.x = -q.x; R.cam.y = -q.y; R.cam.z = 1.6;
+      await wait(3000); const day = warm();
+      G.S.hour = 23; await wait(4000);
+      return { day, night: warm() };
+    });
+    expect(night).toBeGreaterThan(0.012);
+  });
+
   test('cyclists pedal at a steady, realistic cadence', async ({ city: page }) => {
     await render(page);
     const steps = await page.evaluate(async () => {

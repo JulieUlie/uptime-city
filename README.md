@@ -45,7 +45,7 @@ Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game 
 - `tests/logic/`: the simulation in `js/game.js`, driven directly: new cities in all four maps, placing and demolishing (with every refusal), power, the market, loans, the clock and autosave, crafting, disasters, saving and loading (also old or damaged saves).
 - `tests/ui/`: the first-visit menu and city picker, the HUD and live weather (also offline), time and pause, the build list, tools, panels, keyboard shortcuts, saving across a reload, and axe scans.
 
-85 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below, and the 7 added in v18 guard the zoom buttons and the HUD on laptop screens. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
+93 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below, and the 7 added in v18 guard the zoom buttons and the HUD on laptop screens. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
 
 ## Friedensdaal, the Amish valley
 
@@ -56,13 +56,22 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **Land:** patchwork fields (corn, wheat shocks, hay, tobacco, ploughed land, pasture with cows) behind rail fences, red covered bridges over the creek, farmhouses with a Grossdaadi Haus, bank barns with silos, no street lights.
 - **Buildings:** what you build is drawn as its farm counterpart (a lantern post for the 5G Lamppost, a sawmill, a dairy, silos, an auction barn, a water mill) and the resources become wheat, wood, milk, flour, butter, quilts and buggies.
 
+## What's new in v19 (22 Dec 2026): a city worth zooming in on
+
+- **54 everyday places:** new cities open with fast food (burger diner, pizzeria, kebab, noodles, tacos, ice cream, coffee, chicken, doughnuts, hot dogs, falafel), delis and food shops, restaurants (from a brasserie to a rooftop terrace), gyms, places to play (playground, courts, skate park, pool, dog park, picnic lawn, stage, minigolf, football ground) and public buildings (school, fire station, post office, town hall, supermarket, hotel, cinema, theatre, museum and more). All names are made up. They take the place of some existing houses along the streets, the same ones every time, 34 to 43 kinds per city; Friedensdaal keeps its farms. A saved city keeps the buildings it had.
+- **Every building remodelled:** brick, stone, timber, corrugated steel and concrete patterns, roof tiles and slates with ridge and gutter, gravel, felt and green roofs, dormers, chimneys, shutters, lintels, cornices, front doors and glazed shopfronts.
+- **Landmarks:** turned domes, bulbs and spires, real arches, a detailed cathedral clock with Roman numerals that is lit at night, and quieter gardens, lots and water.
+- **Lights after dark:** houses first drawn by day now light their windows at night.
+- **Ferries:** the Sint-Annaveer and DeWaterbus have berths of their own and take turns, so vessels no longer touch or wait for each other forever.
+- 93 tests (8 new: every ferry keeps sailing, windows light up after dark, and the everyday places in each city).
+
 ## What's new in v18 (22 Dec 2026): controls that stay out of the way
 
 - **Zoom buttons out of the way:** the + and − buttons now sit at the bottom right, just above the city log, and step aside when the log opens. At mid-height on the right edge they covered the Automate and Disasters tabs on 1280×720 and 1366×768 laptops, the open side panel (its Free compute number and Deploy buttons) on every screen, and stayed clickable on top of the Mayor's office.
 - **All six numbers in view:** as the city grows (€45,000, 2,345 residents, Day 45) Jobs no longer slides out of the HUD on a laptop. When the numbers do not fit, the extras give way one step at a time: the labels, the title, the weather text, the camera buttons, tighter chips, and in a narrow window the numbers get a row of their own.
 - **Clearer icons:** zoom in, zoom out and fit-to-screen are drawn icons with the same stroke, instead of characters that fell back to other fonts (fit showed as a tiny +, and − as a thin dash).
 - 85 tests (7 new: on 1280×720, 1366×768 and Full HD at 125% the zoom buttons cover no tab, panel or log and stay under the menu, and all six numbers stay in view as the city grows, in Friedensdaal too).
-- **Known issues:** in Antwerpen the Sint-Annaveer and DeWaterbus can still touch at the Steenplein and Sint-Anna pontoons, because their berths lie too close together. The "no two vessels ever overlap" test therefore fails in about one run in three, and the cyclist cadence test in about one in six. Both were already there in v17.
+- **Known issues:** in Antwerpen the Sint-Annaveer and DeWaterbus can still touch at the Steenplein and Sint-Anna pontoons, because their berths lie too close together. The "no two vessels ever overlap" test therefore failed in about one run in three (fixed in v19). The cyclist cadence test fails in about one in six, as it already did in v17.
 
 ## What's new in v17 (16 Dec 2026): lighter, livelier, more detailed
 

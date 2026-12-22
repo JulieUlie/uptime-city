@@ -213,3 +213,31 @@ test.describe('Saving', () => {
     expect(r).toBe(21);
   });
 });
+
+test.describe('Everyday places in the city', () => {
+  for (const city of ['antwerpen', 'brussel', 'gent', 'oasis']) {
+    test(`${city} opens with everyday places: at least 30 kinds, with a school, a supermarket and a football ground`, async ({ game }) => {
+      const r = await game(`
+        G.newGame('${city}'); const read = () => G.S.tiles.map((t, i) => t?.type?.startsWith('c_') ? i + t.type : null).filter(Boolean);
+        const places = read(), kinds = new Set(G.S.tiles.filter((t) => t?.type?.startsWith('c_')).map((t) => t.type));
+        const big = ['c_school', 'c_supermarket', 'c_pitch'].map((k) => { const o = G.S.tiles.findIndex((t) => t?.type === k); return [1, N, N + 1].filter((d) => G.S.tiles[o + d]?.part === o).length; });
+        const known = [...kinds].every((k) => cfg.BUILDINGS[k]?.base);
+        G.newGame('${city}'); return { kinds: kinds.size, big, known, same: read().join() === places.join() };`);
+      expect(r.kinds).toBeGreaterThanOrEqual(30);
+      expect(r.big).toEqual([3, 3, 3]);
+      expect(r.known).toBe(true);
+      expect(r.same).toBe(true);
+    });
+  }
+
+  test('Friedensdaal keeps its farms: no everyday city places there', async ({ game }) => {
+    expect(await game(`G.newGame('amish'); return G.S.tiles.filter((t) => t?.type?.startsWith('c_')).length;`)).toBe(0);
+  });
+
+  test('demolishing a two by two place frees all four lots', async ({ game }) => {
+    const r = await game(`
+      G.newGame('gent'); G.S.cash = 5000; const o = G.S.tiles.findIndex((t) => t?.type === 'c_school'), err = G.bulldoze(o % N, Math.floor(o / N));
+      return { err, left: [0, 1, N, N + 1].filter((d) => G.S.tiles[o + d]).length };`);
+    expect(r).toEqual({ err: null, left: 0 });
+  });
+});
