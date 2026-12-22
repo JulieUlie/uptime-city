@@ -70,6 +70,26 @@ export function renderHud() {
   $('#s-jobs').textContent = `${D.workers}/${D.jobs}`;
   $('#s-time').textContent = `Day ${S.day} · ${String(S.hour).padStart(2, '0')}:00`;
   $('#s-sun').textContent = S.hour >= 7 && S.hour < 20 ? '☀️' : '🌙';
+  // measured after Friedensdaal's translation (a MutationObserver, so also a microtask) has turned "Day" into "Daag"
+  queueMicrotask(fitHud);
+}
+
+// HUD squeeze: when the six numbers do not fit on one row, the extras give way one step at a time (see game.css).
+// Only measured when the screen width or the length of the HUD text changes, so not on every tick.
+const SQUEEZE = ['sq1', 'sq2', 'sq3', 'sq4', 'sq5', 'sq6'];
+let squeezeKey = '';
+export function fitHud(force = false) {
+  const hud = $('.hud'), stats = $('.stats');
+  if (!hud || !stats) return;
+  const key = innerWidth + '|' + hud.textContent.length;
+  if (!force && key === squeezeKey) return;
+  squeezeKey = key;
+  hud.classList.remove(...SQUEEZE);
+  if (innerWidth <= 900) return; // phones and small tablets: the stats get a row of their own
+  for (const c of SQUEEZE) {
+    if (stats.scrollWidth <= stats.clientWidth + 1) break;
+    hud.classList.add(c);
+  }
 }
 
 // ---------- console ----------

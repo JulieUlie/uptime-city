@@ -65,6 +65,10 @@ body.photo:not(.lite) #city { filter: contrast(1.07) saturate(1.12); }
 .speed button.on { background: var(--yellow); }
 .icon-btn { border: 2px solid var(--ink); background: #fff; border-radius: 10px; padding: 3px 9px; font-size: 16px; }
 .icon-btn.on { background: var(--yellow); }
+/* drawn icons (fit, zoom): the same stroke weight everywhere; the ⌖ ＋ － characters fell back to other fonts and
+   came out as a tiny "+" next to a thin dash */
+.icon-btn svg { width: 18px; height: 18px; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+#btn-fit { min-height: 33px; } /* as tall as its emoji neighbours (emoji lines run taller) */
 .icon-btn.small { padding: 0 6px; font-size: 13px; min-width: 24px; min-height: 24px; } /* WCAG 2.2 target size */
 /* icon buttons and chips feel like the other board-game buttons: a small ink shadow, a lift under the
    pointer, pressed flat when clicked or switched on */
@@ -275,6 +279,24 @@ body.photo:not(.lite) #city { filter: contrast(1.07) saturate(1.12); }
   #btn-photo, #btn-fit, #btn-follow, #btn-zoom-in, #btn-zoom-out { display: none; } /* still on the P, F and C keys; tap someone in the street to follow them */
   .clock { gap: 6px; }
 }
+/* HUD squeeze (fitHud in ui.js): the fixed steps above are tuned for a new city, but the numbers grow (€45,000,
+   2,345 residents, Day 45) and the weather text varies, so on a 1280 or 1366 px laptop "Jobs" scrolled out of view
+   again. When the six numbers do not fit, the extras give way one step at a time until they do: the labels, the
+   title, the weather text, the camera buttons (still on the P, F and C keys), tighter chips, and last (a window of
+   about 900–1000 px) the six numbers take a row of their own, as on a phone. */
+.hud.sq1 .stat small, .hud.sq1 .weather small { display: none; }
+.hud.sq1 .stat { min-width: 0; }
+.hud.sq1 { gap: 10px; }
+.hud.sq2 .brand div { display: none; }
+.hud.sq3 .weather div { display: none; }
+.hud.sq4 #btn-photo, .hud.sq4 #btn-fit, .hud.sq4 #btn-follow { display: none; }
+.hud.sq5 .stats { gap: 6px; }
+.hud.sq5 .stat { gap: 4px; padding: 3px 8px 3px 5px; }
+.hud.sq5 .stat i { font-size: 17px; }
+.hud.sq5 .stat b { font-size: 15px; }
+.hud.sq6 { flex-wrap: wrap; row-gap: 6px; }
+.hud.sq6 .clock { margin-left: auto; }
+.hud.sq6 .stats { order: 3; flex: 1 1 100%; }
 
 /* ---------- small screens ---------- */
 @media (max-width: 900px) {
@@ -399,7 +421,13 @@ body.desert b, body.desert h2, body.desert .tabs button, body.desert .btn, body.
 .follow-badge .chip { min-height: 32px; }
 @media (max-width: 900px) { .follow-badge { bottom: 170px; max-width: calc(100vw - 24px); flex-wrap: wrap; justify-content: center; } .follow-badge .chip { min-height: 44px; } }
 
-/* zoom buttons on the right edge: TV remotes have no scroll wheel (pick with the arrows, press OK) */
-.zoom-side { position: fixed; right: 12px; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; gap: 10px; z-index: 20; }
-.zoom-side .icon-btn { width: 56px; height: 56px; font-size: 28px; font-weight: 700; padding: 0; box-shadow: 0 3px 0 var(--ink); }
+/* zoom buttons bottom right, just above the city log, as on a map (TV remotes have no scroll wheel: pick with the
+   arrows, press OK). At mid-height on the right edge they covered the tab rail on 1280×720 and 1366×768 laptops and
+   the open side panel on every screen, and on the dialog's layer they stayed clickable over the Mayor's office. */
+.zoom-side { position: fixed; right: 12px; bottom: 60px; display: flex; flex-direction: column; gap: 10px; z-index: 5; }
+/* the city log is open: stand beside it (300 px wide with the panel shut, 360 px with it open) */
+.console:not(.collapsed) ~ .zoom-side { right: 322px; bottom: 10px; }
+#panel:not(.closed) ~ .console:not(.collapsed) ~ .zoom-side { right: 382px; }
+.zoom-side .icon-btn { width: 56px; height: 56px; padding: 0; box-shadow: 0 3px 0 var(--ink); }
+.zoom-side .icon-btn svg { width: 26px; height: 26px; stroke-width: 2.4; }
 .zoom-side .icon-btn:focus-visible { outline: 4px solid #f2c94c; outline-offset: 2px; }

@@ -413,3 +413,77 @@ test.describe('Water, traffic and camera (v17)', () => {
     expect(z).toBeLessThanOrEqual(6);
   });
 });
+
+// Regression tests (v18, 21 Dec 2026): the zoom buttons sat at mid-height on the right edge, over the tab rail on a
+// 1280×720 or 1366×768 laptop, over the open side panel on every screen, and on the dialog's layer above the Mayor's
+// office; and once the numbers grew, "Jobs" scrolled out of the HUD on a 1280 or 1366 px laptop.
+test.describe('HUD and zoom buttons on laptop screens (v18)', () => {
+  for (const [width, height] of [[1280, 720], [1366, 641], [1536, 737]]) {
+    test.describe(`${width}×${height}`, () => {
+      test.use({ viewport: { width, height } });
+
+      test('the zoom buttons cover no tab, panel or log, and stay under the menu', async ({ city: page }) => {
+        const covered = () => page.evaluate(() => {
+          const hit = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+          const zoom = ['#btn-zoom-in', '#btn-zoom-out'].map(s => document.querySelector(s)!.getBoundingClientRect());
+          return Array.from(document.querySelectorAll('#tabs button, #panel:not(.closed), #console, .hud, .build'))
+            .filter(e => zoom.some(z => hit(z, e.getBoundingClientRect())))
+            .map(e => e.id || e.className || e.textContent!.trim());
+        });
+        await expect(page.getByRole('button', { name: 'Zoom in' })).toBeVisible();
+        expect(await covered(), 'panel shut, log shut').toEqual([]);
+
+        await page.locator('#tabs [data-tab="market"]').click();
+        await expect(page.locator('#panel')).not.toHaveClass(/closed/);
+        expect(await covered(), 'panel open').toEqual([]);
+
+        await page.getByRole('button', { name: 'Show the city log' }).click();
+        await expect(page.locator('#console')).not.toHaveClass(/collapsed/);
+        expect(await covered(), 'panel and log open').toEqual([]);
+
+        await page.locator('#panel-close').click();
+        await expect(page.locator('#panel')).toHaveClass(/closed/);
+        expect(await covered(), 'log open').toEqual([]);
+
+        // with the Mayor's office open its backdrop is on top: a click there cannot reach the zoom button
+        await page.getByRole('button', { name: 'Menu' }).click();
+        await expect(menu(page)).toBeVisible();
+        const box = (await page.locator('#btn-zoom-in').boundingBox())!;
+        const reachable = await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('#btn-zoom-in'),
+          [box.x + box.width / 2, box.y + box.height / 2]);
+        expect(reachable).toBe(false);
+      });
+
+      test('all six numbers stay in view as the city grows', async ({ city: page }) => {
+        // fills the HUD with a young and a big city's numbers and reports any stat that is not fully in view
+        const hidden = (values: Record<string, string>) => page.evaluate(async (values) => {
+          const UI: any = await import('/js/ui.js');
+          for (const [id, text] of Object.entries(values)) document.getElementById(id)!.textContent = text;
+          UI.fitHud();
+          const box = document.querySelector('.stats')!.getBoundingClientRect();
+          return Array.from(document.querySelectorAll('.stats .stat'))
+            .filter(s => { const r = s.getBoundingClientRect(); return r.left < box.left - 1 || r.right > box.right + 1; })
+            .map(s => s.getAttribute('title'));
+        }, values);
+        expect(await hidden({}), 'a new city').toEqual([]);
+        expect(await hidden({ 's-cash': '€45,000', 's-pop': '2,345', 's-power': '+64', 's-compute': '12/20', 's-jobs': '820/960', 's-time': 'Day 45 · 23:00' }), 'a growing city').toEqual([]);
+        expect(await hidden({ 's-cash': '€123,456', 's-pop': '12,345', 's-power': '+120', 's-compute': '24/40', 's-jobs': '1234/1500', 's-time': 'Day 123 · 23:00' }), 'a big city').toEqual([]);
+      });
+    });
+  }
+
+  // the valley's words are longer ("Daag", IM Fell English), and the HUD was measured before they were in place
+  test.describe('Friedensdaal at 1280×720', () => {
+    test.use({ viewport: { width: 1280, height: 720 } });
+
+    test('all six numbers stay in view in Friedensdaal too', async ({ city: page }) => {
+      page.on('dialog', d => d.accept());
+      await page.getByRole('button', { name: 'Menu' }).click();
+      await page.locator('#cities .city', { hasText: 'Friedensdaal' }).click();
+      await expect(page.locator('body')).toHaveClass(/amish/);
+      await expect(page.locator('#s-time')).toHaveText(/^Daag /);
+      await page.evaluate(() => document.fonts.ready);
+      await expect.poll(() => page.evaluate(() => { const s = document.querySelector('.stats')!; return s.scrollWidth - s.clientWidth; })).toBeLessThanOrEqual(1);
+    });
+  });
+});

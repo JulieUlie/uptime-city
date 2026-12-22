@@ -18,6 +18,11 @@ const setHudBottom = () => document.documentElement.style.setProperty('--hud-bot
 setHudBottom();
 if ('ResizeObserver' in window) new ResizeObserver(setHudBottom).observe(hudEl);
 else window.addEventListener('resize', setHudBottom);
+// the HUD squeeze is measured again when the width changes or a font arrives (Fredoka, and Friedensdaal's IM Fell
+// English, are wider than the fallback: measured too early, Jobs was cut off in the valley)
+window.addEventListener('resize', () => UI.fitHud(true));
+document.fonts?.ready.then(() => UI.fitHud(true));
+document.fonts?.addEventListener?.('loadingdone', () => UI.fitHud(true));
 
 if (!G.load()) G.newGame();
 applyTheme(G.S.map);   // Friedensdaal: Pennsylvania Dutch and the plain look, before anything is drawn
