@@ -39,7 +39,7 @@ python -m http.server
 
 **Screen formats (16 Dec 2026, 13 tests in `tests/formats/`):** The Mayor's office, the city with its HUD, and the market tab opens on the most used phones (Galaxy S24, iPhone SE, iPhone 15, Pixel 7, iPhone 15 Pro Max), tablets (iPad Mini, iPad upright and sideways) and desktop screens (1366×768 laptop, Full HD at 125% scaling, MacBook Air, Full HD, QHD). Screen by screen from top to bottom, each test checks that nothing scrolls sideways, no heading, button, link or form field is cut off at the edge, and on touch screens every button and field meets the WCAG 2.2 target size (24 px, or far enough from its neighbours). They found one problem, fixed on 16 Dec: the button that opens the city log was 27×22 px on a large iPhone; small icon buttons are now at least 24×24 px.
 
-GitHub Actions (`.github/workflows/tests.yml`) runs the whole suite on every push, against a local copy of the app.
+GitHub Actions (`.github/workflows/tests.yml`) runs the whole suite on every push, against a local copy of the app: the four chapters (logic, ui, formats, perf) side by side, each on a machine of its own.
 
 Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game with `wrangler dev`, like Cloudflare does). The live weather from Open-Meteo is faked in the tests.
 

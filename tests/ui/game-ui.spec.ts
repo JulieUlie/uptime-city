@@ -387,9 +387,12 @@ test.describe('Water, traffic and camera (v17)', () => {
       R.sim.speed = 0; G.S.hour = 12; R.cancelFit();
       const q = R.toScreen(16, 20); R.cam.x = -q.x; R.cam.y = -q.y; R.cam.z = 1.6;
       await wait(3000); const day = warm();
-      G.S.hour = 23; await wait(4000);
-      return { day, night: warm() };
+      // the pictures are replaced a few per frame, so a slow machine needs longer; the clock is held at 23:00 meanwhile
+      let night = 0;
+      for (let k = 0; k < 40 && night <= 0.012; k++) { G.S.hour = 23; await wait(1000); night = warm(); }
+      return { day, night };
     });
+    expect(day).toBeLessThan(0.001);
     expect(night).toBeGreaterThan(0.012);
   });
 
@@ -414,6 +417,11 @@ test.describe('Water, traffic and camera (v17)', () => {
   });
 
   test('C follows a citizen with the camera, and Stop ends it', async ({ city: page }) => {
+    // a fixed graphics level: on "Auto" a slow machine can step down in the middle of this test, which starts the
+    // traffic afresh and so ends the following by itself
+    await page.goto('/?gfx=1');
+    await ready(page);
+    await closeMenu(page);
     await render(page);
     await page.waitForTimeout(1500);
     await page.keyboard.press('c');
