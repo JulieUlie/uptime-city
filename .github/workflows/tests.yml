@@ -7,9 +7,19 @@ on:
   workflow_dispatch:
 
 jobs:
+  # Each chapter gets a machine of its own: the frame-rate tests need one that is not busy with other browsers.
   test:
+    name: ${{ matrix.chapter }}
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { chapter: logic, projects: --project=logic }
+          - { chapter: ui, projects: --project=chromium --project=mobile }
+          - { chapter: formats, projects: --project=formats }
+          - { chapter: perf, projects: --project=perf }
     env:
       WRANGLER_SEND_METRICS: "false"
     steps:
@@ -26,16 +36,15 @@ jobs:
       - name: Install Playwright's Chromium
         run: npx playwright install --with-deps chromium
 
-      - name: Playwright (logic, Chromium, mobile)
-        run: npm test
+      - name: Playwright (${{ matrix.chapter }})
+        run: npx playwright test ${{ matrix.projects }}
 
       - name: Keep the report
         if: failure()
         uses: actions/upload-artifact@v6
         with:
-          name: playwright-report
-          path: |
-            playwright-report/
-            test-results/
+          name: playwright-report-${{ matrix.chapter }}
+          # outside the checkout, see OUT in playwright.config.ts
+          path: /tmp/uptime-city-playwright/
           if-no-files-found: ignore
           retention-days: 14
