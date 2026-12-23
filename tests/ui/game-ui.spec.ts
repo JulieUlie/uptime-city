@@ -429,18 +429,20 @@ test.describe('Water, traffic and camera (v17)', () => {
     const z = () => page.evaluate(async () => (await import('/js/render.js')).cam.z);
     const z0 = await z();
     await page.getByRole('button', { name: 'Zoom in' }).click();
-    const z1 = await z(); expect(z1).toBeGreaterThan(z0);
+    // the zoom glides to its goal (v20), so wait until it has arrived
+    await expect.poll(z).toBeGreaterThan(z0 * 1.24);
+    const z1 = await z();
     await page.locator('body').focus(); await page.keyboard.press('PageDown');
-    expect(await z()).toBeLessThan(z1);
+    await expect.poll(z).toBeLessThan(z1);
   });
 
   test('the scroll wheel zooms in further than before (up to 6x)', async ({ city: page }) => {
     const box = (await page.locator('#cv, canvas').first().boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     for (let k = 0; k < 40; k++) await page.mouse.wheel(0, -100);
-    const z = await page.evaluate(async () => { const R: any = await import('/js/render.js'); return R.cam.z; });
-    expect(z).toBeGreaterThan(5);
-    expect(z).toBeLessThanOrEqual(6);
+    const z = () => page.evaluate(async () => { const R: any = await import('/js/render.js'); return R.cam.z; });
+    await expect.poll(z).toBeGreaterThan(5);
+    expect(await z()).toBeLessThanOrEqual(6);
   });
 });
 
@@ -514,6 +516,83 @@ test.describe('HUD and zoom buttons on laptop screens (v18)', () => {
       await expect(page.locator('#s-time')).toHaveText(/^Daag /);
       await page.evaluate(() => document.fonts.ready);
       await expect.poll(() => page.evaluate(() => { const s = document.querySelector('.stats')!; return s.scrollWidth - s.clientWidth; })).toBeLessThanOrEqual(1);
+    });
+  });
+});
+
+// v20 (23 Dec 2026): ambient sound with a mute button, and small life in the city
+test.describe('Sound (v20)', () => {
+  const volume = (page: Page) => page.evaluate(async () => { const R: any = await import('/js/render.js'); return R.audioBus()?.master.gain.value ?? null; });
+  const mute = (page: Page) => page.getByRole('button', { name: 'Mute all sound' });
+
+  test('nothing plays before the first click, and M and the button mute everything', async ({ city: page }) => {
+    expect(await volume(page)).toBeNull();
+    await page.mouse.click(700, 700);
+    await expect.poll(() => volume(page)).toBeGreaterThan(0.3);
+
+    await page.keyboard.press('m');
+    await expect(mute(page)).toHaveAttribute('aria-pressed', 'true');
+    await expect.poll(() => volume(page)).toBeLessThan(0.001);
+
+    await mute(page).click();
+    await expect(mute(page)).toHaveAttribute('aria-pressed', 'false');
+    await expect.poll(() => volume(page)).toBeGreaterThan(0.3);
+  });
+
+  test('stays muted after a reload', async ({ city: page }) => {
+    await page.keyboard.press('m');
+    await page.reload();
+    await ready(page);
+    await expect(mute(page)).toHaveAttribute('aria-pressed', 'true');
+    await closeMenu(page);
+    await page.mouse.click(700, 700);
+    expect(await volume(page)).toBeLessThan(0.001);
+  });
+
+  test('M typed in a text field does not mute', async ({ city: page }) => {
+    await page.evaluate(() => { const i = document.createElement('input'); i.id = 'typing'; i.style.cssText = 'position:fixed;top:0;left:0;z-index:99'; document.body.append(i); i.focus(); });
+    await page.keyboard.press('m');
+    await expect(page.locator('#typing')).toHaveValue('m');
+    await expect(mute(page)).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('the city sounds closer when zoomed in', async ({ city: page }) => {
+    const near = () => page.evaluate(async () => { const s = '/js/sound.js'; return (await import(s)).level.near; });
+    await page.mouse.click(700, 700);
+    await expect.poll(near).toBeLessThan(0.05);
+    for (let k = 0; k < 8; k++) await page.keyboard.press('+');
+    await expect.poll(near).toBeGreaterThan(0.5);
+  });
+
+  test('the mute button is in reach on a phone too @mobile', async ({ city: page }) => {
+    await expect(mute(page)).toBeInViewport();
+  });
+});
+
+test.describe('Ambient life (v20)', () => {
+  const clock = (page: Page) => page.evaluate(async () => { const R: any = await import('/js/render.js'); return R.sim.life().clock; });
+
+  test('moves with the game and stands still when it is paused', async ({ city: page }) => {
+    const a = await clock(page);
+    await expect.poll(() => clock(page)).toBeGreaterThan(a);
+    await page.getByRole('button', { name: 'Pause' }).click();
+    const b = await clock(page); await page.waitForTimeout(400);
+    expect(await clock(page)).toBe(b);
+  });
+
+  test('after zooming every picture is drawn sharp again', async ({ city: page }) => {
+    await page.keyboard.press('+'); await page.keyboard.press('+');
+    await page.waitForTimeout(600);
+    await expect.poll(() => page.evaluate(async () => { const R: any = await import('/js/render.js'); const b = R.sim.bakeStats(); return b.baked > 100 && b.soft === 0; }), { timeout: 20_000 }).toBe(true);
+  });
+
+  test.describe('with reduced motion', () => {
+    test.use({ contextOptions: { reducedMotion: 'reduce' } });
+    test('stays away, and zooming jumps instead of gliding', async ({ city: page }) => {
+      await page.waitForTimeout(500);
+      expect(await clock(page)).toBe(0);
+      const z = await page.evaluate(async () => { const R: any = await import('/js/render.js'); const a = R.cam.z; document.getElementById('btn-zoom-in')!.click(); return R.cam.z / a; });
+      expect(z).toBeCloseTo(1.25, 2);
     });
   });
 });

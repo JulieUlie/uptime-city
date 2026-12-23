@@ -69,6 +69,11 @@ body.photo:not(.lite) #city { filter: contrast(1.07) saturate(1.12); }
    came out as a tiny "+" next to a thin dash */
 .icon-btn svg { width: 18px; height: 18px; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 #btn-fit { min-height: 33px; } /* as tall as its emoji neighbours (emoji lines run taller) */
+#btn-sound svg { stroke-width: 2.1; }
+#btn-sound .spk { fill: currentColor; }
+#btn-sound .off, #btn-sound[aria-pressed="true"] .wav { display: none; }
+#btn-sound[aria-pressed="true"] .off { display: inline; }
+#btn-sound[aria-pressed="true"] { background: #f1d9d3; }
 .icon-btn.small { padding: 0 6px; font-size: 13px; min-width: 24px; min-height: 24px; } /* WCAG 2.2 target size */
 /* icon buttons and chips feel like the other board-game buttons: a small ink shadow, a lift under the
    pointer, pressed flat when clicked or switched on */
@@ -369,6 +374,9 @@ body.photo:not(.lite) #city { filter: contrast(1.07) saturate(1.12); }
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
   .toast { animation: none; }
 }
+
+/* small phones: the row with the clock is full, so mute sits at the end of the row above it */
+@media (max-width: 420px) { #btn-sound { position: absolute; top: 9px; right: 11px; } }
 
 /* mobile refinements: no double-tap zoom on the board and controls, 16px form fields, safe-area insets, larger taps */
 #city, canvas, button, .bcard, .city { touch-action: manipulation; }

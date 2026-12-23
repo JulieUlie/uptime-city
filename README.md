@@ -17,6 +17,7 @@ js/config.js      Buildings, costs and balancing
 js/ui.js          Panels and HUD
 js/tutorial.js    First-run tutorial
 js/weather.js     Weather effects
+js/sound.js       Ambient sound and mute
 js/amish.js       Friedensdaal: Pennsylvania Dutch text and the plain look
 ```
 
@@ -45,7 +46,7 @@ Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game 
 - `tests/logic/`: the simulation in `js/game.js`, driven directly: new cities in all four maps, placing and demolishing (with every refusal), power, the market, loans, the clock and autosave, crafting, disasters, saving and loading (also old or damaged saves).
 - `tests/ui/`: the first-visit menu and city picker, the HUD and live weather (also offline), time and pause, the build list, tools, panels, keyboard shortcuts, saving across a reload, and axe scans.
 
-93 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below, and the 7 added in v18 guard the zoom buttons and the HUD on laptop screens. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
+102 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below, and the 7 added in v18 guard the zoom buttons and the HUD on laptop screens; the 9 added in v20 guard the sound, the mute button and the ambient life. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
 
 ## Friedensdaal, the Amish valley
 
@@ -55,6 +56,18 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **People at work:** a quilting frolic, a barn raising, wash day, ploughing with mules, hoeing the garden, roadside pie stands, softball at the one-room school, the blacksmith at the anvil.
 - **Land:** patchwork fields (corn, wheat shocks, hay, tobacco, ploughed land, pasture with cows) behind rail fences, red covered bridges over the creek, farmhouses with a Grossdaadi Haus, bank barns with silos, no street lights.
 - **Buildings:** what you build is drawn as its farm counterpart (a lantern post for the 5G Lamppost, a sawmill, a dairy, silos, an auction barn, a water mill) and the resources become wheat, wood, milk, flour, butter, quilts and buggies.
+
+## What's new in v20 (23 Dec 2026): a city that moves and sounds
+
+- **Life in the air and on the water:** gulls over the river, pigeons over the city, crows in Friedensdaal and vultures over Nahr al-Tamr; a striped hot-air balloon that drifts across in calm, dry weather; ducks on the park ponds; sun glints by day and rain rings on the water.
+- **Evenings:** stars, a moon and now and then a shooting star behind the board, street lamps reflected in the water, fireflies in the parks.
+- **Traffic:** cars brake with their brake lights on and indicate before they turn; wheels roll with the road and stand still when the car does.
+- **Building:** a new building springs up with a ring of dust and tumbling paper confetti. Smoke, clouds, cloud shadows and fog are soft instead of flat shapes, and leaves come loose from the trees in the wind.
+- **Sound:** a quiet city hum with traffic, water, rain, birds, a tram bell and hooves in the valley. It comes closer as you zoom in and fades as you zoom out. The speaker button or **M** mutes everything, and the choice is remembered. Nothing plays before the first click, or in a hidden tab.
+- **Zoom:** wheel, keys and buttons glide, and the city opens 8% closer.
+- **Faster, same picture:** while zooming, the pictures of the last zoom are shown scaled and then replaced by sharp ones, instead of drawing the whole city live every frame. Zooming all the way in with the wheel takes about a sixth of the time it did. Dusk no longer stalls, the fields come from the picture atlas, and water strokes are drawn in batches.
+- Players who ask their device for reduced motion do not get the ambient movement or the zoom glide; the lightest graphics level leaves the ambient life out.
+- 102 tests (9 new).
 
 ## What's new in v19 (22 Dec 2026): a city worth zooming in on
 

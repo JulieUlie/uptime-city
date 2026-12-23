@@ -118,6 +118,7 @@ const WORDS = {
   'Someone else': 'Ebber anners', 'Follow someone else (C)': 'Ebber anners nooch gucke (C)', 'Stop': 'Halt', 'Stop following': 'Nimmi nooch gucke',
   'Following someone out walking': 'Mer gucke ebber nooch wu laaft', 'Following a cyclist': 'Mer gucke em Radfaahrer nooch', 'Following someone on an e-scooter': 'Mer gucke ebber nooch uffm Schtrom-Roller',
   'Following someone on a scooter': 'Mer gucke ebber nooch uffm Roller', 'Following someone on a Vespa': 'Mer gucke ebber nooch uff der Vespa', 'Following a motorcyclist': 'Mer gucke em Motorrad-Faahrer nooch',
+  'Mute all sound (M)': 'Alles schtill mache (M)', 'Mute all sound': 'Alles schtill mache',
   'Photo mode: colour grade (P)': 'Bildli-Modus: Farewe (P)', 'Photo mode': 'Bildli-Modus', 'Fit the board to the screen (F)': 'Es ganze Daal zeige (F)',
   'Fit the board to the screen': 'Es ganze Daal zeige', 'Zoom': 'Gucke', 'Zoom in': 'Neecher guck', 'Zoom out': 'Weiter weg guck', 'Zoom in (+, PgUp or Channel +)': 'Neecher guck (+)', 'Zoom out (−, PgDn or Channel −)': 'Weiter weg guck (−)', 'Menu': 'Lischt',
   'Build': 'Baue', '🧹 Demolish': '🧹 Abreisse', 'Demolish (B)': 'Abreisse (B)',

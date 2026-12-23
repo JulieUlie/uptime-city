@@ -1,7 +1,8 @@
 // Boot, game loop, input.
 import { GRID, HOUR_MS, BUILDINGS, RESOURCES, CUR } from './config.js';
 import * as G from './game.js';
-import { initRender, draw, cam, ui, screenToGrid, burst, demolish, disasterFx, unlockAudio, shootDroneAt, resetWorld, fitView, cancelFit, follow, followAt, followNext, followName, stopFollow, ZOOM_MAX, photo, togglePhoto, sim, Q, setQuality } from './render.js';
+import { initRender, draw, cam, ui, screenToGrid, burst, demolish, disasterFx, unlockAudio, shootDroneAt, resetWorld, fitView, cancelFit, follow, followAt, followNext, followName, stopFollow, ZOOM_MAX, photo, togglePhoto, sim, Q, setQuality, isMuted } from './render.js';
+import { initSound, tickSound, toggleMute, placeSound } from './sound.js';
 import { loadWeather, initWeatherBadge } from './weather.js';
 import { MAPS, MAP_ORDER } from './maps.js';
 import * as UI from './ui.js';
@@ -9,6 +10,7 @@ import { initTutorial, tickTutorial, startTutorial } from './tutorial.js';
 import { applyTheme, tr } from './amish.js';
 
 const cv = document.getElementById('city');
+let glide = null;   // where a zoom is gliding to
 let speed = 1, acc = 0, last = performance.now(), panelTimer = 0;
 
 // ---------- boot ----------
@@ -52,7 +54,7 @@ document.getElementById('s-city').textContent = MAPS[G.S.map].name;
 UI.initPanel();
 initWeatherBadge();
 loadWeather(G.S.map, MAPS[G.S.map].name);
-document.addEventListener('layout', () => fitView(true));
+document.addEventListener('layout', () => { glide = null; fitView(true); });
 UI.renderBuildList();
 UI.renderHud();
 UI.renderPanel(true);
@@ -82,7 +84,7 @@ if (firstVisit) openMenu();
 G.on((type, d) => {
   switch (type) {
     case 'log': UI.pushLog(d); break;
-    case 'built': burst(d.x, d.y, 'confetti'); UI.renderBuildList(); break;
+    case 'built': burst(d.x, d.y, 'ring'); burst(d.x, d.y, 'dust'); burst(d.x, d.y, 'confetti'); placeSound(); UI.renderBuildList(); break;
     case 'demolished': demolish(d.x, d.y, d.t); UI.renderBuildList(); break;
     case 'disaster': disasterFx(d); UI.renderBuildList(); UI.renderPanel(); UI.showInspector(null); break;
     case 'cleaned': burst(d % GRID, Math.floor(d / GRID), 'dust'); break;
@@ -110,6 +112,8 @@ function frame(now) {
     while (acc >= HOUR_MS && n < 10) { acc -= HOUR_MS; G.tickHour(); n++; }
     G.S._frac = acc / HOUR_MS;
   }
+  stepZoom(dt);
+  tickSound(dt);
   // one bad frame must never freeze the game: log it and keep the loop running
   try { draw(dt); } catch (e) { console.error('draw', e); }
   UI.animPanel(now / 1000);
@@ -139,6 +143,21 @@ const tileAt = (e) => {
 // pinch with two fingers to zoom (towards the middle of the two)
 const touches = new Map();
 let pinch0 = null;
+// wheel, keys and buttons glide to the new zoom; each step adds to where the glide is going
+const calm = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+
+const zoomGoal = () => (follow.t ? follow.z : glide ? glide.z : cam.z);
+function glideTo(z, sx, sy) {
+  z = Math.max(0.25, Math.min(ZOOM_MAX, z));
+  if (follow.t || calm?.matches) { glide = null; zoomTo(z, sx, sy); return; }
+  cancelFit(); glide = { z, sx, sy };
+}
+function stepZoom(dt) {
+  if (!glide) return;
+  if (follow.t) { glide = null; return; }
+  const { z, sx, sy } = glide, r = Math.log(z / cam.z);
+  if (Math.abs(r) < 0.004) { glide = null; zoomTo(z, sx, sy); } else zoomTo(cam.z * Math.exp(r * (1 - Math.exp(-dt * 13))), sx, sy);
+}
 function zoomTo(z, sx, sy) {
   z = Math.max(0.25, Math.min(ZOOM_MAX, z));
   if (follow.t) { follow.z = z; return; }                    // following someone: stay on them, just change the zoom
@@ -161,7 +180,7 @@ cv.addEventListener('pointercancel', (e) => { dropTouch(e); drag = null; });
 cv.addEventListener('pointermove', (e) => {
   if (touches.has(e.pointerId)) touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
   if (pinch0 && touches.size === 2) {
-    cancelFit();
+    cancelFit(); glide = null;
     const [a, b] = [...touches.values()], r = cv.getBoundingClientRect();
     zoomTo(pinch0.z * Math.hypot(a.x - b.x, a.y - b.y) / pinch0.d, (a.x + b.x) / 2 - r.left - r.width / 2, (a.y + b.y) / 2 - r.top - r.height / 2);
     return;
@@ -170,7 +189,7 @@ cv.addEventListener('pointermove', (e) => {
   if (drag) {
     const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
     if (Math.abs(dx) + Math.abs(dy) > 5) { drag.moved = true; cv.classList.add('dragging'); }
-    if (drag.moved && !drag.pinch) { cancelFit(); endFollow(); cam.x = drag.cx + dx / cam.z; cam.y = drag.cy + dy / cam.z; }
+    if (drag.moved && !drag.pinch) { cancelFit(); glide = null; endFollow(); cam.x = drag.cx + dx / cam.z; cam.y = drag.cy + dy / cam.z; }
   }
   const t = tileAt(e);
   if (t) {
@@ -215,7 +234,7 @@ cv.addEventListener('wheel', (e) => {
   cancelFit();
   // zoom towards the cursor
   const r = cv.getBoundingClientRect(), sx = e.clientX - r.left - r.width / 2, sy = e.clientY - r.top - r.height / 2;
-  zoomTo((follow.t ? follow.z : cam.z) * (e.deltaY < 0 ? 1.1 : 0.9), sx, sy);
+  glideTo(zoomGoal() * (e.deltaY < 0 ? 1.1 : 0.9), sx, sy);
 }, { passive: false });
 
 // ---------- keyboard ----------
@@ -224,11 +243,12 @@ window.addEventListener('keydown', (e) => {
   if (e.target.matches('input, select, textarea')) return;
   // browser shortcuts (Ctrl+P prints, Ctrl+F finds) are not game shortcuts
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+  if (e.key === 'm' || e.key === 'M') { if (!e.repeat) { toggleMute(); syncSound(); } return; }   // also while the Mayor's office is open
   if (e.key === 'Escape') { UI.setTool(null); UI.showInspector(null); closeMenu(); return; }
   // while the Mayor's office is open the game behind it does not react to keys
   if (!menuEl.hidden) return;
   if (e.key === ' ') { e.preventDefault(); setSpeed(speed ? 0 : 1); }
-  if (e.key === 'f') { endFollow(); fitView(true); }
+  if (e.key === 'f') { endFollow(); glide = null; fitView(true); }
   if (e.key === 'c') { if (followNext()) syncFollow(); }
   // zoom: + and −, and for TV remotes (no scroll wheel) Page Up/Down and the channel buttons (Tizen 427/428, webOS 33/34)
   if (e.key === '+' || e.key === '=' || e.key === 'PageUp' || e.key === 'ChannelUp' || e.keyCode === 427) { e.preventDefault(); zoomStep(1.2); }
@@ -260,9 +280,14 @@ document.getElementById('follow-stop').onclick = endFollow;
 setInterval(() => { if (!follow.t && !followBadge.hidden) syncFollow(); }, 500);   // they went home, or a new city
 const syncPhoto = () => { const b = document.getElementById('btn-photo'); document.body.classList.toggle('photo', photo.on); b.classList.toggle('on', photo.on); b.setAttribute('aria-pressed', photo.on); };
 syncPhoto();
+// mute: one button (and M) for every sound in the game, remembered for next time
+const soundBtn = document.getElementById('btn-sound');
+const syncSound = () => soundBtn.setAttribute('aria-pressed', isMuted());
+initSound(); syncSound();
+soundBtn.onclick = () => { unlockAudio(); toggleMute(); syncSound(); };
 document.getElementById('btn-photo').onclick = () => { togglePhoto(); syncPhoto(); };
-document.getElementById('btn-fit').onclick = () => fitView(true);
-function zoomStep(f) { zoomTo((follow.t ? follow.z : cam.z) * f, 0, 0); }
+document.getElementById('btn-fit').onclick = () => { glide = null; fitView(true); };
+function zoomStep(f) { glideTo(zoomGoal() * f, 0, 0); }
 document.getElementById('btn-zoom-in').onclick = () => zoomStep(1.25);
 document.getElementById('btn-zoom-out').onclick = () => zoomStep(1 / 1.25);
 document.getElementById('btn-menu').onclick = openMenu;

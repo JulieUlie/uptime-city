@@ -12,7 +12,7 @@ const TALL = 1.4;
 // level of detail: when zoomed out, skip details nobody can see anyway
 let lod = false;
 let cv, ctx, W = 0, H = 0, dpr = 1;
-export const cam = { x: 0, y: 0, z: 1 };
+export const cam = { x: 0, y: 0, z: 1, fit: 1, w: 0, h: 0 };   // fit: the zoom that shows the whole board; w, h: the canvas on the page
 export const sim = { speed: 1 };
 let frameDt = 0.016;
 export const ui = { hover: null, tool: null, selected: null };
@@ -185,7 +185,9 @@ function windowPoly(pts, lit) {
 export function burst(gx, gy, kind, text) {
   const p = toScreen(gx + 0.5, gy + 0.5);
   if (kind === 'confetti') {
-    for (let i = 0; i < 26; i++) (ghost ? [] : particles).push({ x: p.x, y: p.y - 20, vx: (Math.random() - 0.5) * 3, vy: -Math.random() * 3 - 1, life: 1, col: PASTELS[i % PASTELS.length], kind: 'dot', g: 0.08 });
+    for (let i = 0; i < 34; i++) (ghost ? [] : particles).push({ x: p.x, y: p.y - 20, vx: (Math.random() - 0.5) * 4.4, vy: -Math.random() * 4 - 1.4, life: 1.3 + Math.random() * 0.5, col: PASTELS[i % PASTELS.length], kind: 'paper', g: 0.075, drag: 0.965, sp: 9 + Math.random() * 8, ph: Math.random() * 7 });
+  } else if (kind === 'ring') {
+    if (!ghost) particles.push({ x: p.x, y: p.y, vx: 0, vy: 0, g: 0, life: 0.55, life0: 0.55, r: HW * 1.5, col: '#fff8e6', kind: 'ring' });
   } else if (kind === 'text') {
     (ghost ? [] : particles).push({ x: p.x, y: p.y - 30, vx: 0, vy: -0.5, life: 1.4, text, kind: 'text', g: 0 });
   } else if (kind === 'dust') {
@@ -1042,14 +1044,22 @@ function drawMountain(m) {
 
 // ---------- drone sound: a synthesised propeller hum (Web Audio, no files) ----------
 // It fades in while the mouse is over a drone or the camera is zoomed in with drones in view.
-let droneAudio = null;
+let droneAudio = null, muted = false;
+export const audioBus = () => droneAudio;
+export const isMuted = () => muted;
+// mute silences everything the game plays, at once but without a click in the speakers
+export function setMuted(on) {
+  muted = on; if (!droneAudio) return;
+  const { ac, master } = droneAudio; master.gain.cancelScheduledValues(ac.currentTime); master.gain.setTargetAtTime(on ? 0 : MASTER_VOLUME, ac.currentTime, 0.04);
+}
+export const inWater = (x, y) => inWet(x, y);
 const MASTER_VOLUME = 0.35;   // overall loudness of all sound effects (1 = full)
 export function unlockAudio() {
   // browsers only allow sound after a click or key press, so this runs on the first pointer down
-  if (droneAudio) { if (droneAudio.ac.state === 'suspended') droneAudio.ac.resume(); return; }
+  if (droneAudio) { if (droneAudio.ac.state === 'suspended' && !document.hidden) droneAudio.ac.resume(); return; }
   const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
   // every sound in the game goes through this one master volume
-  const ac = new AC(), master = ac.createGain(); master.gain.value = MASTER_VOLUME; master.connect(ac.destination);
+  const ac = new AC(), master = ac.createGain(); master.gain.value = muted ? 0 : MASTER_VOLUME; master.connect(ac.destination);
   const out = ac.createGain(); out.gain.value = 0; out.connect(master);
   const lp = ac.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900; lp.Q.value = 2; lp.connect(out);
   const oscs = [[96, 'sawtooth', 0.35], [97.3, 'sawtooth', 0.3], [192.5, 'square', 0.08], [48, 'triangle', 0.4]].map(([f, type, g]) => {
@@ -1754,7 +1764,7 @@ sim.waterOverlaps = () => {
 };
 sim.water = () => ({ ferries, docks, boats });
 // which pictures could not be baked (drawn live every frame), for checking performance from the console
-sim.bakeStats = () => { const dyn = {}; for (const [id, r] of bakes) if (r.dyn) { const b = typeof id === 'number' ? S.tiles[id] : null; const k = b ? b.type : String(id).replace(/[\d.,-]+$/, ''); dyn[k] = (dyn[k] || 0) + 1; } return { baked: bakes.size, dyn }; };
+sim.bakeStats = () => { const dyn = {}; for (const [id, r] of bakes) if (r.dyn) { const b = typeof id === 'number' ? S.tiles[id] : null; const k = b ? b.type : String(id).replace(/[\d.,-]+$/, ''); dyn[k] = (dyn[k] || 0) + 1; } let soft = oldBakes ? oldBakes.size : 0; for (const r of bakes.values()) if (r.w && r.s !== SC) soft++; return { baked: bakes.size, dyn, soft }; };
 // Does the route bend at the tile it starts from (p, coming from o) or the one it drives into (n, going on to q)?
 const TWO = { bike: 1, moto: 1, vespa: 1, escooter: 1, scooter: 1 };
 function turnsAt(m, at) {
@@ -1769,6 +1779,7 @@ function drivePose(m, laneW, dt) {
   if (dt > 0) {
     const v = m.v ?? 1;
     m.wa = (m.wa ?? (m.seed || 0) * 5) + dt * m.sp * v * Math.hypot(HW, HH) / 2.35;
+    if (v < 0.08 || v < (m.pv ?? 0) - 0.002) m.brake = time + 0.18;
     if (v > 0.06 && v >= (m.pv ?? 0) - 1e-4) m.ca = (m.ca ?? (m.seed || 0) * 3) + dt * (4.2 + 3.7 * Math.min(1, v));
     m.pv = v;
   }
@@ -1825,7 +1836,7 @@ const QUALITY = [
 ];
 function resize() {
   dpr = Math.min(Q.scale, window.devicePixelRatio || 1);
-  W = cv.clientWidth; H = cv.clientHeight;
+  W = cam.w = cv.clientWidth; H = cam.h = cv.clientHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
 }
 export function setQuality(level) {
@@ -1893,15 +1904,16 @@ export function fitView(animate = true) {
   const a = -M, b = GRID + M;
   const minX = toScreen(a, b).x, maxX = toScreen(b, a).x;
   const minY = toScreen(a, a).y - RIM - 60, maxY = toScreen(b, b).y - RIM + SLAB + 10;
-  // a little closer than a perfect fit (x1.25): the board fills the view and its far corners run just past the edges
-  const z = Math.max(0.25, Math.min(2.4, 1.25 * Math.min((R - L - pad * 2) / (maxX - minX), (B - T - pad * 2) / (maxY - minY))));
+  // a little closer than a perfect fit (x1.35): the board fills the view and its far corners run just past the edges
+  const z = Math.max(0.25, Math.min(2.4, 1.35 * Math.min((R - L - pad * 2) / (maxX - minX), (B - T - pad * 2) / (maxY - minY))));
   const t = { z, x: ((L + R) / 2 - W / 2) / z - (minX + maxX) / 2, y: ((T + B) / 2 - H / 2) / z - (minY + maxY) / 2 };
   if (animate) camTarget = t; else { Object.assign(cam, t); camTarget = null; }
+  cam.fit = z;
 }
 
 // ---------- frame ----------
 export function draw(dt) {
-  time += dt;
+  time += dt; standMs = Math.max(BAKE_MS, Math.min(40, dt * 350));
   // full quality keeps every detail down to a very far zoom; the light levels always leave out the small stuff
   lod = Q.lod || cam.z * dpr < 0.6;
   followCam(dt);
@@ -1934,11 +1946,13 @@ export function draw(dt) {
   SC = dpr * cam.z; TX = Math.round(dpr * (W / 2 + cam.x * cam.z + sx)); TY = Math.round(dpr * (H / 2 + cam.y * cam.z + sy));
   ctx.setTransform(SC, 0, 0, SC, TX, TY);
   lights.length = 0;
+  if (SC !== prevSC) zoomAt = time;
   stepWrecks(Math.min(0.05, dt));
   const G = groundLayers();
   if (G) {
     blitGround(G, 0);
     drawGround('waves');
+    drawWaterLife(night);
     blitGround(G, 1);
     drawShadows(night * 1 + (1 - night) * (weather.sunBlock || 0));
     blitGround(G, 2);
@@ -1958,6 +1972,7 @@ export function draw(dt) {
   drawLinks();
   stepEffects(Math.min(0.05, dt));
   drawParticles();
+  drawSkyLife(dt, night);
   drawUfos();
   drawDrones();
   drawGunship();
@@ -2023,17 +2038,54 @@ function mix(a, b, t) {
   return `rgb(${c(16)},${c(8)},${c(0)})`;
 }
 
-const clouds = Array.from({ length: 6 }, (_, i) => ({ x: Math.random(), y: 0.05 + Math.random() * 0.3, s: 0.6 + Math.random() * 0.8, v: 0.004 + Math.random() * 0.006 }));
-function drawClouds(night, dt = 0.016) {
-  const gl = weather.gloom || 0, cv_ = Math.round(255 - gl * 95);
-  ctx.fillStyle = `rgba(${cv_},${cv_ + 4},${cv_ + 10},${0.85 - night * 0.6 + gl * 0.1})`;
-  for (const c of clouds) {
-    c.x += c.v * Math.min(0.1, dt) * (1 + (weather.wind || 0) / 10); if (c.x > 1.2) c.x = -0.2;
-    const x = c.x * W, y = c.y * H, s = 30 * c.s;
-    ctx.beginPath();
-    ctx.arc(x, y, s, 0, 7); ctx.arc(x + s, y + 6, s * 0.8, 0, 7); ctx.arc(x - s, y + 8, s * 0.7, 0, 7); ctx.arc(x + s * 0.3, y - s * 0.5, s * 0.7, 0, 7);
-    ctx.fill();
+// ---------- sky behind the board: soft clouds, and stars, a moon and now and then a shooting star after dark ----------
+const CALM = !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;   // no extra movement for who asks for less
+const clouds = Array.from({ length: 6 }, (_, i) => ({ x: (i + Math.random() * 0.7) / 6 * 1.4 - 0.2, y: 0.06 + Math.random() * 0.3, s: 0.7 + Math.random() * 0.8, v: 0.004 + Math.random() * 0.006, k: i % 3 }));
+const cloudArt = new Map();
+// a cloud built up from soft puffs: bright on top, a cool shade underneath
+function cloudSprite(k, grey) {
+  const key = k + (grey ? 'g' : 'w'); let c = cloudArt.get(key); if (c) return c;
+  c = document.createElement('canvas'); c.width = 256; c.height = 128; const g = c.getContext('2d');
+  const blob = (x, y, r, col, a) => { const gr = g.createRadialGradient(x, y, r * 0.15, x, y, r); gr.addColorStop(0, `rgba(${col},${a})`); gr.addColorStop(0.6, `rgba(${col},${a * 0.62})`); gr.addColorStop(1, `rgba(${col},0)`); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); };
+  const P = Array.from({ length: 15 }, (_, i) => { const u = (i + 0.5) / 15, h = hash(k * 91 + i * 7 + 3); return [30 + u * 196, 76 - Math.sin(u * Math.PI) * (12 + h % 26), 18 + Math.sin(u * Math.PI) * 20 + (h >> 5) % 8]; });
+  for (const [x, y, r] of P) blob(x, y + 9, r, grey ? '122,130,144' : '190,203,218', 0.55);
+  for (const [x, y, r] of P) blob(x, y, r * 0.92, grey ? '176,182,192' : '255,255,255', 0.8);
+  cloudArt.set(key, c); return c;
+}
+const stars = Array.from({ length: 80 }, (_, i) => ({ x: Math.random(), y: Math.random() * 0.75, s: 0.6 + Math.random() * 1.1, ph: Math.random() * 7, f: 0.6 + Math.random() * 1.6 }));
+const shooting = { next: 9, t: 1, x: 0, y: 0 };
+let moonArt = null;
+function drawNightSky(night, dt) {
+  const a = Math.max(0, night - 0.25) / 0.75 * (1 - (weather.gloom || 0)); if (a <= 0) return;
+  ctx.fillStyle = '#fdf8e4';
+  for (const q of stars) { ctx.globalAlpha = a * (CALM ? 0.8 : 0.55 + 0.45 * Math.sin(time * q.f + q.ph)); ctx.fillRect(q.x * W, q.y * H, q.s, q.s); }
+  if (!moonArt) {
+    moonArt = document.createElement('canvas'); moonArt.width = moonArt.height = 160; const g = moonArt.getContext('2d');
+    const h = g.createRadialGradient(80, 80, 20, 80, 80, 80); h.addColorStop(0, 'rgba(255,244,205,0.5)'); h.addColorStop(0.35, 'rgba(255,244,205,0.16)'); h.addColorStop(1, 'rgba(255,244,205,0)'); g.fillStyle = h; g.fillRect(0, 0, 160, 160);
+    const m = g.createRadialGradient(72, 70, 4, 80, 80, 28); m.addColorStop(0, '#fffdf2'); m.addColorStop(1, '#efe2b4'); g.fillStyle = m; g.beginPath(); g.arc(80, 80, 26, 0, 7); g.fill();
+    g.fillStyle = 'rgba(196,180,132,0.35)'; for (const [x, y, r] of [[72, 74, 5], [88, 70, 3.4], [84, 88, 6], [69, 90, 3], [95, 84, 2.6]]) { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); }
   }
+  ctx.globalAlpha = a; const mx = W > 900 ? W * 0.235 : W * 0.16, my = H * 0.2; ctx.drawImage(moonArt, mx - 70, my - 70, 140, 140);
+  if (!CALM) {
+    const Z = shooting; Z.next -= dt;
+    if (Z.next < 0) { Z.next = 14 + Math.random() * 22; Z.t = 0; Z.x = W * (0.2 + Math.random() * 0.6); Z.y = H * (0.08 + Math.random() * 0.14); Z.d = Math.random() < 0.5 ? -1 : 1; }
+    if (Z.t < 1) {
+      Z.t += dt / 0.8; const u = Math.min(1, Z.t), x = Z.x + Z.d * u * 240, y = Z.y + u * 90, g = ctx.createLinearGradient(x, y, x - Z.d * 80, y - 30);
+      g.addColorStop(0, 'rgba(255,255,245,1)'); g.addColorStop(1, 'rgba(255,255,245,0)'); ctx.globalAlpha = a * Math.sin(u * Math.PI); ctx.strokeStyle = g; ctx.lineWidth = 1.8; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - Z.d * 80, y - 30); ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+function drawClouds(night, dt = 0.016) {
+  drawNightSky(night, dt);
+  const gl = weather.gloom || 0, a = 0.95 - night * 0.72;
+  for (const c of clouds) {
+    c.x += c.v * Math.min(0.1, dt) * (1 + (weather.wind || 0) / 10); if (c.x > 1.2) c.x = -0.25;
+    const w = 190 * c.s, h = w / 2, x = c.x * W - w / 2, y = c.y * H - h / 2 + (CALM ? 0 : Math.sin(time * 0.25 + c.s * 9) * 3);
+    if (gl < 1) { ctx.globalAlpha = a * (1 - gl * 0.8); ctx.drawImage(cloudSprite(c.k, false), x, y, w, h); }
+    if (gl > 0) { ctx.globalAlpha = a * gl; ctx.drawImage(cloudSprite(c.k, true), x, y, w, h); }
+  }
+  ctx.globalAlpha = 1;
 }
 
 // ---------- board geometry ----------
@@ -2218,16 +2270,14 @@ function drawGround(part) {
     }
     if (part === 'base') return;
     // little waves and glints
-    ctx.strokeStyle = 'rgba(255,255,255,0.6)'; ctx.lineWidth = 0.04;
     for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
-      if (terrain[x + y * GRID] !== 2 || isFlowing(x, y)) continue;
+      if (terrain[x + y * GRID] !== 2 || isFlowing(x, y) || !tileInView(x, y)) continue;
       const h = hash(x * 31 + y * 17);
       const ph = (time * 0.11 + (h % 100) / 100) % 1;
       const xx = x + 0.2 + (h % 5) / 10, yy = y + 0.25 + ph * 0.5;
-      ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.9;
-      ctx.beginPath(); ctx.moveTo(xx, yy); ctx.quadraticCurveTo(xx + 0.15, yy - 0.08, xx + 0.3, yy); ctx.stroke();
+      inkAt(Math.sin(ph * Math.PI) * 0.9, xx, yy, xx + 0.15, yy - 0.08, xx + 0.3, yy);
     }
-    ctx.globalAlpha = 1;
+    inkFlush('rgba(255,255,255,0.6)', 0.04);
   });
   if (part === 'waves' || part === undefined) planeZ(-WD + (S.map === 'antwerpen' ? tideNow().level * 2 : 0), drawFlow);
   // the marina pontoons float: drawn at the water level of this moment, so they rise and fall with the tide like the boats
@@ -2842,6 +2892,18 @@ function drawShadows(night) {
   const day = 1 - night;
   if (day < 0.05) return;
   const [vx, vy] = sunVector();
+  const key = Math.round(vx * 600) + '|' + Math.round(vy * 600) + '|' + S.map + worldGen + '|' + cityRev();
+  if (shadowMem.key !== key) Object.assign(shadowMem, { key }, shadowPaths(vx, vy));
+  ctx.fillStyle = `rgba(24,34,58,${0.24 * day})`; ctx.fill(shadowMem.path, 'nonzero');
+  ctx.fillStyle = `rgba(24,34,58,${0.2 * day})`; ctx.fill(shadowMem.tp);
+}
+const shadowMem = { key: '' };
+function cityRev() {
+  let h = groundRev();
+  for (const b of buildingsList()) h = Math.imul(h ^ (b.i * 31 + (b.size || 1) + b.type.length * 7 + b.type.charCodeAt(b.type.length - 1)), 0x9e3779b1) >>> 0;
+  return h;
+}
+function shadowPaths(vx, vy) {
   const path = new Path2D();
   for (const b of buildingsList()) {
     const [f, h] = SHADOW[BUILDINGS[b.type].style] || [0.6, 30];
@@ -2851,13 +2913,12 @@ function drawShadows(night) {
     const hl = hull(d.concat(d.map(([x, y]) => [x + ox, y + oy])));
     path.moveTo(hl[0][0], hl[0][1]); for (let i = 1; i < hl.length; i++) path.lineTo(hl[i][0], hl[i][1]); path.closePath();
   }
-  ctx.fillStyle = `rgba(24,34,58,${0.24 * day})`; ctx.fill(path, 'nonzero');
   // trees
   const tp = new Path2D();
   const treeShadow = (gx, gy) => { const p = toScreen(gx, gy); tp.moveTo(p.x + vx * 16 + 8, p.y + vy * 16); tp.ellipse(p.x + vx * 16, p.y + vy * 16, 8, 4, 0, 0, Math.PI * 2); };
   for (const i of S.trees) if (!S.tiles[i]) treeShadow(i % GRID + 0.5, Math.floor(i / GRID) + 0.5);
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (isPark(x, y) && parkKind(x, y) === 'tree') { treeShadow(x + 0.3, y + 0.3); treeShadow(x + 0.35, y + 0.35); if (hash(x * 7 + y * 131) % 4 === 0) treeShadow(x + 0.75, y + 0.72); }
-  ctx.fillStyle = `rgba(24,34,58,${0.2 * day})`; ctx.fill(tp);
+  return { path, tp };
 }
 
 function drawCoverage() {
@@ -2957,10 +3018,20 @@ const atlas = { pages: [], scale: 0, full: false, resetAt: -9 };
 // the first seconds bake a lot per frame: a slow TV is then fast after a short warm-up instead of drawing
 // everything live for minutes. Later only the odd new picture is baked, a little per frame.
 const BAKE_MS = 8, BAKE_WARM_MS = 120;
+let standMs = BAKE_MS;   // time per frame for replacing stand-ins: a third of the frame, so a slow device is not kept waiting for them
+let bakeWait = 0;   // stand-ins still waiting for a fresh picture
 let bakeMiss = 0, bakeHeavy = false;   // many pictures waiting (dusk, a new hour): bake with the warm-up budget too
 let bakeSpent = 0;
 const bakes = new Map();                 // item id -> baked record
+// While the zoom changes, the pictures of the last resting zoom are shown scaled instead of drawing the whole city live
+// every frame. Once the zoom rests they stay on as stand-ins and are replaced by sharp ones, a few per frame.
+let oldBakes = null, oldPages = null, zoomAt = -9;
+const zoomBusy = () => SC !== prevSC || time - zoomAt < 0.12;
+function dropOld() { if (oldPages) for (const p of oldPages) p.cv.width = p.cv.height = 0; oldBakes = oldPages = null; }
 function atlasReset(scale) {
+  if (Q.level > 0 && atlas.scale && atlas.scale !== scale && bakes.size) {
+    dropOld(); oldBakes = new Map(bakes); oldPages = atlas.pages; atlas.pages = [];
+  }
   for (const p of atlas.pages) { p.g.setTransform(1, 0, 0, 1, 0, 0); p.g.clearRect(0, 0, ATLAS, ATLAS); p.x = p.y = p.rowH = 0; }
   atlas.scale = scale; atlas.full = false; atlas.resetAt = time; bakes.clear();
 }
@@ -3015,30 +3086,37 @@ function bakeRun(fn, box, asGhost) {
   const a = atlasAlloc(w, h);
   if (!a) { rec.dyn = true; rec.full = true; return rec; }
   a.p.g.drawImage(g.canvas, x0, y0, w, h, a.x, a.y, w, h);
-  Object.assign(rec, { page: a.p.cv, ax: a.x, ay: a.y, w, h, dx: x0 - OX, dy: y0 - OY });
+  Object.assign(rec, { s: SC, page: a.p.cv, ax: a.x, ay: a.y, w, h, dx: x0 - OX, dy: y0 - OY });
   return rec;
 }
 // returns the baked record for an item (or null when it has to be drawn live this frame)
 function baked(it, nightOn) {
   const bk = it.bake;
-  if (SC !== prevSC) return null;         // zooming: don't bake pictures that are stale next frame
+  if (Q.level === 0 ? SC !== prevSC : zoomBusy()) {   // zooming: don't bake pictures that are stale next frame
+    const r = Q.level > 0 ? bakes.get(bk.id) || oldBakes?.get(bk.id) : null;
+    return r && !r.dyn && r.state === bk.state ? r : null;
+  }
   if (atlas.scale !== SC) atlasReset(SC);
   let rec = bakes.get(bk.id);
   // a picture made by day has no lit windows: after dark it is made again (and shown as it is until its turn comes)
   const dark = it.occ && nightOn ? (nightFactor(S.hour) > 0.2 ? 2 : 1) : 0;
   const same = rec && rec.key === bk.key && (rec.hour == null || rec.hour === S.hour);
+  // the stand-in while a picture waits for its turn: the same thing at the last zoom, or as it looked an hour ago
+  let stand = rec && !rec.dyn && rec.state === bk.state ? rec : null;
+  if (!rec && oldBakes) { const o = oldBakes.get(bk.id); if (o && !o.dyn && o.state === bk.state) stand = o; }
   if (same && (rec.dyn || rec.dark >= dark)) return rec.dyn ? null : rec;
   if (atlas.full) {
     // panned around at a close zoom until the atlas ran full: start over (at most every few seconds) with what is in view
     if (time - atlas.resetAt < 3) return null;
     atlasReset(SC);
   }
-  if (bakeSpent > (bakeHeavy || time - atlas.resetAt < 12 ? BAKE_WARM_MS : BAKE_MS)) { bakeMiss++; return same ? rec : null; }
+  if (stand) { if (bakeSpent > standMs) { bakeWait++; return stand; } }
+  else if (bakeSpent > (bakeHeavy || time - atlas.resetAt < 12 ? BAKE_WARM_MS : BAKE_MS)) { bakeMiss++; return null; }
   const t0 = performance.now();
   const k = bk.k, box = [HW * k + 60, 260 * k + 80, HH * k + 40, bk.x, bk.y];
-  if (2 * box[0] * SC > SCR_MAX || (box[1] + box[2]) * SC > SCR_MAX) { bakes.set(bk.id, { key: bk.key, dyn: true, hour: null }); return null; }
+  if (2 * box[0] * SC > SCR_MAX || (box[1] + box[2]) * SC > SCR_MAX) { bakes.set(bk.id, { key: bk.key, state: bk.state, dyn: true, hour: null }); return null; }
   rec = bakeRun(bk.body, box, false);
-  rec.key = bk.key; rec.hour = rec.hour ? S.hour : null; rec.dark = dark;
+  rec.key = bk.key; rec.state = bk.state; rec.hour = rec.hour ? S.hour : null; rec.dark = dark;
   if (!rec.dyn && nightOn && it.occ) {
     // the same picture drawn into the night light layer: erases what it hides and adds its own lit windows
     const n = lights.length; let pushed = false;
@@ -3061,24 +3139,24 @@ function swayBlit(c, r, bk) {
   const [dx, h] = bk.sway();
   if (!Q.sway || Math.abs(dx) * SC < 0.05) return blitRec(c, r);
   devSpace(c);
-  const k = -dx / h, by = TY + bk.y * SC;          // x' = x + k (y - foot): the foot stays, the crown moves dx
+  const q = SC / r.s, k = -dx / h, by = TY + bk.y * SC;          // x' = x + k (y - foot): the foot stays, the crown moves dx
   c.setTransform(1, 0, k, 1, -k * by, 0);
-  c.drawImage(r.page, r.ax, r.ay, r.w, r.h, TX + r.dx, TY + r.dy, r.w, r.h);
+  c.drawImage(r.page, r.ax, r.ay, r.w, r.h, TX + r.dx * q, TY + r.dy * q, r.w * q, r.h * q);
   c.setTransform(1, 0, 0, 1, 0, 0);
 }
 // static things (trees, lamps, wires, shelters, signs): baked like the buildings; key = what the picture depends on
-let DKEY = '';
+let DKEY = '', DSTATE = '';
 function still(it, id, sway) {
   const p = toScreen(it.gx, it.gy);
-  it.bake = { id, k: 1, x: p.x, y: p.y, body: it.fn, key: DKEY, sway };
+  it.bake = { id, k: 1, x: p.x, y: p.y, body: it.fn, key: DKEY, state: DSTATE, sway };
   return it;
 }
 // Atlas pictures are copied in whichever space the canvas is in: switching the transform for every picture (thousands per
 // frame) was the biggest single cost on TVs. In world space the destination maps back onto the same device pixels.
 const blitRec = (c, r) => {
   if (!r.w) return;
-  if (devOn.has(c)) c.drawImage(r.page, r.ax, r.ay, r.w, r.h, TX + r.dx, TY + r.dy, r.w, r.h);
-  else { const k = 1 / SC; c.drawImage(r.page, r.ax, r.ay, r.w, r.h, r.dx * k, r.dy * k, r.w * k, r.h * k); }
+  if (devOn.has(c)) { const q = SC / r.s; c.drawImage(r.page, r.ax, r.ay, r.w, r.h, TX + r.dx * q, TY + r.dy * q, r.w * q, r.h * q); }
+  else { const k = 1 / r.s; c.drawImage(r.page, r.ax, r.ay, r.w, r.h, r.dx * k, r.dy * k, r.w * k, r.h * k); }
 };
 
 // fingerprint of everything the ground layers show (lots in use, trees, terrain)
@@ -3100,10 +3178,15 @@ function groundLayers() {
   // visible part of the board, relative to the board origin (device pixels)
   const vx0 = Math.max(bx0, -TX), vy0 = Math.max(by0, -TY), vx1 = Math.min(bx1, cv.width - TX), vy1 = Math.min(by1, cv.height - TY);
   if (vx0 >= vx1 || vy0 >= vy1) return null;
-  const key = `${SC}|${S.map}|${worldGen}|${groundRev()}|${ui.tool ? 1 : 0}`;
+  const look = `${S.map}|${worldGen}|${groundRev()}|${ui.tool ? 1 : 0}`, key = SC + '|' + look;
   const G = ground;
   if (G.key === key && vx0 >= G.ox0 && vy0 >= G.oy0 && vx1 <= G.ox0 + G.w && vy1 <= G.oy0 + G.h) return G;
-  if (SC !== prevSC) return null;         // zooming: draw directly until the zoom settles
+  if (Q.level === 0) { if (SC !== prevSC) return null; }   // zooming: draw directly until the zoom settles
+  else if (zoomBusy() && G.look === look) {
+    // zooming: the layers of the last resting zoom, scaled, as long as they reach the edges of the view
+    const q = SC / G.sc, e = 1;
+    if (q < 2.5 && vx0 >= G.ox0 * q - e && vy0 >= G.oy0 * q - e && vx1 <= (G.ox0 + G.w) * q + e && vy1 <= (G.oy0 + G.h) * q + e) return G;
+  }
   const ox0 = Math.max(bx0, vx0 - GROUND_PAD), oy0 = Math.max(by0, vy0 - GROUND_PAD);
   const w = Math.min(bx1, vx1 + GROUND_PAD) - ox0, h = Math.min(by1, vy1 + GROUND_PAD) - oy0;
   const main = ctx, steps = [() => { drawTable(); drawGround('base'); }, () => { drawGround('rest'); drawLotDecor(); drawParks(); parkFence(); }, drawFrame];
@@ -3116,10 +3199,13 @@ function groundLayers() {
       ctx = c; fn();
     });
   } finally { ctx = main; }
-  Object.assign(G, { key, ox0, oy0, w, h });
+  Object.assign(G, { key, look, sc: SC, ox0, oy0, w, h });
   return G;
 }
-const blitGround = (G, i) => blitAt(ctx, G.cvs[i].canvas, 0, 0, G.w, G.h, TX + G.ox0, TY + G.oy0);
+const blitGround = (G, i) => {
+  if (G.sc === SC) return blitAt(ctx, G.cvs[i].canvas, 0, 0, G.w, G.h, TX + G.ox0, TY + G.oy0);
+  const k = 1 / G.sc; ctx.drawImage(G.cvs[i].canvas, 0, 0, G.w, G.h, G.ox0 * k, G.oy0 * k, G.w * k, G.h * k);
+};
 
 // ---------- objects (depth sorted) ----------
 // Lighter settings: a car, bus or truck is drawn once per look (kind, model, colour, heading in 16 steps, slope and
@@ -3149,24 +3235,30 @@ function vehicleSprite(gx, gy, t, draw) {
 function drawObjects() {
   const items = [];
   const nfH = nightFactor(S.hour), nightOn = nightFactor(S.hour + (S._frac || 0)) > 0.02;
-  const gkey = `${nfH}|${nightOn}|${S.map}|${worldGen}`;
-  DKEY = gkey; bakeSpent = 0; bakeHeavy = bakeMiss > 30; bakeMiss = 0;
+  // what still pictures show of the time: lit after dark or not (the bodies only test for that)
+  const gkey = `${nfH > 0.2}|${nfH < 0.3}|${nightOn}|${S.map}|${worldGen}`;
+  DKEY = gkey; DSTATE = `${S.map}|${worldGen}`; bakeSpent = 0; bakeHeavy = bakeMiss > 30; bakeMiss = 0;
+  if (oldBakes && !bakeWait && !zoomBusy() && atlas.scale === SC) dropOld();
+  bakeWait = 0;
   for (const b of buildingsList()) {
     const k = b.size || 1, it = { d: b.x + b.y + k, gx: b.x + k / 2, gy: b.y + k / 2, occ: true, bi: b.i, k, fn: () => drawBuilding(b) };
     // a building that is still popping up is drawn live; afterwards its body comes from the atlas
-    if (buildingAge(b) >= 0.5) {
+    if (buildingAge(b) >= POP_T) {
       const p = toScreen(b.x + k / 2, b.y + k / 2);
       it.bake = { id: b.i, k, x: p.x, y: p.y, body: () => drawBuildingBody(b), live: () => { drawLive(b); drawBadges(b); },
-        key: `${gkey}|${b.type}|${b.id}|${k}|${efficiency(b) > 0}|${ui.selected === b.i}|${!!b.incident}|${!!b.damaged}|${b.v || 0}` };
+      };
+      it.bake.state = `${S.map}|${worldGen}|${b.type}|${b.id}|${k}|${efficiency(b) > 0}|${ui.selected === b.i}|${!!b.incident}|${!!b.damaged}|${b.v || 0}`;
+      it.bake.key = gkey + it.bake.state;
     }
     items.push(it);
   }
+  lifeItems(items, nightOn);
   stepOutposts(frameDt);
   for (const o of outposts) items.push({ d: o.m.x + o.m.y + o.m.k + 0.01, gx: o.m.x + o.m.k / 2, gy: o.m.y + o.m.k / 2, fn: () => drawOutpost(o) });
   for (const m of mountainBlocks()) {
     const p = toScreen(m.x + m.k / 2, m.y + m.k / 2);
     items.push({ d: m.x + m.y + m.k, gx: m.x + m.k / 2, gy: m.y + m.k / 2, occ: m.hf > 0.5, fn: () => drawMountain(m),
-      bake: { id: 'm' + (m.x + m.y * GRID), k: m.k, x: p.x, y: p.y, body: () => drawMountain(m), key: gkey } });
+      bake: { id: 'm' + (m.x + m.y * GRID), k: m.k, x: p.x, y: p.y, body: () => drawMountain(m), key: gkey, state: DSTATE } });
   }
   for (const w of wrecks) { const k = w.b.size || 1; items.push({ d: w.b.x + w.b.y + k, gx: w.b.x + k / 2, gy: w.b.y + k / 2, fn: () => drawWreck(w) }); }
   for (const i of S.rubble || []) { const x = i % GRID, y = Math.floor(i / GRID); items.push({ d: x + y + 0.7, gx: x + 0.5, gy: y + 0.5, fn: () => drawRubble(i) }); }
@@ -3259,6 +3351,23 @@ function drawObjects() {
   // erases what it hides from that layer, then adds its own lit windows on top.
   const lc = lightLayer();
   lc.setTransform(SC, 0, 0, SC, TX, TY); devOn.delete(lc);
+  // Rubbing out light where there is none yet changes nothing, and it was the most expensive part of a night frame:
+  // a coarse grid remembers which parts of the layer have been lit so far.
+  const GC = 24, gw = Math.ceil(cv.width / GC), gh = Math.ceil(cv.height / GC);
+  if (litGrid.length < gw * gh) litGrid = new Uint8Array(gw * gh); else litGrid.fill(0);
+  const cells = (x0, y0, x1, y1, mark) => {
+    const a = Math.max(0, Math.floor(x0 / GC)), b = Math.min(gw - 1, Math.floor(x1 / GC)), c = Math.max(0, Math.floor(y0 / GC)), d = Math.min(gh - 1, Math.floor(y1 / GC));
+    for (let y = c; y <= d; y++) for (let x = a; x <= b; x++) { if (mark) litGrid[y * gw + x] = 1; else if (litGrid[y * gw + x]) return true; }
+    return false;
+  };
+  const recCells = (r, mark) => { const q = SC / r.s, x = TX + r.dx * q, y = TY + r.dy * q; return cells(x - 2, y - 2, x + r.w * q + 2, y + r.h * q + 2, mark); };
+  // the area a thing drawn live can reach (the box pictures are baked in, plus the reach of its lamps)
+  const liveCells = (it, mark) => { const p = toScreen(it.gx, it.gy), k = it.k || 1, X = TX + p.x * SC, Y = TY + p.y * SC, w = (HW * k + 95) * SC; return cells(X - w, Y - (260 * k + 95) * SC, X + w, Y + (HH * k + 75) * SC, mark); };
+  const lightCells = (L) => {
+    if (L.glow) return cells(TX + (L.x - L.r) * SC - 2, TY + (L.y - L.r) * SC - 2, TX + (L.x + L.r) * SC + 2, TY + (L.y + L.r) * SC + 2, true);
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (const p of L) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); }
+    cells(TX + x0 * SC - 2, TY + y0 * SC - 2, TX + x1 * SC + 2, TY + y1 * SC + 2, true);
+  };
   for (const it of items) {
     const n0 = lights.length;
     const r = paint(it);
@@ -3270,17 +3379,21 @@ function drawObjects() {
     try {
       if (it.occ && r) {
         // erase what the picture hides, then add its own lit windows
-        blitRec(lc, r);
-        if (r.ghost) { lc.globalCompositeOperation = 'source-over'; blitRec(lc, r.ghost); lc.globalCompositeOperation = 'destination-out'; }
-        if (it.bake.live) { worldSpace(lc); it.bake.live(); }
-      } else if (it.occ && Q.level > 0) { worldSpace(lc); it.fn(); }
+        if (r.w && recCells(r)) blitRec(lc, r);
+        if (r.ghost) { lc.globalCompositeOperation = 'source-over'; blitRec(lc, r.ghost); lc.globalCompositeOperation = 'destination-out'; recCells(r.ghost, true); }
+        if (it.bake.live) {
+          const shines = mine.length > r.lights.length;
+          if (shines || liveCells(it)) { worldSpace(lc); it.bake.live(); if (shines) liveCells(it, true); }
+        }
+      } else if (it.occ && Q.level > 0) { if (mine.length || liveCells(it)) { worldSpace(lc); it.fn(); if (mine.length) liveCells(it, true); } }
       else worldSpace(lc);
     } catch (e) { console.error('ghost', e); } finally { ghost = false; lights.length = n0; }
     lc.globalCompositeOperation = 'source-over';
     // big things painted their lights during the pass above; small things (lamps, cars) add them now
     if (!it.occ) for (const L of mine) {
+      lightCells(L);
       if (!L.glow) { poly(L, L.fill || '#ffd97a', null); continue; }
-      lc.drawImage(glowSprite(L.col, L.a), L.x - L.r, L.y - L.r, L.r * 2, L.r * 2);
+      const ry = L.ry || L.r; lc.drawImage(glowSprite(L.col, L.a), L.x - L.r, L.y - ry, L.r * 2, ry * 2);
     }
     ctx = main;
   }
@@ -3295,7 +3408,7 @@ function paintCached(items, paint0) {
   const cw = ctx.canvas.width, ch = ctx.canvas.height, key = TX + ',' + TY + ',' + SC + ',' + cw + 'x' + ch;
   const all = [];
   let present = 0, fresh = 0;
-  for (const it of items) { const r = it.rec; if (r && r.w && !it.fade) { if (!r.uid) r.uid = ++recUid; all.push(it); if (scene.has.has(r.uid)) present++; else fresh++; } }
+  for (const it of items) { const r = it.rec; if (r && r.w && !it.fade && r.s === SC) { if (!r.uid) r.uid = ++recUid; all.push(it); if (scene.has.has(r.uid)) present++; else fresh++; } }
   // rebuild when the view moved, something cached went away, or enough new pictures piled up (at most once a second
   // while the atlas is still filling, so a slow device is not redrawing the whole layer every frame)
   const now = performance.now();
@@ -3344,7 +3457,7 @@ function paintCached(items, paint0) {
   }
   return true;
 }
-let lcv = null, ghost = false;
+let lcv = null, ghost = false, litGrid = new Uint8Array(0);
 // pre-rendered soft light blobs, one per colour/strength (much cheaper than a gradient per light)
 const sprites = new Map();
 function glowSprite(col = '255,224,140', a = 0.55) {
@@ -3458,7 +3571,7 @@ function rig(gx, gy, t, pose) {
     },
     // a wheel on its axle across y: tread band, tyre wall, rim with spokes and a hub nut; turns with the vehicle's speed
     wheel(x, y, r, w, o = {}) {
-      const s = 10, out = y > 0 ? y + w / 2 : y - w / 2, inn = y > 0 ? y - w / 2 : y + w / 2, spin = (time * (sim.speed ? 6 : 0) + (t.seed || 0)) * -1;
+      const s = 10, out = y > 0 ? y + w / 2 : y - w / 2, inn = y > 0 ? y - w / 2 : y + w / 2, spin = wheelTurn(t, r);
       for (let k = 0; k < s; k++) {
         const a0 = (k / s) * Math.PI * 2, a1 = ((k + 1) / s) * Math.PI * 2, am = (a0 + a1) / 2;
         R.face([[x + r * Math.cos(a0), inn, r + r * Math.sin(a0)], [x + r * Math.cos(a1), inn, r + r * Math.sin(a1)], [x + r * Math.cos(a1), out, r + r * Math.sin(a1)], [x + r * Math.cos(a0), out, r + r * Math.sin(a0)]], [Math.cos(am), 0, Math.sin(am)], '#1d1e21', { layer: 0, edge: 'rgba(0,0,0,0.5)' });
@@ -4174,27 +4287,47 @@ function drawFlow() {
   flowLast = time;
   for (const B of F.bodies) if (B.flowing) B.ph = (B.ph || 0) + fdt * (B.tidal ? 0.25 + 0.75 * Math.abs(tide.stream) : 0.35) * (sim.speed ? 1 : 0.4);
   ctx.lineCap = 'round';
+  const foam = [];
   for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
-    const i = x + y * GRID, id = F.region[i]; if (id < 0 || !F.bodies[id].flowing) continue;
+    const i = x + y * GRID, id = F.region[i]; if (id < 0 || !F.bodies[id].flowing || !tileInView(x, y)) continue;
     const B = F.bodies[id], sgn = B.tidal ? (tide.stream >= 0 ? -1 : 1) : 1, spd = B.tidal ? 0.25 + 0.75 * Math.abs(tide.stream) : 0.35;
     const d = [F.dir[i * 2] * sgn, F.dir[i * 2 + 1] * sgn], p = [-d[1], d[0]], h = hash(x * 31 + y * 17);
     for (let k = 0; k < 2; k++) {
       const ph = (B.ph * 0.14 + ((h >> (k * 4)) % 100) / 100) % 1, off = ((h >> (k * 3 + 2)) % 7) / 7 - 0.43;
       const cx = x + 0.5 + d[0] * (ph - 0.5) + p[0] * off, cy = y + 0.5 + d[1] * (ph - 0.5) + p[1] * off, L = 0.12 + 0.18 * spd;
-      ctx.globalAlpha = Math.sin(ph * Math.PI) * 0.75; ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 0.035;
-      ctx.beginPath(); ctx.moveTo(cx - d[0] * L, cy - d[1] * L); ctx.quadraticCurveTo(cx + p[0] * 0.03, cy + p[1] * 0.03, cx + d[0] * L, cy + d[1] * L); ctx.stroke();
+      inkAt(Math.sin(ph * Math.PI) * 0.75, cx - d[0] * L, cy - d[1] * L, cx + p[0] * 0.03, cy + p[1] * 0.03, cx + d[0] * L, cy + d[1] * L);
     }
     // foam where the current runs along a quay
     for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
       if (wet(x + dx, y + dy) || Math.abs(dx * d[0] + dy * d[1]) > 0.5) continue;
       const ph = (B.ph * 0.25 + h % 10 / 10) % 1, ex = x + 0.5 + dx * 0.44, ey = y + 0.5 + dy * 0.44;
-      ctx.globalAlpha = 0.35 + 0.25 * Math.sin(ph * Math.PI * 2); ctx.strokeStyle = '#f4fbff'; ctx.lineWidth = 0.03;
-      ctx.beginPath(); ctx.moveTo(ex - d[0] * 0.45, ey - d[1] * 0.45); ctx.lineTo(ex + d[0] * 0.45, ey + d[1] * 0.45); ctx.stroke();
+      foam.push([0.35 + 0.25 * Math.sin(ph * Math.PI * 2), ex - d[0] * 0.45, ey - d[1] * 0.45, ex + d[0] * 0.45, ey + d[1] * 0.45]);
     }
   }
+  inkFlush('rgba(255,255,255,0.75)', 0.035);
+  for (const f of foam) inkAt(...f);
+  inkFlush('#f4fbff', 0.03);
   ctx.globalAlpha = 1; ctx.lineCap = 'butt';
 }
 sim.flow = () => { const F = flowField(); return { bodies: F.bodies, gauges: F.gauges, tide: tideNow() }; };   // for checking from the console
+// Water strokes gathered per opacity step and painted as one path each, instead of a paint call per wave.
+const STEPS = 24, inkBins = Array.from({ length: STEPS + 1 }, () => []);
+const inkAt = (a, ...p) => { const b = Math.round(a * STEPS); if (b > 0) inkBins[Math.min(STEPS, b)].push(p); };
+function inkFlush(col, w) {
+  ctx.strokeStyle = col; ctx.lineWidth = w;
+  for (let b = 1; b <= STEPS; b++) {
+    const L = inkBins[b]; if (!L.length) continue;
+    ctx.globalAlpha = b / STEPS; ctx.beginPath();
+    for (const p of L) { ctx.moveTo(p[0], p[1]); if (p.length > 4) ctx.quadraticCurveTo(p[2], p[3], p[4], p[5]); else ctx.lineTo(p[2], p[3]); }
+    ctx.stroke(); L.length = 0;
+  }
+  ctx.globalAlpha = 1;
+}
+// is any part of this tile on screen?
+function tileInView(x, y, m = 12) {
+  const p = toScreen(x + 0.5, y + 0.5), X = TX + p.x * SC, Y = TY + p.y * SC;
+  return X > -(HW + m) * SC && X < cv.width + (HW + m) * SC && Y > -(HH + m) * SC && Y < cv.height + (HH + m) * SC;
+}
 const isFlowing = (x, y) => { const F = flowField(), id = F.region[x + y * GRID]; return id >= 0 && F.bodies[id].flowing; };
 // a tide/level gauge on the quay wall: a red-and-white staff from the quay top down into the water, the waterline moving
 // on it, and a small sign with the reading (m TAW): tidal range of about 5 m at Antwerpen, a kept level on the canals
@@ -4244,9 +4377,17 @@ const CAR_MODEL = [
   { hl: 0.26, f: 0.16, L: 9.4, W: 5.6, wr: 1.7, wx: 5.9, sill: 4.8, hood: 5.0, roof: 7.9, ws: [4.4, 1.4], rw: [-6.6, -9.0], tail: 6.2 },
   { hl: 0.34, f: 0.18, L: 12.2, W: 6.3, wr: 2.1, wx: 7.8, sill: 5.6, hood: 6.0, roof: 9.5, ws: [6.0, 3.4], rw: [-9.6, -11.6], tail: 8.0 },
 ];
+// which flank (+1 or -1 in the car's own frame) indicates: from a little before the bend until halfway through it
+function turnSide(t) {
+  let b = null;
+  if (t.q && t.t > 0.1 && turnsAt(t, 'n')) b = [t.q[0] - t.nx, t.q[1] - t.ny];
+  else if (t.t < 0.4 && turnsAt(t, 'p')) b = [t.nx - t.px, t.ny - t.py];
+  return b ? Math.sign(Math.round(b[0] * t.drive.vx + b[1] * t.drive.vy)) : 0;
+}
 function car(gx, gy, t, extra) {
   if (t.model == null) t.model = Math.floor(Math.random() * 3);
   const M = CAR_MODEL[t.model], col = t.col && t.col[0] === '#' ? t.col : '#5b8def', R = rig(gx, gy, t), L = M.L, W = M.W, dk = shade(col, -0.45);
+  const full = Q.level === 2 && t.drive, braking = full && t.brake > time, sig = full ? turnSide(t) : 0;
   R.shadow(L + 0.5, W + 0.6);
   // wheels in their arches
   for (const x of [-M.wx, M.wx]) for (const y of [-W + 1, W - 1]) R.wheel(x, y, M.wr, 1.6);
@@ -4276,7 +4417,11 @@ function car(gx, gy, t, extra) {
   for (let k = 0; k < 3; k++) R.line([L + 0.1, -W * 0.42, 2.1 + k * 0.4], [L + 0.1, W * 0.42, 2.1 + k * 0.4], 'rgba(160,165,172,0.7)', 0.18);
   R.end(L + 0.12, -0.9, 0.9, 1.1, 1.7, '#f4f2e8', { flat: true });
   for (const y of [-W + 1.3, W - 1.3]) R.lamp(L + 0.1, y, 3.2, 1.7, 0.8, '#fff6d8');
-  for (const y of [-W + 1.2, W - 1.2]) R.lamp(-L - 0.1, y, M.tail - 1.1, 1.6, 0.9, '#c0392b');
+  for (const y of [-W + 1.2, W - 1.2]) R.lamp(-L - 0.1, y, M.tail - 1.1, 1.6, 0.9, braking ? '#ff5a40' : '#c0392b', braking && LIGHT.tail, 7, 0.9);
+  if (sig && Math.sin(time * Math.PI * 3) > 0) for (const [x, z] of [[L + 0.16, 3.2], [-L - 0.16, M.tail - 1.1]]) {
+    R.lamp(x, sig * (W - 0.5), z, 1, 0.9, '#ffb327', LIGHT.amber, 6, 0.9);
+    const q = R.P(x, sig * (W - 0.5), z); if (!night()) ctx.drawImage(glowSprite(LIGHT.amber, 0.5), q[0] - 3, q[1] - 3, 6, 6);
+  }
   R.end(-L - 0.12, -1, 1, 2.0, 2.7, '#f4f2e8', { flat: true });
   R.box(-L - 0.6, -L, W - 2.2, W - 1.6, 1.2, 1.6, '#8a8d92', { layer: 2 });
   if (t.model === 2) { for (const y of [-W + 1.4, W - 1.4]) R.box(M.rw[0] + 0.5, M.ws[1] - 0.4, y - 0.25, y + 0.25, zr, zr + 0.6, '#2b2d31', { layer: 2 }); R.box(-L - 0.9, -L - 0.2, -1.2, 1.2, 3, 5.6, '#2b2d31', { layer: 2 }); }
@@ -5008,8 +5153,9 @@ function spriteGlow(sp, def, variant) {
   c.crop = sp.canvas.crop;
   return c;
 }
+const POP_T = 0.85;
 function drawBuilding(b) { drawBuildingBody(b); drawLive(b); drawBadges(b); }
-// seconds since the building was placed (it pops up during the first half second)
+// seconds since the building was placed (it springs up during the first POP_T seconds)
 function buildingAge(b) {
   if (!b.born || b.born > performance.now()) b.born = performance.now() - 5000;
   return (performance.now() - b.born) / 1000;
@@ -5019,7 +5165,7 @@ function drawBuildingBody(b) {
   const def = BUILDINGS[b.type], k = b.size || 1;
   const p = toScreen(b.x + k / 2, b.y + k / 2);
   const age = buildingAge(b);
-  const pop = age < 0.5 ? Math.sin(Math.min(1, age / 0.5) * Math.PI * 0.5) * (1 + 0.15 * Math.sin(age * 12) * (1 - age * 2)) : 1;
+  const pop = age < POP_T && !CALM ? Math.max(0.02, 1 - Math.exp(-6.2 * age) * Math.cos(11.5 * age)) : 1;   // springs up, overshoots a little, settles
   const lit = nightFactor(S.hour) > 0.2 && efficiency(b) > 0;
   const seed = hash(b.id);
   ctx.save();
@@ -7379,10 +7525,11 @@ function drawLinks() {
 
 // move and age all particles (drawObjects paints the ones with a depth); draw the rest on top (bursts, effects)
 function stepParticles(dt) {
-  let j = 0;
+  let j = 0; const f = Math.min(3, dt * 60);   // speeds are per 1/60 s, whatever the screen's refresh rate
   for (let i = 0; i < particles.length; i++) {
     const p = particles[i];
-    p.x += p.vx; p.y += p.vy; p.vy += p.g; p.life -= dt * 0.8;
+    p.x += p.vx * f; p.y += p.vy * f; p.vy += p.g * f; p.life -= dt * 0.8;
+    if (p.drag) { const k = Math.pow(p.drag, f); p.vx *= k; p.vy *= k; }
     if (p.life > 0) particles[j++] = p;
   }
   particles.length = j;
@@ -7402,11 +7549,169 @@ function drawParticle(p) {
       // puffs grow as they age; long-lived smoke starts small and billows out
       if (p.life0 == null) p.life0 = p.life;
       const grow = p.life0 > 1.6 ? 0.4 + (1 - p.life / p.life0) * 1.4 : 1.6 - p.life * 0.5;
-      ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.1, p.r * grow), 0, 7); ctx.fill();
+      const r = Math.max(0.1, p.r * grow) * 1.45; ctx.drawImage(puffSprite(p.col), p.x - r, p.y - r, r * 2, r * 2);
+    } else if (p.kind === 'paper') {
+      // a scrap of confetti tumbling over: it turns its edge to you and back
+      const a = p.life * p.sp + p.ph, c = Math.cos(a * 0.6), n = Math.sin(a * 0.6), w = 2.3 * Math.cos(a * 1.7), h = 1.5;
+      ctx.fillStyle = p.col; ctx.beginPath(); ctx.moveTo(p.x + w * c - h * n, p.y + w * n + h * c); ctx.lineTo(p.x - w * c - h * n, p.y - w * n + h * c); ctx.lineTo(p.x - w * c + h * n, p.y - w * n - h * c); ctx.lineTo(p.x + w * c + h * n, p.y + w * n - h * c); ctx.closePath(); ctx.fill();
+    } else if (p.kind === 'leaf') {
+      const a = p.life * 3 + p.ph;
+      ctx.globalAlpha = Math.min(1, p.life * 1.5, (p.life0 - p.life) * 4); ctx.fillStyle = p.col;
+      ctx.beginPath(); ctx.ellipse(p.x + Math.sin(a) * 3, p.y, 1.3, 0.35 + 0.45 * Math.abs(Math.cos(a)), a * 0.7, 0, 7); ctx.fill();
+    } else if (p.kind === 'ring') {
+      const u = 1 - p.life / p.life0, r = p.r * (1 - (1 - u) ** 3);
+      ctx.globalAlpha = (1 - u) * 0.8; ctx.strokeStyle = p.col; ctx.lineWidth = 2.2 * (1 - u) + 0.3;
+      ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * HH / HW, 0, 0, 7); ctx.stroke();
     } else { ctx.fillStyle = p.col; ctx.fillRect(p.x, p.y, 4, 4); }
   }
   ctx.globalAlpha = 1;
 }
+
+// a soft round puff in any colour (hex or rgba), made once per colour
+const puffArt = new Map();
+function puffSprite(col) {
+  let c = puffArt.get(col); if (c) return c;
+  let v, a = 1; if (col[0] === '#') { const h = col.length === 4 ? col.replace(/[^#]/g, '$&$&') : col, n = parseInt(h.slice(1), 16); v = [n >> 16, (n >> 8) & 255, n & 255]; } else { const m = col.match(/[\d.]+/g).map(Number); v = m.slice(0, 3); a = m[3] ?? 1; }
+  c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d'), gr = g.createRadialGradient(24, 24, 0, 24, 24, 24);
+  gr.addColorStop(0, `rgba(${v},${a})`); gr.addColorStop(0.45, `rgba(${v},${a * 0.8})`); gr.addColorStop(0.75, `rgba(${v},${a * 0.3})`); gr.addColorStop(1, `rgba(${v},0)`);
+  g.fillStyle = gr; g.fillRect(0, 0, 48, 48);
+  puffArt.set(col, c); return c;
+}
+
+// ---------- ambient life: birds, a hot-air balloon, ducks, falling leaves, fireflies, glints and reflections ----------
+// Small things that only decorate. They stand still with the game (pause), stay away for players who ask for less motion,
+// and are left out on the lightest graphics level.
+const life = { key: '', clock: 0, wet: [], lamps: [], glow: [], flocks: [], balloon: { t: -14 } };
+const lifeOn = () => !CALM && Q.level > 0;
+const fairWeather = () => weather.kind === 'clear' || weather.kind === 'cloudy';
+function lifeSites() {
+  const key = S.map + '|' + worldGen; if (life.key === key) return life;
+  Object.assign(life, { key, wet: [], lamps: [], glow: [], flocks: [] });
+  for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) {
+    if (terrain[x + y * GRID] === 2) life.wet.push([x, y, hash(x * 131 + y * 37)]);
+    const h = hash(x * 17 + y * 211); if (isPark(x, y) && h % 5 === 0 && life.glow.length < 40) life.glow.push([x, y, h]);
+  }
+  // street lamps that stand by the water: their light lies on it
+  for (const L of streetLamps) for (const [dx, dy] of [[1, 0], [0, 1]]) for (let k = 1; k < 3; k++) {
+    const x = Math.floor(L.gx) + dx * k, y = Math.floor(L.gy) + dy * k; if (!inGrid(x, y)) break;
+    if (terrain[x + y * GRID] === 2) { life.lamps.push({ gx: dx ? x + 0.3 : L.gx, gy: dy ? y + 0.3 : L.gy, s: hash(x * 7 + y * 3) % 60 / 10 }); break; }
+  }
+  const mid = GRID / 2, w = life.wet.length ? life.wet[Math.floor(life.wet.length * 0.45)] : [mid, mid];
+  const flock = (kind, n, gx, gy, rx, ry, z, v, a) => life.flocks.push({ kind, n, gx, gy, rx, ry, z, v, a });
+  if (mapInfo().desert) flock('vulture', 3, mid, mid, 5, 4, 150, 0.16, 1);
+  else if (mapInfo().farm) { flock('crow', 7, mid - 3, mid + 2, 7, 5, 70, 0.3, 0); flock('crow', 4, mid + 6, mid - 5, 4, 5, 90, -0.34, 2); }
+  else { if (life.wet.length) flock('gull', 7, w[0], w[1], 6, 4.5, 85, 0.3, 0); flock('pigeon', 11, mid + 2, mid - 1, 6.5, 6, 100, -0.38, 2); }
+  return life;
+}
+const DUCK = [['#8d8f8c', '#1f6b45', '#6a4630'], ['#94724c', '#7c5c3a', '#80603c']];   // drake and duck: body, head, breast
+function duck(x, y, k, s) {
+  const [body, head, breast] = DUCK[k];
+  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(x, y - 0.8, 1.9, 0.95, 0, 0, 7); ctx.moveTo(x - s * 1.2, y - 1.1); ctx.lineTo(x - s * 2.6, y - 1.8); ctx.lineTo(x - s * 1.3, y - 0.3); ctx.fill();
+  ctx.fillStyle = breast; ctx.beginPath(); ctx.ellipse(x + s * 1.1, y - 0.8, 0.8, 0.8, 0, 0, 7); ctx.fill();
+  ctx.fillStyle = head; ctx.beginPath(); ctx.arc(x + s * 1.6, y - 2.1, 0.75, 0, 7); ctx.fill(); ctx.fillStyle = '#e8a33a'; ctx.fillRect(x + s * 2.2 - (s < 0 ? 0.9 : 0), y - 2.1, 0.9, 0.35);
+}
+function pondDucks(x, y, h) {
+  for (let k = 0; k < 2; k++) {
+    const a = life.clock * (0.22 + (h % 5) * 0.02) * (k ? 1 : -1) + h + k * 2.6, at = (u) => toScreen(x + 0.5 + Math.cos(u) * 0.19, y + 0.55 + Math.sin(u) * 0.12), p = at(a), q = at(a + (k ? 0.1 : -0.1)), s = q.x >= p.x ? 1 : -1;
+    ctx.strokeStyle = 'rgba(255,255,255,0.5)'; ctx.lineWidth = 0.35;
+    for (let j = 0; j < 2; j++) { const u = (life.clock * 0.7 + j / 2) % 1; ctx.globalAlpha = 1 - u; ctx.beginPath(); ctx.ellipse(p.x - s * u * 1.5, p.y, 1.6 + u * 2.6, 0.7 + u * 1.1, 0, 0, 7); ctx.stroke(); } ctx.globalAlpha = 1;
+    duck(p.x, p.y + Math.sin(life.clock * 2 + k) * 0.2, k, s);
+  }
+}
+// things with a depth of their own go into the object list, so a building in front hides them
+function lifeItems(items, nightOn) {
+  if (!lifeOn()) return;
+  const Lf = lifeSites(), nf = nightFactor(S.hour + (S._frac || 0)); if (sim.speed) Lf.clock += frameDt;
+  if (!mapInfo().farm) for (let y = 0; y < GRID; y++) for (let x = 0; x < GRID; x++) if (isPark(x, y) && parkKind(x, y) === 'pond') items.push({ d: x + y + 1.02, gx: x + 0.5, gy: y + 0.55, fn: () => pondDucks(x, y, hash(x * 5 + y * 71)) });
+  if (nightOn && nf > 0.3) {
+    for (const L of Lf.lamps) items.push({ d: L.gx + L.gy, gx: L.gx, gy: L.gy, fn: () => {
+      const p = toScreen(L.gx, L.gy);
+      for (let k = 0; k < 4; k++) lights.push({ glow: true, x: p.x + Math.sin(Lf.clock * 1.7 + k * 1.9 + L.s) * (0.6 + k * 0.45), y: p.y + WD + k * 3.1, r: 5.6 - k * 0.8, ry: 1.5, col: '255,214,140', a: [0.75, 0.55, 0.4, 0.25][k] });
+    } });
+    if (fairWeather() && !mapInfo().desert && nf > 0.6) for (const [x, y, h] of Lf.glow) items.push({ d: x + y + 1.3, gx: x + 0.5, gy: y + 0.5, fn: () => {
+      for (let k = 0; k < 3; k++) {
+        const c = Lf.clock * 0.35 + (h >> k) % 50, b = Math.sin(Lf.clock * 1.5 + k * 2.3 + h % 13); if (b < 0) continue;
+        const p = toScreen(x + 0.5 + Math.sin(c * 1.3 + k) * 0.42, y + 0.5 + Math.cos(c + k * 2) * 0.42), r = 3.4 * b; lights.push({ glow: true, x: p.x, y: p.y - 5 - Math.sin(c * 2.1) * 4, r, col: '214,255,120', a: 0.95 });
+      }
+    } });
+  }
+  // a leaf lets go of a tree now and then, more often when it blows
+  if (sim.speed && !mapInfo().desert && S.trees.length && Math.random() < frameDt * (1.6 + (weather.wind || 0) / 8)) {
+    const i = S.trees[Math.floor(Math.random() * S.trees.length)], x = i % GRID, y = Math.floor(i / GRID), p = toScreen(x + 0.5, y + 0.5);
+    if (!S.tiles[i] && tileInView(x, y)) particles.push({ d: x + y + 1.2, x: p.x + (Math.random() - 0.5) * 9, y: p.y - 17 - Math.random() * 5, vx: 0.08 + (weather.wind || 0) / 120, vy: 0.13, g: 0, life: 1.9, life0: 1.9, ph: Math.random() * 7, kind: 'leaf', col: ['#8fae45', '#c9a23a', '#6f9a3c', '#b8762f'][Math.floor(Math.random() * 4)] });
+  }
+}
+// on the water, under the quays: sun glints by day, rings where rain falls
+function drawWaterLife(night) {
+  if (!lifeOn()) return;
+  const Lf = lifeSites(), rain = weather.kind === 'rain' || weather.kind === 'storm' || weather.kind === 'drizzle', sun = (1 - night) * (1 - (weather.sunBlock || 0) * 0.8);
+  if (rain) {
+    const rings = [[], [], [], []];
+    for (const [x, y, h] of Lf.wet) { if (!tileInView(x, y)) continue; const c = time * 1.5 + (h % 100) / 100, u = c % 1, r = hash(h + Math.floor(c)); rings[Math.floor(u * 4)].push([x + (r % 90 + 5) / 100, y + ((r >> 8) % 90 + 5) / 100, u]); }
+    ctx.strokeStyle = '#e6f2fb'; ctx.lineWidth = 0.5;
+    rings.forEach((L, k) => { if (!L.length) return; ctx.globalAlpha = 0.75 - k * 0.19; ctx.beginPath(); for (const [gx, gy, u] of L) { const p = toScreen(gx, gy), r = 0.8 + u * 5; ctx.moveTo(p.x + r, p.y + WD); ctx.ellipse(p.x, p.y + WD, r, r * 0.5, 0, 0, 6.29); } ctx.stroke(); });
+    ctx.globalAlpha = 1;
+  } else if (sun > 0.15) {
+    ctx.lineCap = 'round';
+    for (const [x, y, h] of Lf.wet) {
+      if (h % 3) continue; const c = Lf.clock * 0.42 + (h % 97) / 97, u = c % 1; if (u > 0.34 || !tileInView(x, y)) continue;
+      const r = hash(h + Math.floor(c) * 13), b = Math.sin(u / 0.34 * Math.PI), p = toScreen(x + (r % 80 + 10) / 100, y + ((r >> 8) % 80 + 10) / 100), l = 3.4 * b, Y = p.y + WD;
+      inkAt(b * sun, p.x - l, Y, p.x + l, Y); inkAt(b * sun, p.x, Y - l * 0.7, p.x, Y + l * 0.7);
+    }
+    inkFlush('#fffdf0', 0.55); ctx.lineCap = 'butt';
+  }
+}
+const FEATHER = { gull: ['#ffffff', '#c3cad2', 1.15], pigeon: ['#8b93a1', '#6b7484', 0.85], crow: ['#23242a', '#33353c', 1], vulture: ['#3a2c22', '#54402f', 2.1] };
+function bird(x, y, dx, flap, kind, a) {
+  const [body, wing, s] = FEATHER[kind], w = 4.1 * s, up = flap * 2.6 * s, f = dx >= 0 ? 1 : -1;
+  ctx.globalAlpha = a; ctx.strokeStyle = wing; ctx.lineWidth = 0.95 * s; ctx.lineCap = ctx.lineJoin = 'round';
+  ctx.beginPath(); ctx.moveTo(x - w, y - up * 0.7 + 0.8 * s); ctx.quadraticCurveTo(x - w * 0.5, y - up - 0.6 * s, x, y); ctx.quadraticCurveTo(x + w * 0.5, y - up - 0.6 * s, x + w, y - up * 0.7 + 0.8 * s); ctx.stroke();
+  ctx.fillStyle = body; ctx.beginPath(); ctx.ellipse(x + f * 0.4 * s, y + 0.2 * s, 1.75 * s, 0.75 * s, f * 0.15, 0, 7); ctx.fill();
+  ctx.lineCap = 'butt';
+}
+function drawSkyLife(dt, night) {
+  if (!lifeOn()) return;
+  const Lf = lifeSites(), c = Lf.clock, dry = fairWeather() || weather.kind === 'fog', show = Math.max(0, 1 - night * 1.6);
+  if (dry && show > 0) for (const F of Lf.flocks) {
+    const glide = F.kind === 'vulture' || F.kind === 'gull', P = [];
+    for (let i = 0; i < F.n; i++) {
+      // each bird trails the leader a little to one side, and nobody keeps the line perfectly
+      const a = F.a + c * F.v - Math.sign(F.v) * i * (F.kind === 'vulture' ? 1.9 : 0.075), o = ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.17) + Math.sin(c * 0.9 + i * 2.4) * 0.16, w = 1 + 0.18 * Math.sin(a * 2.3 + F.a);
+      const gx = F.gx + Math.cos(a) * (F.rx * w + o), gy = F.gy + Math.sin(a) * (F.ry * w + o), dgx = -Math.sin(a) * F.rx * Math.sign(F.v), dgy = Math.cos(a) * F.ry * Math.sign(F.v), p = toScreen(gx, gy);
+      const beat = c * (glide ? 7 : 13) + i * 1.3, rest = glide ? Math.max(0, Math.sin(c * 0.5 + i * 0.8 + F.a)) : 0.15;
+      P.push([p.x, p.y, F.z + Math.sin(c * 0.8 + i) * 4, dgx - dgy, Math.sin(beat) * (1 - rest) + 0.35 * rest]);
+    }
+    ctx.fillStyle = '#141c28'; ctx.globalAlpha = 0.16 * show; ctx.beginPath(); for (const [x, y] of P) { ctx.moveTo(x + 2.4, y); ctx.ellipse(x, y, 2.4, 1, 0, 0, 6.29); } ctx.fill();
+    for (const [x, y, z, dx, fl] of P) bird(x, y - z, dx, fl, F.kind, show);
+    ctx.globalAlpha = 1;
+  }
+  drawBalloon(Lf.balloon, sim.speed ? dt : 0, night);
+}
+// a striped hot-air balloon that drifts across the city every few minutes, in calm and dry weather only
+const BALLOON_T = 95, GORES = ['#d8453c', '#fbf1dc', '#e8a33a', '#fbf1dc', '#2f6f8f', '#fbf1dc', '#d8453c'];
+function drawBalloon(b, dt, night) {
+  if (mapInfo().desert) return;
+  if (b.t < 0) { b.t += dt; if (b.t >= 0) { if (!fairWeather() || (weather.wind || 0) > 30) b.t = -30; else { b.t = 0; b.y = GRID * (0.25 + Math.random() * 0.5); } } if (b.t < 0) return; }
+  b.t += dt; if (b.t > BALLOON_T) { b.t = -70 - Math.random() * 60; return; }
+  const u = b.t / BALLOON_T, gx = -5 + u * (GRID + 10), gy = b.y + Math.sin(u * 5) * 1.5, p = toScreen(gx, gy), z = 175 + Math.sin(b.t * 0.35) * 10, edge = Math.min(1, u * 14, (1 - u) * 14);
+  const X = p.x, Y = p.y - z, R = 23, tilt = Math.sin(b.t * 0.6) * 0.035;
+  if (gx > 0 && gx < GRID) { ctx.globalAlpha = 0.5 * edge * (1 - night * 0.7); ctx.drawImage(glowSprite('20,28,44', 0.55), p.x - 26, p.y - 13, 52, 26); }
+  ctx.save(); ctx.globalAlpha = edge; ctx.translate(X, Y); ctx.rotate(tilt);
+  const half = (w) => { ctx.moveTo(0, -R * 1.02); ctx.bezierCurveTo(w * 1.36, -R * 1.02, w * 1.3, R * 0.35, w * 0.2, R * 1.12); };
+  // gores from the outside in, each a narrower slice of the same outline
+  const n = GORES.length;
+  for (let k = 0; k < n; k++) { const a0 = R * Math.cos(k / n * Math.PI), a1 = R * Math.cos((k + 1) / n * Math.PI); ctx.fillStyle = GORES[k]; ctx.beginPath(); half(-a0); ctx.lineTo(-a1 * 0.2, R * 1.12); ctx.bezierCurveTo(-a1 * 1.3, R * 0.35, -a1 * 1.36, -R * 1.02, 0, -R * 1.02); ctx.fill(); }
+  const sh = ctx.createLinearGradient(-R, 0, R, 0); sh.addColorStop(0, 'rgba(255,255,255,0.22)'); sh.addColorStop(0.4, 'rgba(255,255,255,0)'); sh.addColorStop(1, 'rgba(30,20,30,0.34)');
+  ctx.fillStyle = sh; ctx.beginPath(); half(-R); ctx.lineTo(R * 0.2, R * 1.12); ctx.bezierCurveTo(R * 1.3, R * 0.35, R * 1.36, -R * 1.02, 0, -R * 1.02); ctx.fill();
+  const fire = Math.max(0, Math.sin(b.t * 0.9)) ** 3;
+  ctx.strokeStyle = 'rgba(60,45,30,0.8)'; ctx.lineWidth = 0.4; ctx.beginPath(); for (const d of [-1, 1]) { ctx.moveTo(d * R * 0.2, R * 1.12); ctx.lineTo(d * 3, R * 1.12 + 8); } ctx.stroke();
+  if (fire > 0.05) { ctx.fillStyle = '#ffb63f'; ctx.beginPath(); ctx.ellipse(0, R * 1.12 + 3.2 - fire * 2, 0.9, 1 + fire * 2.8, 0, 0, 7); ctx.fill(); ctx.fillStyle = '#fff3c0'; ctx.beginPath(); ctx.ellipse(0, R * 1.12 + 3.8 - fire, 0.45, 0.6 + fire * 1.4, 0, 0, 7); ctx.fill(); }
+  ctx.fillStyle = '#8a5f34'; ctx.fillRect(-3.3, R * 1.12 + 8, 6.6, 4.6); ctx.fillStyle = '#6d4826'; ctx.fillRect(0.6, R * 1.12 + 8, 2.7, 4.6); ctx.fillStyle = '#b58850'; ctx.fillRect(-3.6, R * 1.12 + 7.5, 7.2, 1);
+  for (const [d, col] of [[-1.5, '#2f4f7a'], [1.3, '#c0392b']]) { ctx.fillStyle = col; ctx.fillRect(d - 0.7, R * 1.12 + 5.6, 1.4, 2); ctx.fillStyle = '#e8bf98'; ctx.beginPath(); ctx.arc(d, R * 1.12 + 5, 0.75, 0, 7); ctx.fill(); }
+  ctx.restore();
+  if (night > 0.1 && fire > 0.05) { lights.push({ glow: true, x: X, y: Y + 4, r: 34 * (0.7 + fire * 0.3), col: '255,170,80', a: 0.5 }); lights.push({ glow: true, x: X, y: Y + R + 6, r: 9, col: '255,214,140', a: 0.95 }); }
+}
+sim.life = () => life; sim.balloon = () => life.balloon;   // for checking from the console
 
 function drawHover() {
   const h = ui.hover; if (!h) return;
@@ -7443,12 +7748,16 @@ function drawWeather(dt, night) {
   // overcast tint over the whole scene
   if (weather.gloom) { ctx.fillStyle = `rgba(70,82,100,${weather.gloom * 0.22 * (1 - night * 0.5)})`; ctx.fillRect(0, 0, W, H); }
   // drifting cloud shadows over the board
-  if (weather.sunBlock > 0.3 && night < 0.8) {
-    ctx.fillStyle = `rgba(30,40,60,${0.08 * weather.sunBlock})`;
-    for (let i = 0; i < 4; i++) {
-      const x = ((time * (8 + wind * 0.6) + i * 360) % (W + 600)) - 300, y = H * (0.25 + 0.17 * i);
-      ctx.beginPath(); ctx.ellipse(x, y, 220, 70, -0.25, 0, 7); ctx.fill();
+  if (night < 0.8 && Q.level > 0) {
+    // they lie on the board, so they move along with it; on a clear day only a faint one now and then
+    const sb = weather.sunBlock || 0, n = sb > 0.3 ? 5 : 2, span = GRID * HW * 2 + 900, spr = glowSprite('26,34,56', 1), mid = toScreen(GRID / 2, GRID / 2);
+    ctx.globalAlpha = (0.1 + 0.08 * sb) * (1 - night);
+    for (let i = 0; i < n; i++) {
+      const x = mid.x + ((time * (7 + wind * 0.4) + i * span / n + i * 137) % span) - span / 2, y = mid.y + ((i * 0.381 + 0.2) % 1 - 0.5) * GRID * HH * 1.3;
+      const sx = W / 2 + (x + cam.x) * cam.z, sy = H / 2 + (y + cam.y) * cam.z, w = (300 + (i % 3) * 90) * cam.z, h = w * 0.4;
+      if (sx + w > 0 && sx - w < W && sy + h > 0 && sy - h < H) ctx.drawImage(spr, sx - w, sy - h, w * 2, h * 2);
     }
+    ctx.globalAlpha = 1;
   }
   if (k === 'fog') {
     const g = ctx.createLinearGradient(0, 0, 0, H);
@@ -7456,7 +7765,7 @@ function drawWeather(dt, night) {
     ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
     for (let i = 0; i < 6; i++) {
       const x = ((time * 12 + i * 260) % (W + 500)) - 250;
-      ctx.fillStyle = 'rgba(245,247,248,0.09)'; ctx.beginPath(); ctx.ellipse(x, H * (0.3 + i * 0.11), 300, 40, 0, 0, 7); ctx.fill();
+      const y = H * (0.3 + i * 0.11) + Math.sin(time * 0.3 + i * 2) * 8; ctx.drawImage(glowSprite('245,247,248', 0.3), x - 380, y - 70, 760, 140);
     }
   }
   const want = k === 'snow' ? 260 : k === 'rain' ? 380 : k === 'storm' ? 520 : k === 'drizzle' ? 140 : 0;
@@ -7477,7 +7786,7 @@ function drawWeather(dt, night) {
       d.y += sp * d.s * dt; d.x += sp * d.s * slant * dt;
       if (d.y > H) {
         // splash where the drop lands
-        if (Math.random() < 0.25) splash.length < 160 && splash.push({ x: d.x, y: H * (0.3 + Math.random() * 0.65), t: 0 });
+        if (Math.random() < 0.25) splash.length < 160 && splash.push({ gx: Math.random() * GRID, gy: Math.random() * GRID, t: 0 });
         d.y = -20; d.x = Math.random() * (W + 200) - 200;
       }
       const l = (k === 'drizzle' ? 7 : 13) * d.s;
@@ -7488,7 +7797,9 @@ function drawWeather(dt, night) {
     for (let i = splash.length - 1; i >= 0; i--) {
       const s = splash[i]; s.t += dt * 3;
       if (s.t > 1) { splash.splice(i, 1); continue; }
-      ctx.globalAlpha = 1 - s.t; ctx.beginPath(); ctx.ellipse(s.x, s.y, 2 + s.t * 6, 1 + s.t * 3, 0, 0, 7); ctx.stroke();
+      const p = toScreen(s.gx, s.gy), x = W / 2 + (p.x + cam.x) * cam.z, y = H / 2 + (p.y + cam.y) * cam.z, r = (1 + s.t * 4) * Math.min(2.4, cam.z);
+      if (x < -20 || y < -20 || x > W + 20 || y > H + 20) continue;
+      ctx.globalAlpha = 1 - s.t; ctx.beginPath(); ctx.ellipse(x, y, r, r * 0.5, 0, 0, 7); ctx.stroke();
     }
     ctx.globalAlpha = 1;
   }
@@ -7579,22 +7890,31 @@ function fieldRows() {
 }
 // things standing in the fields: corn stalks, wheat shocks, hay bales, tobacco, grazing cows and a plough team
 function fieldItems(items, x, y, h) {
-  const c = cropAt(x, y), add = (gx, gy, fn, occ) => items.push({ d: gx + gy, gx, gy, occ, fn });
+  const c = cropAt(x, y), add = (gx, gy, fn, occ, id) => { const it = { d: gx + gy, gx, gy, occ, fn }; items.push(id ? still(it, id + x + ',' + y) : it); };
   if (c === 'corn') add(x + 0.5, y + 0.5, () => cornStalks(x, y, h), true);
-  else if (c === 'tobacco') add(x + 0.5, y + 0.5, () => tobaccoPlants(x, y, h));
-  else if (c === 'wheat' && h % 2) add(x + 0.5, y + 0.5, () => shocks(x, y, h));
-  else if (c === 'hay' && h % 3 === 0) add(x + 0.55, y + 0.5, () => haybales(x, y, h));
+  else if (c === 'tobacco') add(x + 0.5, y + 0.5, () => tobaccoPlants(x, y, h), false, 'ft');
+  else if (c === 'wheat' && h % 2) add(x + 0.5, y + 0.5, () => shocks(x, y, h), false, 'fs');
+  else if (c === 'hay' && h % 3 === 0) add(x + 0.55, y + 0.5, () => haybales(x, y, h), false, 'fh');
   else if (c === 'pasture' && h % 3 === 0) { const g = grazePos(x, y, h); add(g.gx, g.gy, () => cow(x, y, h)); }
   else if (c === 'plowed' && h % 5 === 0) { const p = plowPos(x, y, h); add(p.gx, p.gy, () => plowTeam(x, y, h), true); }
 }
 function cornStalks(x, y, h) {
   const along = (((x / 5) | 0) + ((y / 5) | 0)) % 2, sway = Math.sin(time * (1.4 + (weather.wind || 0) / 14) + h) * (0.6 + (weather.wind || 0) / 14);
+  // one path per colour for the whole patch: stalks, leaves, tassels
+  const P = [];
   for (let r = 0; r < 5; r++) for (let k = 0; k < 3; k++) {
-    const u = 0.08 + r * 0.2, w = 0.2 + k * 0.3, p = along ? toScreen(x + w, y + u) : toScreen(x + u, y + w), H = 8 + ((h >> (r + k)) & 3);
-    ctx.strokeStyle = '#4f7a2a'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(p.x, p.y); ctx.quadraticCurveTo(p.x + sway * 0.4, p.y - H * 0.6, p.x + sway, p.y - H); ctx.stroke();
-    ctx.strokeStyle = '#6a9a3a'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(p.x, p.y - H * 0.45); ctx.lineTo(p.x - 2.2 + sway * 0.3, p.y - H * 0.35); ctx.moveTo(p.x, p.y - H * 0.6); ctx.lineTo(p.x + 2.2 + sway * 0.5, p.y - H * 0.55); ctx.stroke();
-    ctx.fillStyle = '#e8cf7a'; ctx.fillRect(p.x + sway - 0.4, p.y - H - 1.6, 0.8, 1.8);                                   // tassel
+    const u = 0.08 + r * 0.2, w = 0.2 + k * 0.3, p = along ? toScreen(x + w, y + u) : toScreen(x + u, y + w);
+    P.push([p.x, p.y, 8 + ((h >> (r + k)) & 3)]);
   }
+  ctx.strokeStyle = '#4f7a2a'; ctx.lineWidth = 0.9; ctx.beginPath();
+  for (const [X, Y, H] of P) { ctx.moveTo(X, Y); ctx.quadraticCurveTo(X + sway * 0.4, Y - H * 0.6, X + sway, Y - H); }
+  ctx.stroke();
+  ctx.strokeStyle = '#6a9a3a'; ctx.lineWidth = 0.6; ctx.beginPath();
+  for (const [X, Y, H] of P) { ctx.moveTo(X, Y - H * 0.45); ctx.lineTo(X - 2.2 + sway * 0.3, Y - H * 0.35); ctx.moveTo(X, Y - H * 0.6); ctx.lineTo(X + 2.2 + sway * 0.5, Y - H * 0.55); }
+  ctx.stroke();
+  ctx.fillStyle = '#e8cf7a'; ctx.beginPath();
+  for (const [X, Y, H] of P) ctx.rect(X + sway - 0.4, Y - H - 1.6, 0.8, 1.8);   // tassels
+  ctx.fill();
 }
 function tobaccoPlants(x, y, h) {
   const along = (((x / 5) | 0) + ((y / 5) | 0)) % 2;

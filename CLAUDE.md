@@ -16,7 +16,7 @@ Cosy board-game-style city builder (Antwerpen, Brussel, Gent, Nahr al-Tamr, Frie
 - `js/game.js` **state and rules only — no DOM or canvas**. Exports `S` (state), `D` (derived stats), `newGame/save/load/wipe/hasSave`, `on(fn)` event listeners, `log`. Keep it pure so logic tests can import it directly.
 - `js/render.js` (~440 KB) all canvas drawing: tiles, 3D-modelled vehicles, trains, weather/disaster FX, photo mode, camera. Search it rather than reading it whole.
 - `js/config.js` buildings, resources, costs, balancing (`GRID`, `HOUR_MS`, `BUILDINGS`, `RESOURCES`, `CUR`).
-- `js/maps.js` city maps (`MAPS`, `MAP_ORDER`). `js/ui.js` panels/HUD/market/rule builder. `js/tutorial.js` first-run tutorial. `js/weather.js` live weather from Open-Meteo.
+- `js/maps.js` city maps (`MAPS`, `MAP_ORDER`). `js/ui.js` panels/HUD/market/rule builder. `js/tutorial.js` first-run tutorial. `js/weather.js` live weather from Open-Meteo. `js/sound.js` synthesised ambience (zoom-aware), through the master volume and mute in `render.js`.
 - `js/amish.js` Friedensdaal theme: `applyTheme` + `tr()` translate **all** UI text (incl. aria labels, toasts, log, tutorial) to Pennsylvania Dutch. Any new user-visible string must go through `tr()`.
 - `assets/symbols/` public-domain flags/arms (credits in `CREDITS.txt`).
 
