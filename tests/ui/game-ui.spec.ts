@@ -372,8 +372,6 @@ test.describe('Water, traffic and camera (v17)', () => {
     await expect.poll(async () => { (await legs()).forEach((l: number, i: number) => { if (l !== start[i]) moved[i] = true; }); return moved; }, { timeout: 40_000 }).toEqual([true, true]);
   });
 
-  // Regression test: until v17 the pedals' angle was time x speed, so it raced whenever a cyclist sped up or
-  // braked (and turned backwards). Now it is integrated per frame: it only moves on, at a rider's cadence.
   test('houses drawn by day light their windows after dark', async ({ city: page }) => {
     // count warm lamplight pixels in the same view, first by day and then at 23:00 (the pictures of the houses are cached)
     const { day, night } = await page.evaluate(async () => {
@@ -396,24 +394,27 @@ test.describe('Water, traffic and camera (v17)', () => {
     expect(night).toBeGreaterThan(0.012);
   });
 
+  // Regression test: until v17 the pedals' angle was time x speed, so it raced whenever a cyclist sped up or
+  // braked (and turned backwards). Now it is integrated per frame: it only moves on, at a rider's cadence.
   test('cyclists pedal at a steady, realistic cadence', async ({ city: page }) => {
     await render(page);
-    const steps = await page.evaluate(async () => {
+    const riders = await page.evaluate(async () => {
       const R: any = await import('/js/render.js');
-      const bikes = () => R.taxis.filter((t: any) => t.kind === 'bike' && t.ca != null);
-      for (let k = 0; k < 30 && !bikes().length; k++) await new Promise((r) => setTimeout(r, 200));
-      const out: number[] = [];
-      for (let k = 0; k < 10; k++) {
-        const a = bikes().map((t: any) => t.ca), t0 = performance.now();
-        await new Promise((r) => setTimeout(r, 250));
-        const dt = (performance.now() - t0) / 1000;
-        bikes().forEach((t: any, i: number) => { if (a[i] != null) out.push((t.ca - a[i]) / dt); });
-      }
-      return out;
+      // Each rider is followed as itself, not by its place in the list: that shifts when a cyclist comes or goes.
+      const seen = new Map<any, { t: number; ca: number }[]>();
+      const sample = () => { for (const t of R.taxis) if (t.kind === 'bike' && t.ca != null) seen.set(t, [...(seen.get(t) ?? []), { t: performance.now(), ca: t.ca }]); };
+      const until = performance.now() + 25_000; // a cyclist who stays in the street for 2 seconds
+      const long = () => [...seen.values()].filter((l) => l[l.length - 1].t - l[0].t >= 2000);
+      while (performance.now() < until && !long().length) { await new Promise((r) => setTimeout(r, 250)); sample(); }
+      // the angle moves on once per drawn frame, so the pace is taken over the whole ride, not between two samples
+      return long().map((l) => ({
+        smallest: Math.min(...l.slice(1).map((p, k) => p.ca - l[k].ca)),
+        pace: (l[l.length - 1].ca - l[0].ca) / ((l[l.length - 1].t - l[0].t) / 1000),
+      }));
     });
-    expect(steps.length).toBeGreaterThan(0);
+    expect(riders.length).toBeGreaterThan(0);
     // never backwards, never faster than about 80 rpm (8.4 rad/s)
-    for (const w of steps) { expect(w).toBeGreaterThanOrEqual(0); expect(w).toBeLessThan(8.5); }
+    for (const r of riders) { expect(r.smallest).toBeGreaterThanOrEqual(0); expect(r.pace).toBeLessThan(8.5); }
   });
 
   test('C follows a citizen with the camera, and Stop ends it', async ({ city: page }) => {

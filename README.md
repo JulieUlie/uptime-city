@@ -84,7 +84,7 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **All six numbers in view:** as the city grows (€45,000, 2,345 residents, Day 45) Jobs no longer slides out of the HUD on a laptop. When the numbers do not fit, the extras give way one step at a time: the labels, the title, the weather text, the camera buttons, tighter chips, and in a narrow window the numbers get a row of their own.
 - **Clearer icons:** zoom in, zoom out and fit-to-screen are drawn icons with the same stroke, instead of characters that fell back to other fonts (fit showed as a tiny +, and − as a thin dash).
 - 85 tests (7 new: on 1280×720, 1366×768 and Full HD at 125% the zoom buttons cover no tab, panel or log and stay under the menu, and all six numbers stay in view as the city grows, in Friedensdaal too).
-- **Known issues:** in Antwerpen the Sint-Annaveer and DeWaterbus can still touch at the Steenplein and Sint-Anna pontoons, because their berths lie too close together. The "no two vessels ever overlap" test therefore failed in about one run in three (fixed in v19). The cyclist cadence test fails in about one in six, as it already did in v17.
+- **Known issues:** in Antwerpen the Sint-Annaveer and DeWaterbus can still touch at the Steenplein and Sint-Anna pontoons, because their berths lie too close together. The "no two vessels ever overlap" test therefore failed in about one run in three (fixed in v19). The cyclist cadence test failed in about one in six; that was the test, not the game: it compared different cyclists when one came or went (fixed on 24 Dec 2026).
 
 ## What's new in v17 (16 Dec 2026): lighter, livelier, more detailed
 
