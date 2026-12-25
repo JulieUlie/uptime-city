@@ -1,11 +1,13 @@
 // Boot, game loop, input.
 import { GRID, HOUR_MS, BUILDINGS, RESOURCES, CUR } from './config.js';
 import * as G from './game.js';
-import { initRender, draw, cam, ui, screenToGrid, burst, demolish, disasterFx, unlockAudio, shootDroneAt, resetWorld, fitView, cancelFit, follow, followAt, followNext, followName, stopFollow, ZOOM_MAX, photo, togglePhoto, sim, Q, setQuality, isMuted } from './render.js';
+import { initRender, draw, cam, ui, screenToGrid, burst, demolish, disasterFx, unlockAudio, shootDroneAt, resetWorld, fitView, lookAt, cancelFit, follow, followAt, followNext, followName, stopFollow, ZOOM_MAX, photo, togglePhoto, sim, Q, setQuality, isMuted } from './render.js';
 import { initSound, tickSound, toggleMute, placeSound } from './sound.js';
 import { loadWeather, initWeatherBadge } from './weather.js';
 import { MAPS, MAP_ORDER } from './maps.js';
 import * as UI from './ui.js';
+import { initStatus, renderStatus, celebrate } from './status.js';
+import { makeDialog } from './dialog.js';
 import { initTutorial, tickTutorial, startTutorial } from './tutorial.js';
 import { applyTheme, tr } from './amish.js';
 
@@ -64,20 +66,9 @@ try { firstVisit = !localStorage.getItem('uptime-city-seen'); localStorage.setIt
 // ---------- menu (Mayor's office) ----------
 // A real dialog: focus moves into it when it opens and goes back to where it was when it closes.
 const menuEl = document.getElementById('menu');
-let menuReturn = null;
-function openMenu() {
-  if (!menuEl.hidden) return;
-  menuReturn = document.activeElement;
-  menuEl.hidden = false;
-  menuEl.querySelector('.card').focus({ preventScroll: true });
-  menuEl.scrollTop = 0;
-}
-function closeMenu() {
-  if (menuEl.hidden) return;
-  menuEl.hidden = true;
-  if (menuReturn && menuReturn !== document.body && document.contains(menuReturn)) menuReturn.focus({ preventScroll: true });
-  menuReturn = null;
-}
+const { open: openMenu, close: closeMenu } = makeDialog(menuEl);
+// the status page is a second dialog; "Show" on one of its problems closes it and brings the camera there
+const status = initStatus((i) => { glide = null; endFollow(); lookAt(i % GRID, Math.floor(i / GRID), !calm?.matches); UI.setTool(null); UI.showInspector(innerWidth > 900 ? i : null); });   // on a phone the card would cover the building
 if (firstVisit) openMenu();
 
 // ---------- game events → visuals ----------
@@ -93,6 +84,7 @@ G.on((type, d) => {
     case 'produced': burst(d.i % GRID, Math.floor(d.i / GRID), 'text', `+${RESOURCES[d.k].icon}`); break;
     case 'unlock': UI.toast(`🎉 New building: ${BUILDINGS[d].name}`, 'ok'); UI.renderBuildList(); break;
     case 'incident': UI.toast('🚨 Incident! Look for the red ! on the map', 'err'); break;
+    case 'goal': celebrate(d); placeSound(); break;
     case 'crafted': UI.toast(`🔧 Crafted ${RESOURCES[d].name}`, 'ok'); break;
     case 'ruleFired': UI.flashRule(d); break;
     case 'reset': applyTheme(G.S.map); resetWorld(); loadWeather(G.S.map, MAPS[G.S.map].name); UI.renderBuildList(); UI.renderPanel(true); UI.showInspector(null); document.getElementById('s-city').textContent = MAPS[G.S.map].name; renderCities(); break;
@@ -118,7 +110,7 @@ function frame(now) {
   try { draw(dt); } catch (e) { console.error('draw', e); }
   UI.animPanel(now / 1000);
   panelTimer += dt;
-  if (panelTimer > 0.25) { panelTimer = 0; UI.renderHud(); UI.renderPanel(); tickTutorial(); }
+  if (panelTimer > 0.25) { panelTimer = 0; G.checkGoals(); UI.renderHud(); renderStatus(); UI.renderPanel(); tickTutorial(); }
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -244,9 +236,11 @@ window.addEventListener('keydown', (e) => {
   // browser shortcuts (Ctrl+P prints, Ctrl+F finds) are not game shortcuts
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (e.key === 'm' || e.key === 'M') { if (!e.repeat) { toggleMute(); syncSound(); } return; }   // also while the Mayor's office is open
-  if (e.key === 'Escape') { UI.setTool(null); UI.showInspector(null); closeMenu(); return; }
+  if (e.key === 'Escape') { if (status.isOpen()) { status.close(); return; } UI.setTool(null); UI.showInspector(null); closeMenu(); return; }
   // while the Mayor's office is open the game behind it does not react to keys
   if (!menuEl.hidden) return;
+  if (e.key === 'u') { if (status.isOpen()) status.close(); else status.open(); return; }
+  if (status.isOpen()) return;
   if (e.key === ' ') { e.preventDefault(); setSpeed(speed ? 0 : 1); }
   if (e.key === 'f') { endFollow(); glide = null; fitView(true); }
   if (e.key === 'c') { if (followNext()) syncFollow(); }

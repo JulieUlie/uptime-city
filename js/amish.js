@@ -6,7 +6,7 @@
 //      shows the Deitsch names without knowing about this file;
 //   2. a small live translator turns the remaining English text nodes and labels (HUD, buttons, toasts, the
 //      city log, error messages) into Deitsch as they appear, and remembers the English to put it back.
-import { BUILDINGS, RESOURCES, INTEGRATIONS, SYSTEMS, TRIGGERS, ACTIONS, DISASTERS, INCIDENTS } from './config.js';
+import { BUILDINGS, RESOURCES, INTEGRATIONS, SYSTEMS, TRIGGERS, ACTIONS, DISASTERS, INCIDENTS, SERVICES, GOALS } from './config.js';
 import { MAPS } from './maps.js';
 import { ICONS } from './ui.js';
 
@@ -52,6 +52,10 @@ const DATA = [
     drone: { name: 'Absturz', desc: 'Ebbes fallt vum Himmel.' },
     aliens: { name: 'Fremme vum Himmel', desc: 'Fliegende Deller zappe ganze Hef un nemme en paar Leit mit nuff.' },
   }],
+  [SERVICES, {
+    pow: { name: 'Graft' }, net: { name: 'Laddernschein', icon: '🏮' }, res: { name: 'Heiser', icon: '🏡' },
+    com: { name: 'Schtende', icon: '🥧' }, ind: { name: 'Mills un Schaps', icon: '🌾' }, dc: { name: 'Hoischeiere', icon: '🐄' },
+  }],
   [TRIGGERS, {
     priceAbove: { label: 'Preis vun {res} >' }, priceBelow: { label: 'Preis vun {res} <' }, stockAbove: { label: 'Vorrat vun {res} >' },
     stockBelow: { label: 'Vorrat vun {res} <' }, cashBelow: { label: 'Geldkischt <' }, cashAbove: { label: 'Geldkischt >' },
@@ -78,6 +82,24 @@ const LIST = [
     autoRemed: { name: 'Nochbere helfe', desc: 'Druwwel flicke sich selwer nooch 3 Schtund, fer der halwe Preis.' },
     treasury: { name: 'Schparkischt', desc: 'Die Geldkischt kriegt 0.5% Zins am Daag.' },
     gridBal: { name: 'Graft verdeele', desc: 'Doppelt Sunn in der Nacht, +10% Graft.' },
+  }],
+  [GOALS, {
+    signal: { icon: '🏮', name: 'En Laddernposchde aamache', hint: 'En Laddernposchde braucht Graft: bau aa en Sunnedach.' },
+    pop50: { icon: '🏡', name: 'Blatz fer 50 Leit', hint: 'In eme Bauerehaus wuhne 12 Leit.' },
+    night: { name: 'Die ganz Nacht Licht halde', hint: 'Vun 20:00 bis 07:00 immer Graft, mit fimf Gebeier. Sunnedecher gewwe nachts net viel.' },
+    craft: { name: 'Es erscht Schtick mache', hint: 'Bau en Schreinerschap un geh uff Mache.' },
+    sales: { name: 'Fer €500 uffm Marrick verkaafe', hint: 'Weeze, Holz un was du machscht, alles zehlt.' },
+    pop150: { name: '150 Leit im Daal', hint: 'Im Grossdaadi-Haus is Blatz fer zwee mol so viel Leit.' },
+    rule: { name: 'En Regel schaffe losse', hint: 'Mach en Regel unner Vun selwer un waart bis sie laaft.' },
+    day99: { name: 'En Daag mit 99% Uptime', hint: 'Fimf Gebeier odder meh, un schier nix kaputt. Flick schnell.' },
+    fix5: { name: '5 mol Druwwel flicke', hint: 'Was vun selwer gflickt werd, zehlt aa.' },
+    integ1: { name: 'Die erscht Nochberhilf', hint: 'Unner Nochberhilf schteht was jedes braucht.' },
+    hub: { icon: '🐄', name: 'En Grossi Hoischeier baue', hint: 'Do brauchscht en Buggy aus der Schreinerschap.' },
+    pop500: { icon: '🏘️', name: '500 Leit im Daal', hint: 'Uff eme Grossfamilie-Hof wuhne 90 Leit.' },
+    streak5: { name: 'Fimf Daag noochenanner 99%', hint: 'Nochbere uff der Wacht un en Regel fer flicke helfe viel.' },
+    integ4: { name: '4 mol Nochberhilf uff eemol', hint: 'Bau Grossi Hoischeiere fer meh Kopprechne.' },
+    pop1000: { icon: '🌾', name: '1,000 Leit im Daal', hint: 'Die Grossi Wassermill gebt Graft die ganz Nacht.' },
+    streak14: { name: 'Zwee Woche noochenanner 99%', hint: 'En Daal wu nie schtill schteht.' },
   }],
   [INCIDENTS, {
     ddos: { name: 'Wesbenescht', icon: '🐝' }, outage: { name: 'Verlore Hufeise', icon: '🧲' },
@@ -132,6 +154,15 @@ const WORDS = {
   'New here? Pick a city and a short tutorial will guide you. The game autosaves every in-game day.': 'Nei do? Nemm en Daal, no weist dir die Lanning wie es geht. Es Schpiel hebt jede Daag selwer uff.',
   'Scheldt, Leien & the port': 'Schelde, Leie un der Haffe', 'The pentagon & the Atomium': 'Es Fimfeck un es Atomium',
   'Leie, Graslei & three towers': 'Leie, Graslei un drei Tarem', 'Dunes, palms & the old souk': 'Dinne, Palme un der alt Souk', 'Fields, barns & buggies': 'Felder, Scheiere un Buggys',
+  // status page
+  'City status': 'Wie es im Daal geht', 'City status and goals (U)': 'Wie es im Daal geht (U)', 'City goals': 'Was mer noch welle', 'Goals reached': 'Schunn gschafft', 'All goals reached': 'Alles gschafft',
+  'Nothing is running yet': 'Es laaft noch nix', 'All systems running': 'Alles laaft gut', '1 building is down': '1 Gebei schteht schtill', '1 building': '1 Gebei',
+  'Uptime today': 'Uptime heit', 'Past days': 'Die letschte Daag', 'Days in a row at 99%': 'Daag noochenanner 99%', 'Average repair time': 'So lang dauert flicke',
+  'Right now': 'Graad nau', 'No power': 'Ken Graft', 'No Wi-Fi': 'Ken Laddernschein', 'Waiting for power': 'Waart uff Graft', 'Waiting for Wi-Fi': 'Waart uff Laddernschein', 'Show': 'Weis mer', 'Power cut': 'Ken Graft', 'Services': 'Was laaft',
+  '30 days ago': 'Vor 30 Daag', '99% or more': '99% odder meh', '95% or more': '95% odder meh', 'below 95%': 'unner 95%', 'Today': 'Heit',
+  'Every hour counts for each building you built. End a day at 95% or more and the residents pay a bonus; at 99% or more your streak grows.': 'Jede Schtund zehlt fer jedes Gebei wu du gebaut hoscht. Mit 95% odder meh am End vum Daag bezaahle die Leit ebbes extra; mit 99% odder meh wachst dei Reih.',
+  'Incident history': 'Was schunn all kaputt waar', 'No incidents so far.': 'Noch ken Druwwel ghatt.', 'still open': 'noch net gflickt', 'building removed': 'Gebei is weck', 'fixed at once': 'glei gflickt',
+  'Uptime bonus': 'Extra fer gudi Uptime', 'Goals': 'Gschafft',
   // inspector
   'Close': 'Zumache', 'Needs Wi-Fi': 'Brauch Laddernschein', 'yes': 'ya', 'Max income/h': 'Meescht Geld/Schtund', 'Built / allowed': 'Gebaut / erlaabt',
   'Wi-Fi radius': 'Laddernschein-Weit', 'Base revenue/h': 'Geld/Schtund', 'Upkeep/h': 'Unnerhalt/Schtund', 'Efficiency': 'Wie gut es schafft', 'Price': 'Preis',
@@ -191,6 +222,16 @@ const WEATHER = { Clear: 'Hell', Cloudy: 'Wolkich', Fog: 'Newwel', Drizzle: 'Nie
 const RULES = [
   [/^Day (\d+) · (\d\d:\d\d)$/, 'Daag $1 · $2'],
   [/^🔒 (\d+) residents$/, '🔒 $1 Leit'],
+  [/^(\d+) down$/, '$1 schtill'],
+  [/^(\d+) buildings are down$/, '$1 Gebeier schtehn schtill'],
+  [/^(\d+) buildings$/, '$1 Gebeier'],
+  [/^(\d+) more$/, 'noch $1'],
+  [/^lasted (\d+) h$/, '$1 Schtund lang'],
+  [/^fixed in (\d+) h$/, 'gflickt in $1 Schtund'],
+  [/^Day (\d+): no data$/, 'Daag $1: nix'],
+  [/^Day (\d+): (.+)$/, 'Daag $1: $2'],
+  [/^🎯 Goal reached: (.+)\. Reward: (.+)\.$/, '🎯 Gschafft: $1. Defier: $2.'],
+  [/^🎯 Your city had already reached (\d+) goals: (.+)\.$/, '🎯 Es Daal hot schunn $1 Sache gschafft: $2.'],
   [/^built \/ allowed on this map$/, 'gebaut / erlaabt im Daal'],
   [/^([\s\S]*) \(this map has room for (\d+)\)$/, '$1 (Blatz fer $2 im Daal)'],
   [/^Reach (\d+) residents to unlock (.+)$/, 'Mach $1 Leit voll, no kannscht $2 baue'],
@@ -301,7 +342,8 @@ const MENU_HOWTO = `
         <li><b>Klick</b> uff ebber uff der Schtrooss (odder <b>C</b>) un guck ne nooch.</li>
         <li>Es Wedder uffm Daal is es <b>echt Wedder</b> in Lancaster County graad nau.</li>
         <li>Was Graft braucht 🔌 schafft nimmi wann die Graft net langt. Schtende, Scheiere un Silos schaffe net ohne Laddernschein 📵, die Mills nur halwer.</li>
-        <li>En rot <b>!</b> is Druwwel. Klick druff fer es flicke.</li>`;
+        <li>En rot <b>!</b> is Druwwel. Klick druff fer es flicke.</li>
+        <li>Owwe schteht dei <b>Uptime</b> un was als neegscht kummt. Klick druff (odder <b>U</b>) fer alles sehne.</li>`;
 export const TUTORIAL = [
   { title: 'Willkumm, Bariyermeeschder! 👋', text: 'Do im Daal helft jeder jedem: die Heef bezaahle Schteier, die Mills mache Mehl, un die Nochberhilf schafft vun selwer. Kumm, mir baue zamme.', manual: 'Allrecht' },
   { title: '1 · Zerscht en Ladder 🏮', text: 'Was ken Laddernschein hot, schafft nur halwer. Nemm der <b>Laddernposchde</b> in der Lischt, no klick uff en griener Blatz.', hl: '[data-b="lamp"]' },
@@ -313,7 +355,7 @@ export const TUTORIAL = [
   { title: '7 · Mache 🔧', text: 'Geh uff <b>Mache</b> un mach <b>Mehl</b> (2 Weeze + 1 Holz). Mit gmachte Sache kannscht grossi Heef baue, odder du verkaafscht sie.', hl: '[data-tab="craft"]' },
   { title: '8 · Vun selwer ⚙️', text: 'Geh uff <b>Vun selwer</b> un mach en Regel, zum Beispiel "Vun selwer flicke". Regle schaffe jede Schtund ganz allee.', hl: '[data-tab="automate"]' },
   { title: '9 · Nochberhilf 🔗', text: 'Mit <b>Nochberhilf</b> verbinnscht du die Heef (Gaulschtall, Geldkischt, Schreinerei…) fer immer. Des braucht Kopprechne: bau schpeeder en <b>Grossi Hoischeier</b> fer meh.', hl: '[data-tab="integrations"]', manual: 'Ich hab\'s' },
-  { title: 'Guck fer Druwwel 🚨', text: 'En rot <b>!</b> iwwer eme Gebei is Druwwel: Wesbe, en Fux im Hinkelschtall… Klick druff fer es flicke, odder loss en Regel des duh. Viel Freed im Daal!', manual: 'Fattich' },
+  { title: 'Guck fer Druwwel 🚨', text: 'En rot <b>!</b> iwwer eme Gebei is Druwwel: Wesbe, en Fux im Hinkelschtall… Klick druff fer es flicke, odder loss en Regel des duh. Dei <b>Uptime</b> un was als neegscht kummt schteht owwe (<b>U</b>). Viel Freed im Daal!', manual: 'Fattich' },
 ];
 
 const BRAND_LOGO = { en: '🏙️', pdc: '🐴' };

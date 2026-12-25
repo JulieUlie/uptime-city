@@ -241,3 +241,78 @@ test.describe('Everyday places in the city', () => {
     expect(r).toEqual({ err: null, left: 0 });
   });
 });
+
+// v21 (25 Dec 2026): uptime, the incident history and the city goals (js/uptime.js)
+test.describe('Uptime (v21)', () => {
+  // a small city that works day and night: wind power, one lamppost, homes; no random incidents
+  const SMALL = `
+    Math.random = () => 0.999; G.S.cash = 50000; G.S.peakPop = 300; G.recompute();
+    const [lx, ly] = emptyLot(200); const put = (t, n = 1) => { const out = []; while (n--) { const [x, y] = emptyLot(200); if (G.place(t, x, y)) throw new Error(t); out.push(x + y * N); } return out; };
+    put('wind', 2); const [lamp] = put('lamp'); const homes = put('gable', 5);
+    const hours = (n) => { while (n--) G.tickHour(); };
+    const hurt = (i) => { G.S.tiles[i].incident = { id: 'bug', since: G.S.day * 24 + G.S.hour }; G.recompute(); };`;
+
+  test('is 100% while everything runs, and counts every building-hour that is lost', async ({ game }) => {
+    const r = await game(`${SMALL} hours(4); const before = [...G.S.up.today.all]; hurt(homes[0]); hours(2); return { before, after: G.S.up.today.all, homes: G.S.up.today.res };`);
+    expect(r).toEqual({ before: [32, 32], after: [46, 48], homes: [28, 30] });
+  });
+
+  test('a building that never had power or Wi-Fi is being connected, not down', async ({ game }) => {
+    const r = await game(`${SMALL.replace("put('wind', 2);", '')} hours(3); return { today: G.S.up.today, dark: G.D.unpowered.size };`);
+    expect(r).toEqual({ today: {}, dark: 6 });
+  });
+
+  test('a day at 99% or more pays a bonus and grows the streak, a bad day ends it', async ({ game }) => {
+    const r = await game(`${SMALL}
+      hours(16); hours(24); const good = { streak: G.S.up.streak, bonus: G.S.lastDay.lines['Uptime bonus'], pop: G.D.pop, hist: G.S.up.hist.length };
+      hurt(homes[0]); hurt(homes[1]); hours(24);
+      return { good, bad: { streak: G.S.up.streak, best: G.S.up.best, bonus: G.S.lastDay.lines['Uptime bonus'] ?? 0 } };`);
+    expect(r.good).toEqual({ streak: 2, bonus: 60, pop: 60, hist: 2 });
+    expect(r.bad).toEqual({ streak: 0, best: 2, bonus: 0 });
+  });
+
+  test('a patched incident is filed with how long it took', async ({ game }) => {
+    const r = await game(`${SMALL} const U = await import('/js/uptime.js'); hours(2); U.openIncident(G.S, { id: 'bug', i: lamp, b: 'lamp' }); hurt(lamp); hours(3); G.patch(lamp);
+      const x = G.S.up.incidents[0]; return { id: x.id, how: x.how, took: x.to - x.from, fixes: G.S.up.fixes, fixHours: G.S.up.fixHours };`);
+    expect(r).toEqual({ id: 'bug', how: 'fixed', took: 3, fixes: 1, fixHours: 3 });
+  });
+
+  test('an incident ends when its building is demolished', async ({ game }) => {
+    const r = await game(`${SMALL} const U = await import('/js/uptime.js'); U.openIncident(G.S, { id: 'bug', i: lamp, b: 'lamp' }); hurt(lamp); hours(1); G.bulldoze(lamp % N, (lamp / N) | 0); hours(1);
+      const x = G.S.up.incidents[0]; return { how: x.how, open: x.to == null, fixes: G.S.up.fixes };`);
+    expect(r).toEqual({ how: 'gone', open: false, fixes: 0 });
+  });
+
+  test('a power cut is one incident, and spoils the night goal', async ({ game }) => {
+    const night = await game(`${SMALL} hours(24); return { nights: G.S.up.nights, done: !!G.S.goals.night, cuts: G.S.up.incidents.length };`);
+    expect(night).toEqual({ nights: 1, done: true, cuts: 0 });
+    const cut = await game(`G.newGame('antwerpen'); ${SMALL.replace("put('wind', 2);", "put('solar', 1);")} hours(26); const x = G.S.up.incidents.filter((y) => y.id === 'power'); return { nights: G.S.up.nights, cuts: x.length, n: x[0].n, over: x[0].to != null };`);
+    expect(cut).toEqual({ nights: 0, cuts: 1, n: 4, over: true });
+  });
+});
+
+test.describe('City goals (v21)', () => {
+  test('a goal pays its reward once', async ({ game }) => {
+    const r = await game(`G.S.peakPop = 50; const c0 = G.S.cash; G.checkGoals(); const c1 = G.S.cash; G.checkGoals(); return { paid: c1 - c0, again: G.S.cash - c1, day: G.S.goals.pop50, ledger: G.S.ledger.lines.Goals };`);
+    expect(r).toEqual({ paid: 150, again: 0, day: 1, ledger: 150 });
+  });
+
+  test('every goal counts something, and a new city has reached none', async ({ game }) => {
+    const r = await game(`const U = await import('/js/uptime.js'); return { values: cfg.GOALS.map((g) => U.goalValue(g, G.S, G.D)), ids: new Set(cfg.GOALS.map((g) => g.id)).size, n: cfg.GOALS.length, reached: U.goalsReached(G.S, G.D).length };`);
+    expect(r.values).toEqual(r.values.map(() => 0));
+    expect(r.ids).toBe(r.n);
+    expect(r.reached).toBe(0);
+  });
+
+  test('a save from before v21 loads, and gets the goals it had already reached at once', async ({ game }) => {
+    const r = await game(`G.S.cash = 1000; G.S.peakPop = 200; G.S._frac = 0; delete G.S.up; delete G.S.tally; delete G.S.goals;
+      localStorage.setItem('uptime-city-save-v1', JSON.stringify(G.S)); const ok = G.load(); const cash = G.S.cash; G.tickHour();
+      return { ok, cash, goals: Object.keys(G.S.goals), today: typeof G.S.up.today };`);
+    expect(r).toEqual({ ok: true, cash: 1450, goals: ['pop50', 'pop150'], today: 'object' });
+  });
+
+  test('uptime and goals survive saving and loading', async ({ game }) => {
+    const r = await game(`G.S.peakPop = 50; G.checkGoals(); G.S.up.streak = 3; G.save(); G.newGame('gent'); const fresh = [G.S.up.streak, Object.keys(G.S.goals).length]; G.load(); return { fresh, back: [G.S.up.streak, Object.keys(G.S.goals)] };`);
+    expect(r).toEqual({ fresh: [0, 0], back: [3, ['pop50']] });
+  });
+});

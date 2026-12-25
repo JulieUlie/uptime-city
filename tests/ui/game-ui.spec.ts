@@ -605,3 +605,90 @@ test.describe('Ambient life (v20)', () => {
     });
   });
 });
+
+// v21 (25 Dec 2026): the bar with the uptime and the next goal, and the status page behind it
+test.describe('City status (v21)', () => {
+  const bar = (page: Page) => page.locator('#citybar');
+  const dialog = (page: Page) => page.getByRole('dialog', { name: 'City status' });
+  /** Two wind turbines, a lamppost and a home; the lamppost then gets a firmware bug. Time stands still. */
+  const withIncident = (page: Page) => page.evaluate(async () => {
+    (document.querySelector('[data-speed="0"]') as HTMLElement).click();
+    const G: any = await import('/js/game.js'), U: any = await import('/js/uptime.js'), N = G.S_GRID;
+    G.S.cash = 9000; G.S.peakPop = 200; G.recompute();
+    const at: number[] = [];
+    for (const type of ['wind', 'wind', 'lamp', 'gable']) for (let i = N * 20; i < N * N; i++) if (G.isLot(i % N, (i / N) | 0) && !G.S.tiles[i]) { G.place(type, i % N, (i / N) | 0); at.push(i); break; }
+    G.S.tiles[at[2]].incident = { id: 'bug', since: G.S.day * 24 + G.S.hour };
+    U.openIncident(G.S, { id: 'bug', i: at[2], b: 'lamp' }); G.recompute();
+    return at[2];
+  });
+
+  test('the bar shows the next goal and opens the status page; Escape gives focus back @mobile', async ({ city: page }) => {
+    await expect(bar(page)).toContainText('Get one lamppost working');
+    await bar(page).click();
+    await expect(dialog(page)).toBeFocused();
+    await expect(dialog(page)).toContainText('Nothing is running yet');
+    await expect(dialog(page).locator('.st-svc')).toHaveCount(6);
+    await page.keyboard.press('Escape');
+    await expect(dialog(page)).toBeHidden();
+    await expect(bar(page)).toBeFocused();
+  });
+
+  test('U opens and closes it, and Tab stays inside', async ({ city: page }) => {
+    await page.keyboard.press('u');
+    await expect(dialog(page)).toBeVisible();
+    for (let k = 0; k < 6; k++) await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => !!document.activeElement!.closest('#status'))).toBe(true);
+    await page.keyboard.press('u');
+    await expect(dialog(page)).toBeHidden();
+  });
+
+  test('an incident is on the bar, Show brings the camera there and Patch fixes it', async ({ city: page }) => {
+    const i = await withIncident(page);
+    await expect(bar(page)).toContainText('1 down');
+    await bar(page).click();
+    await expect(dialog(page)).toContainText('Firmware bug');
+    await dialog(page).getByRole('button', { name: 'Show' }).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(page.locator('#inspector')).toContainText('5G Lamppost');
+    const off = () => page.evaluate(async (i) => { const R: any = await import('/js/render.js'); const p = R.toScreen(i % 40 + 0.5, Math.floor(i / 40) + 0.5); return Math.hypot(p.x + R.cam.x, p.y + R.cam.y); }, i);
+    await expect.poll(off).toBeLessThan(20);
+
+    await page.keyboard.press('u');
+    await dialog(page).getByRole('button', { name: /Patch for/ }).click();
+    await expect(dialog(page)).toContainText('All systems running');
+    await expect(dialog(page).locator('#st-history')).toContainText('fixed at once');
+  });
+
+  test('a reached goal is announced and the bar moves on to the next one', async ({ city: page }) => {
+    await page.evaluate(async () => { const G: any = await import('/js/game.js'); G.D.covered.add(1); });
+    await expect(page.locator('#toasts')).toContainText('Get one lamppost working: +€100');
+    await expect(bar(page)).toContainText('House 50 residents');
+  });
+
+  test('the bar covers no panel, and the page and bar have no detectable WCAG violations', async ({ city: page }) => {
+    await withIncident(page);
+    const covers = () => page.evaluate(() => { const a = document.querySelector('#citybar')!.getBoundingClientRect();
+      return ['.hud', '#build', '#panel', '#console', '.zoom-side'].filter((s) => { const b = document.querySelector(s)!.getBoundingClientRect(); return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom; }); });
+    expect(await covers(), 'panel shut').toEqual([]);
+    await page.locator('#tabs [data-tab="market"]').click();
+    await expect(page.locator('#panel')).not.toHaveClass(/closed/);
+    expect(await covers(), 'panel open').toEqual([]);
+    await bar(page).click();
+    await expect(dialog(page)).toContainText('Firmware bug');
+    for (const part of ['#citybar', '#status']) {
+      const results = await new AxeBuilder({ page }).include(part).withTags(['wcag2a', 'wcag2aa']).analyze();
+      expect(results.violations.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(', ')}`)).toEqual([]);
+    }
+  });
+
+  test('speaks Pennsylvania Dutch in Friedensdaal, with nothing left in English', async ({ city: page }) => {
+    await page.evaluate(async () => { const G: any = await import('/js/game.js'); G.newGame('amish'); });
+    await withIncident(page);
+    await expect(bar(page)).toContainText('1 schtill');
+    await bar(page).click();
+    const box = page.getByRole('dialog', { name: 'Wie es im Daal geht' });
+    await expect(box).toContainText('1 Gebei schteht schtill');
+    await expect(box).toContainText('Kewwer im Weeze');
+    expect((await box.innerText()).match(/\b(the|and|building|goals?|days?|power|homes|services|today|fixed|open)\b/gi)).toBeNull();
+  });
+});

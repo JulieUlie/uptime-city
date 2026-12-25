@@ -16,6 +16,9 @@ js/maps.js        City maps
 js/config.js      Buildings, costs and balancing
 js/ui.js          Panels and HUD
 js/tutorial.js    First-run tutorial
+js/uptime.js      Uptime, incident history and city goals (rules only, like game.js)
+js/status.js      The uptime bar and the status page
+js/dialog.js      Shared dialog behaviour (focus, Tab, closing)
 js/weather.js     Weather effects
 js/sound.js       Ambient sound and mute
 js/amish.js       Friedensdaal: Pennsylvania Dutch text and the plain look
@@ -37,7 +40,7 @@ python -m http.server
 
 ## Tests
 
-**Screen formats (16 Dec 2026, 13 tests in `tests/formats/`):** The Mayor's office, the city with its HUD, and the market tab opens on the most used phones (Galaxy S24, iPhone SE, iPhone 15, Pixel 7, iPhone 15 Pro Max), tablets (iPad Mini, iPad upright and sideways) and desktop screens (1366×768 laptop, Full HD at 125% scaling, MacBook Air, Full HD, QHD). Screen by screen from top to bottom, each test checks that nothing scrolls sideways, no heading, button, link or form field is cut off at the edge, and on touch screens every button and field meets the WCAG 2.2 target size (24 px, or far enough from its neighbours). They found one problem, fixed on 16 Dec: the button that opens the city log was 27×22 px on a large iPhone; small icon buttons are now at least 24×24 px.
+**Screen formats (16 Dec 2026, 13 tests in `tests/formats/`):** The Mayor's office, the city with its HUD, the status page (since v21) and the market tab opens on the most used phones (Galaxy S24, iPhone SE, iPhone 15, Pixel 7, iPhone 15 Pro Max), tablets (iPad Mini, iPad upright and sideways) and desktop screens (1366×768 laptop, Full HD at 125% scaling, MacBook Air, Full HD, QHD). Screen by screen from top to bottom, each test checks that nothing scrolls sideways, no heading, button, link or form field is cut off at the edge, and on touch screens every button and field meets the WCAG 2.2 target size (24 px, or far enough from its neighbours). They found one problem, fixed on 16 Dec: the button that opens the city log was 27×22 px on a large iPhone; small icon buttons are now at least 24×24 px.
 
 GitHub Actions (`.github/workflows/tests.yml`) runs the whole suite on every push, against a local copy of the app: the four chapters (logic, ui, formats, perf) side by side, each on a machine of its own.
 
@@ -46,7 +49,7 @@ Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game 
 - `tests/logic/`: the simulation in `js/game.js`, driven directly: new cities in all four maps, placing and demolishing (with every refusal), power, the market, loans, the clock and autosave, crafting, disasters, saving and loading (also old or damaged saves).
 - `tests/ui/`: the first-visit menu and city picker, the HUD and live weather (also offline), time and pause, the build list, tools, panels, keyboard shortcuts, saving across a reload, and axe scans.
 
-102 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below, and the 7 added in v18 guard the zoom buttons and the HUD on laptop screens; the 9 added in v20 guard the sound, the mute button and the ambient life. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
+119 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below, and the 7 added in v18 guard the zoom buttons and the HUD on laptop screens; the 9 added in v20 guard the sound, the mute button and the ambient life; the 17 added in v21 guard the uptime rules, the goals, old saves and the status page. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
 
 ## Friedensdaal, the Amish valley
 
@@ -56,6 +59,17 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **People at work:** a quilting frolic, a barn raising, wash day, ploughing with mules, hoeing the garden, roadside pie stands, softball at the one-room school, the blacksmith at the anvil.
 - **Land:** patchwork fields (corn, wheat shocks, hay, tobacco, ploughed land, pasture with cows) behind rail fences, red covered bridges over the creek, farmhouses with a Grossdaadi Haus, bank barns with silos, no street lights.
 - **Buildings:** what you build is drawn as its farm counterpart (a lantern post for the 5G Lamppost, a sawmill, a dairy, silos, an auction barn, a water mill) and the resources become wheat, wood, milk, flour, butter, quilts and buggies.
+
+## What's new in v21 (25 Dec 2026): a city with an uptime
+
+- **Uptime:** the game now keeps the number it is named after. Every hour counts for every building you built: running, or down because of an incident, a power cut or missing Wi-Fi. A building that was never connected does not count yet.
+- **Status page:** a bar under the HUD shows today's uptime and the next goal. Click it (or press **U**) for the status page: what is down right now, six services with a bar for each of the last 30 days, the average repair time and the incident history.
+- **Find the problem:** "Show" brings the camera to the building, "Patch" fixes an incident on the spot. Before, you had to look for the red ! on the board.
+- **Uptime bonus:** end a day at 95%, 99% or 99.9% and the residents pay a bonus. Days in a row at 99% build a streak.
+- **16 city goals** with a reward, from the first working lamppost to two weeks in a row at 99%.
+- Existing cities load as before and are paid at once for the goals they had already reached.
+- Works on phones and with the keyboard, and speaks Pennsylvania Dutch in Friedensdaal. Tab now stays inside the Mayor's office and the status page.
+- 119 tests (17 new).
 
 ## What's new in v20 (23 Dec 2026): a city that moves and sounds
 

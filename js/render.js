@@ -1859,6 +1859,12 @@ export function initRender(canvas) {
 // ---------- camera: fit the whole board into the free space between the panels ----------
 let camTarget = null;
 export const cancelFit = () => { camTarget = null; };
+// glide to one tile (the status page's "Show" button)
+export function lookAt(gx, gy, animate = true) {
+  const p = toScreen(gx + 0.5, gy + 0.5), t = { z: Math.max(cam.z, 2.2), x: -p.x, y: -(p.y - 12) };
+  follow.t = null;
+  if (animate) camTarget = t; else { Object.assign(cam, t); camTarget = null; }
+}
 // ---------- follow cam: the camera rides along with one citizen (someone walking, a cyclist, any road user) ----------
 export const ZOOM_MAX = 6;
 export const follow = { t: null, z: 0 };

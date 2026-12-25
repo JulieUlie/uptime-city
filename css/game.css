@@ -439,3 +439,93 @@ body.desert b, body.desert h2, body.desert .tabs button, body.desert .btn, body.
 .zoom-side .icon-btn { width: 56px; height: 56px; padding: 0; box-shadow: 0 3px 0 var(--ink); }
 .zoom-side .icon-btn svg { width: 26px; height: 26px; stroke-width: 2.4; }
 .zoom-side .icon-btn:focus-visible { outline: 4px solid #f2c94c; outline-offset: 2px; }
+
+/* ---------- city bar (v21): uptime and the next goal under the HUD, opens the status page ---------- */
+.citybar { position: fixed; z-index: 4; top: calc(var(--hud-bottom, 76px) + 10px); left: calc(50% + 61px); transform: translateX(-50%); max-width: min(520px, calc(100vw - 320px));
+  display: flex; align-items: center; gap: 10px; padding: 5px 12px 8px 10px; min-height: 36px; overflow: hidden; white-space: nowrap; font-size: 13px;
+  background: var(--paper); border: 2.5px solid var(--ink); border-radius: 12px; box-shadow: 0 3px 0 var(--ink); }
+.panel:not(.closed) ~ .citybar, body:has(.panel:not(.closed)) .citybar { left: calc(50% - 82px); max-width: min(520px, calc(100vw - 610px)); }
+@media (hover: hover) { .citybar:hover { background: #fffdf6; } }
+.citybar:active { box-shadow: none; transform: translate(-50%, 3px); }
+.citybar b { font-size: 14px; }
+.cb-up { display: flex; align-items: center; gap: 6px; padding-right: 10px; border-right: 2px dashed #d8c9a3; }
+.cb-up .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; flex: none; }
+.citybar[data-state="good"] .dot { background: var(--green); }
+.citybar[data-state="fair"] .dot { background: var(--yellow); }
+.citybar[data-state="poor"] .dot { background: var(--red); border-radius: 2px; }
+.citybar[data-state="poor"] .cb-up b { color: var(--red-ink); }
+.cb-goal { display: flex; align-items: center; gap: 6px; min-width: 0; font-weight: 700; }
+.cb-goal i { font-style: normal; }
+.cb-goal span { overflow: hidden; text-overflow: ellipsis; }
+.cb-track { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: var(--paper-2); }
+.cb-track i { display: block; height: 100%; background: var(--green); transition: width .3s; }
+.citybar.won { animation: pulse .5s; }
+.citybar.won { animation-name: barwon; }
+@keyframes barwon { 40% { background: #e9f6df; transform: translateX(-50%) scale(1.05); } }
+/* the tutorial and messages stand below the bar */
+@media (min-width: 901px) { .tutorial, .toasts { top: calc(var(--hud-bottom, 76px) + 58px); } }
+@media (max-width: 900px) {
+  /* phones and tablets: a full-width bar just above the build strip; the tutorial and the property card take its place */
+  .citybar, body:has(.panel:not(.closed)) .citybar { top: auto; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 140px); left: 10px; right: 10px; max-width: none; transform: none; min-height: 44px; }
+  .citybar:active { transform: translateY(3px); }
+  .cb-goal { flex: 1; } .cb-goal b { margin-left: auto; }
+  body:has(.tutorial) .citybar, body:has(.inspector:not([hidden])) .citybar { visibility: hidden; }
+  .follow-badge { bottom: 206px; }
+  .zoom-side { bottom: 206px; }
+  @keyframes barwon { 40% { background: #e9f6df; } }
+}
+
+/* ---------- status page (v21) ---------- */
+.modal .card.status { max-width: 620px; position: relative; padding-bottom: 14px; }
+.status .card-band h2 { font: inherit; margin: 0; }
+.modal .card.status > .x { position: absolute; top: 0; right: 0; margin: 0; border: 0; background: none; color: #fff; font-size: 16px; width: 44px; height: 27px; }
+.status h3 { font: 600 16px Fredoka, sans-serif; margin-top: 16px; margin-bottom: 6px; }
+.st-banner { display: flex; align-items: center; gap: 10px; margin-top: 14px; padding: 10px 14px; border: 2px solid var(--ink); border-radius: 12px; background: #fff; }
+.st-banner b { font-size: 18px; }
+.st-banner i { font: 700 15px Fredoka, sans-serif; width: 26px; height: 26px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: var(--muted); }
+.st-banner.good { background: #e9f6df; } .st-banner.good i { background: var(--green-ink); }
+.st-banner.poor { background: #fde2e2; } .st-banner.poor i { background: var(--red-ink); }
+.st-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 10px; }
+.st-tiles div { display: flex; flex-direction: column; justify-content: space-between; padding: 6px 10px; border: 2px solid #d8c9a3; border-radius: 10px; background: #fff; }
+.modal .st-tiles small { margin: 0; font-size: 12px; color: var(--muted); font-weight: 700; line-height: 1.2; }
+.st-tiles b { font-size: 20px; }
+.status small { margin: 0; }
+.st-row { display: flex; align-items: center; gap: 8px; padding: 7px 10px; margin-bottom: 6px; border: 2px solid var(--red-ink); border-radius: 10px; background: #fff; }
+.st-row.wait { border-color: #d8c9a3; }
+.st-row > div { flex: 1; min-width: 0; }
+.status .hint { margin-top: 10px; margin-bottom: 0; }
+body.amish .status h3 { font-family: 'IM Fell English', Georgia, serif; font-size: 18px; }
+.st-row small { color: var(--muted); font-size: 12px; }
+.st-svc { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; align-items: baseline; padding: 5px 0; font-size: 14px; }
+.st-svc .nm { font-weight: 700; }
+.bars { grid-column: 1 / -1; display: flex; align-items: flex-end; gap: 2px; height: 24px; }
+.bars i { flex: 1; border-radius: 3px 3px 0 0; background: #e3d7b9; height: 4px; }
+.bars .good, .st-legend .good { background: var(--green); } .bars .good { height: 24px; }
+.bars .fair, .st-legend .fair { background: var(--yellow); } .bars .fair { height: 16px; }
+.bars .poor, .st-legend .poor { background: var(--red-ink); } .bars .poor { height: 9px; }
+.st-legend { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 10px; font-size: 12px; color: var(--muted); }
+.st-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; }
+.st-goals, .st-done, .st-history { list-style: none; padding: 0; margin-top: 0; margin-bottom: 0; }
+.st-goals li { display: flex; gap: 10px; align-items: center; padding: 8px 10px; margin-bottom: 6px; border: 2px solid #d8c9a3; border-radius: 10px; background: #fff; }
+.st-goals li > i { font-style: normal; font-size: 22px; }
+.st-goals li > div { flex: 1; min-width: 0; }
+.st-goals small { color: var(--muted); font-size: 12.5px; line-height: 1.3; }
+.st-goals .rw { text-align: right; white-space: nowrap; }
+.st-goals .rw b { color: var(--green-ink); }
+.gbar { height: 8px; margin-top: 4px; border-radius: 4px; background: var(--paper-2); overflow: hidden; }
+.gbar i { display: block; height: 100%; border-radius: 4px; background: var(--green); }
+.status details { font-size: 14px; }
+.status summary { cursor: pointer; font-weight: 700; padding: 6px 0; }
+.st-done { columns: 2; } .st-done li { padding: 2px 0; break-inside: avoid; }
+.st-history li { display: flex; gap: 10px; align-items: baseline; padding: 5px 0; border-bottom: 1px dashed #d8c9a3; font-size: 13.5px; }
+.st-history .tm, .st-history .hw { white-space: nowrap; color: var(--muted); font-weight: 700; font-size: 12.5px; }
+.st-history .wh { flex: 1; min-width: 0; }
+.st-history small { display: inline; color: var(--muted); font-size: 12.5px; }
+@media (max-width: 520px) {
+  .st-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .st-row { flex-wrap: wrap; } .st-row > div { flex-basis: 100%; } .st-row .btn { min-height: 40px; flex: 1; }
+  .st-done { columns: 1; }
+  .modal .card.status > *:not(.card-band):not(.x) { margin-left: 12px; margin-right: 12px; }
+  .modal .card.status > .x { height: 44px; }
+  .status .card-band { padding: 11px 4px; }
+}

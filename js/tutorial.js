@@ -15,7 +15,7 @@ const STEPS = [
   { title: '7 · Craft 🔧', text: 'Open the <b>Craft</b> tab and craft a <b>Chip</b> (2 silicon + 1 copper). Parts unlock big buildings and integrations, or you can sell them.', hl: '[data-tab="craft"]', done: () => G.S.stock.chip >= 1 || G.S.queue.some((q) => q.recipe === 'chip') },
   { title: '8 · Automate ⚙️', text: 'Open <b>Automate</b> and add a rule, e.g. the "Auto-patch" template. Rules run every hour by themselves.', hl: '[data-tab="automate"]', done: () => G.S.rules.length >= 1 },
   { title: '9 · Integrations 🔗', text: 'In <b>Integrations</b> you connect city systems (Grid, Bank, ERP, SIEM…) for permanent bonuses. They need compute: build a <b>Harbour Data Hub</b> later for more.', hl: '[data-tab="integrations"]', manual: 'Got it' },
-  { title: 'Watch out for incidents 🚨', text: 'A red <b>!</b> above a building means a hack or outage. Click the building to patch it, or let an automation rule do it. Have fun building your city!', manual: 'Finish' },
+  { title: 'Watch out for incidents 🚨', text: 'A red <b>!</b> above a building means a hack or outage. Click the building to patch it, or let an automation rule do it. The bar with your <b>uptime</b> and next goal opens the status page (<b>U</b>). Have fun building your city!', manual: 'Finish' },
 ];
 
 let step = 0, el = null;

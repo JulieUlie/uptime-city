@@ -11,7 +11,7 @@ for (const f of FORMATS) {
   test.describe(f.name, () => {
     test.use(f.use);
 
-    test("Mayor's office, city board, HUD and market fit the screen", async ({ page }) => {
+    test("Mayor's office, city board, HUD, city status and market fit the screen", async ({ page }) => {
       const errors = watchErrors(page);
       await fakeWeather(page);
       await page.goto('/');
@@ -23,6 +23,11 @@ for (const f of FORMATS) {
       await page.locator('#menu').evaluate((m: HTMLElement) => { m.hidden = true; });
       await expect(page.locator('#s-cash')).toBeVisible();
       await expectFits(page, f.touch, 'city');
+
+      await page.locator('#citybar').click();
+      await expect(page.locator('#status')).toBeVisible();
+      await expectFits(page, f.touch, 'city status');
+      await page.locator('#st-close').click();
 
       await page.locator('#tabs [data-tab="market"]').click();
       await expect(page.locator('.mrow .nm')).toHaveCount(9);

@@ -14,6 +14,7 @@ Cosy board-game-style city builder (Antwerpen, Brussel, Gent, Nahr al-Tamr, Frie
 - `index.html` shell + HUD; `css/game.css`.
 - `js/main.js` boot, game loop, input; wires the modules together.
 - `js/game.js` **state and rules only — no DOM or canvas**. Exports `S` (state), `D` (derived stats), `newGame/save/load/wipe/hasSave`, `on(fn)` event listeners, `log`. Keep it pure so logic tests can import it directly.
+- `js/uptime.js` uptime, incident history, goals: **pure rules** like game.js (called by `tickHour`; state in `S.up`, `S.tally`, `S.goals`). `SERVICES`, `SLA` and `GOALS` are in config.js. `js/status.js` draws the bar and status page, `js/dialog.js` is the shared dialog.
 - `js/render.js` (~440 KB) all canvas drawing: tiles, 3D-modelled vehicles, trains, weather/disaster FX, photo mode, camera. Search it rather than reading it whole.
 - `js/config.js` buildings, resources, costs, balancing (`GRID`, `HOUR_MS`, `BUILDINGS`, `RESOURCES`, `CUR`).
 - `js/maps.js` city maps (`MAPS`, `MAP_ORDER`). `js/ui.js` panels/HUD/market/rule builder. `js/tutorial.js` first-run tutorial. `js/weather.js` live weather from Open-Meteo. `js/sound.js` synthesised ambience (zoom-aware), through the master volume and mute in `render.js`.

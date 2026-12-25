@@ -25,7 +25,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@500;700;800&family=UnifrakturMaguntia&family=IM+Fell+English:ital@0;1&family=Reem+Kufi:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261223">
+  <link rel="stylesheet" href="css/game.css?v=20261225">
 </head>
 <body>
   <canvas id="city"></canvas>
@@ -56,6 +56,12 @@
       <button id="btn-menu" class="icon-btn" title="Menu" aria-label="Menu" aria-haspopup="dialog" aria-controls="menu">☰</button>
     </div>
   </header>
+
+  <button class="citybar" id="citybar" data-state="none" title="City status and goals (U)" aria-haspopup="dialog" aria-controls="status">
+    <span class="cb-up"><i class="dot" aria-hidden="true"></i><b id="cb-up">Uptime –</b></span>
+    <span class="cb-goal"><i aria-hidden="true">🎯</i><span id="cb-goal"></span><b id="cb-num"></b></span>
+    <span class="cb-track" aria-hidden="true"><i id="cb-fill"></i></span>
+  </button>
 
   <div class="follow-badge" id="follow-badge" role="status" hidden>
     <span id="follow-who">Following a citizen</span>
@@ -89,6 +95,25 @@
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
 
+  <div class="modal" id="status" hidden>
+    <div class="card status" role="dialog" aria-modal="true" aria-labelledby="status-title" tabindex="-1">
+      <div class="card-band" style="background:#2f5fa8"><h2 id="status-title">City status</h2></div>
+      <button class="x" id="st-close" aria-label="Close">✕</button>
+      <div id="st-banner"></div>
+      <div class="st-tiles" id="st-tiles"></div>
+      <div id="st-problems"></div>
+      <h3>City goals <span class="muted" id="st-goalcount"></span></h3>
+      <ul class="st-goals" id="st-goals"></ul>
+      <details id="st-donebox"><summary>Goals reached</summary><ul class="st-done" id="st-done"></ul></details>
+      <h3>Services</h3>
+      <div id="st-services"></div>
+      <div class="st-legend"><span>30 days ago</span><span><i class="good"></i><span>99% or more</span></span><span><i class="fair"></i><span>95% or more</span></span><span><i class="poor"></i><span>below 95%</span></span><span>Today</span></div>
+      <p class="hint">Every hour counts for each building you built. End a day at 95% or more and the residents pay a bonus; at 99% or more your streak grows.</p>
+      <h3>Incident history</h3>
+      <ul class="st-history" id="st-history"></ul>
+    </div>
+  </div>
+
   <div class="modal" id="menu" hidden>
     <div class="card" role="dialog" aria-modal="true" aria-labelledby="menu-title" tabindex="-1">
       <div class="card-band" style="background:#2f5fa8">Mayor's office</div>
@@ -101,6 +126,7 @@
         <li>The weather on the board is the <b>real weather</b> in your city right now.</li>
         <li>Everything that uses power 🔌 switches off when the grid runs short. Shops, offices and servers stop without Wi-Fi 📵, factories run at half speed.</li>
         <li>Red <b>!</b> means an incident. Click it to patch it.</li>
+        <li>The bar at the top shows your <b>uptime</b> and next goal. Click it (or press <b>U</b>) for the status page.</li>
       </ul>
       <b class="pick-title">Start a new city</b>
       <div class="cities" id="cities"></div>

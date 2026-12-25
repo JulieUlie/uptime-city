@@ -5,6 +5,8 @@ import { CITY_PLACES,
   TRIGGERS, ACTIONS, RULE_COMPUTE, BASE_COMPUTE, INCIDENTS, CUR, DISASTERS, REPAIR_COST, CLEAN_COST, TAX,
 } from './config.js';
 
+import { newUptime, newTally, measure, openIncident, fixIncident, closeDay, serviceOf, goalsReached } from './uptime.js';
+
 const SAVE_KEY = 'uptime-city-save-v1';
 const listeners = new Set();
 export const on = (fn) => listeners.add(fn);
@@ -100,6 +102,9 @@ function newState(mapId) {
     nextId: 1,
     peakPop: 0,
     unlocked: [],
+    up: newUptime(),       // uptime of today and the past days, incidents, streak (see uptime.js)
+    tally: newTally(),     // running totals for the goals
+    goals: {},             // goal id -> the day it was reached
     rubble: [],            // street tiles blocked by disaster debris
   };
   for (const l of landmarksOf(mapId, GRID)) {
@@ -223,9 +228,23 @@ export function load() {
     terrain = buildTerrain(s.map, GRID); countLots();
     s.rubble ||= [];
     s.tax = Math.min(TAX.max, Math.max(TAX.min, s.tax));   // older saves used 0-20%
+    const before21 = !s.up;   // saved before the city kept its uptime and goals
+    s.up ||= newUptime(); s.tally ||= newTally(); s.goals ||= {};
     S = s; recompute(); emit('reset'); log('ok', 'Save loaded. Welcome back, Mayor.');
+    if (before21) settleOldSave();
     return true;
   } catch { return false; }
+}
+// A city from before v21 gets credit for what it already does: working buildings count from now on, open incidents
+// join the history, and the goals it has already reached are paid at once instead of one message each.
+function settleOldSave() {
+  for (const b of buildingsList()) {
+    if (serviceOf(b.type) && !problem(b)) S.tiles[b.i].live = true;
+    if (b.incident) openIncident(S, { id: b.incident.id, i: b.i, b: b.type, from: b.incident.since });
+  }
+  let n = 0, sum = 0;
+  for (const g of goalsReached(S, D)) { S.goals[g.id] = S.day; n++; sum += g.reward; }
+  if (n) { S.cash += sum; addLedger('Goals', sum); log('ok', `🎯 Your city had already reached ${n} goals: +${CUR}${sum}.`); }
 }
 export function wipe(mapId) { try { localStorage.removeItem(SAVE_KEY); } catch {} newGame(mapId); }
 export function hasSave() { try { return !!localStorage.getItem(SAVE_KEY); } catch { return false; } }
@@ -461,6 +480,7 @@ export function sell(k, n) {
   S.stock[k] -= n; S.cash += p;
   addLedger('Market sales', p);
   S.prices[k] = Math.max(RESOURCES[k].base * 0.4, S.prices[k] * (1 - 0.004 * n));
+  S.tally.sales += p;
   emit('sold', { k, n, p });
   return p;
 }
@@ -567,7 +587,7 @@ function runRules(newDay) {
     if (r.trig !== 'everyDay' && stamp - r.last < 2) continue; // 2h cooldown so rules don't spam
     if (trig(r, newDay)) {
       const res = act(r);
-      if (res) { r.last = stamp; log('auto', `⚙️ Rule #${r.id}: ${res}`); emit('ruleFired', r.id); }
+      if (res) { r.last = stamp; S.tally.fired++; log('auto', `⚙️ Rule #${r.id}: ${res}`); emit('ruleFired', r.id); }
     }
   }
 }
@@ -580,6 +600,7 @@ export function patch(i, auto = false) {
   const cost = auto ? Math.round(inc.fix / 2) : inc.fix;
   if (S.cash < cost) return `Need ${CUR}${cost}`;
   S.cash -= cost; addLedger('Incident fixes', -cost);
+  fixIncident(S, i, t.incident.since, auto);
   t.incident = null; recompute();
   log('ok', `${auto ? '🤖 Auto-fixed' : '🛠️ Patched'} ${inc.name} at ${BUILDINGS[t.type].name} (${CUR}${cost}).`);
   emit('patched', i);
@@ -599,6 +620,7 @@ function maybeIncident() {
   const b = list[Math.floor(Math.random() * list.length)];
   const inc = INCIDENTS[Math.floor(Math.random() * INCIDENTS.length)];
   S.tiles[b.i].incident = { id: inc.id, since: S.day * 24 + S.hour };
+  openIncident(S, { id: inc.id, i: b.i, b: b.type });
   recompute();
   log('err', `${inc.icon} ${inc.name} at ${BUILDINGS[b.type].name}! Click it to patch (${CUR}${inc.fix}).`);
   emit('incident', b.i);
@@ -613,6 +635,7 @@ function addLedger(line, amount) {
 
 // ---------- the hourly tick ----------
 export function tickHour() {
+  measure(S, buildingsList(), problem);   // the hour that has just passed
   S.hour++;
   let newDay = false;
   if (S.hour >= 24) { S.hour = 0; S.day++; newDay = true; }
@@ -657,7 +680,7 @@ export function tickHour() {
     q.t += speed;   // unpowered workshops already count as 0 in craftSpeed()
     if (q.t >= r.time) {
       S.queue.shift();
-      S.stock[r.out] += r.qty;
+      S.stock[r.out] += r.qty; S.tally.crafted++;
       log('ok', `🔧 Crafted ${r.qty}× ${RESOURCES[r.out].name}.`);
       emit('crafted', r.out);
     }
@@ -678,6 +701,8 @@ export function tickHour() {
   }
 
   if (newDay) {
+    const bonus = closeDay(S, D.pop);
+    if (bonus) { S.cash += bonus; addLedger('Uptime bonus', bonus); }
     if (S.integrations.treasury && S.cash > 0) { const it = S.cash * 0.005; S.cash += it; addLedger('Treasury interest', it); }
     S.lastDay = { ...S.ledger, day: S.day - 1 };
     S.ledger = { income: 0, expense: 0, lines: {} };
@@ -688,8 +713,19 @@ export function tickHour() {
   S.cashHist.push(S.cash); if (S.cashHist.length > 120) S.cashHist.shift();
 
   runRules(newDay);
+  checkGoals();
   if (S.cash < -2000) log('err', '⚠️ The city is deep in debt! Take a loan or cut costs.');
   emit('tick', { newDay });
+}
+
+// ---------- goals ----------
+// pays out every goal reached since the last look (each hour, and by the game loop, so also while paused)
+export function checkGoals() {
+  for (const g of goalsReached(S, D)) {
+    S.goals[g.id] = S.day; S.cash += g.reward; addLedger('Goals', g.reward);
+    log('ok', `🎯 Goal reached: ${g.name}. Reward: ${CUR}${g.reward}.`);
+    emit('goal', g.id);
+  }
 }
 
 // ---------- loans ----------

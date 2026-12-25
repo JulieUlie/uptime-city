@@ -291,6 +291,41 @@ export const INCIDENTS = [
   { id: 'bug',    name: 'Firmware bug',     icon: '🐞', fix: 120 },
 ];
 
+// What the status page watches: every building the player built belongs to one service.
+export const SERVICES = {
+  pow: { name: 'Power',            icon: '⚡', kinds: ['pow'] },
+  net: { name: 'Wi-Fi',            icon: '📶', kinds: ['net'] },
+  res: { name: 'Homes',            icon: '🏠', kinds: ['res'] },
+  com: { name: 'Shops & offices',  icon: '🏪', kinds: ['com'] },
+  ind: { name: 'Factories',        icon: '🏭', kinds: ['ind', 'fab'] },
+  dc:  { name: 'Data hubs',        icon: '🗄️', kinds: ['dc'] },
+};
+// At the end of a day the residents pay a bonus for good service. goal: the uptime that keeps a streak going;
+// minHours: building-hours a day needs before it counts (five buildings, all day).
+export const SLA = {
+  goal: 0.99, minHours: 120,
+  tiers: [{ min: 0.999, perResident: 1 }, { min: 0.99, perResident: 0.6 }, { min: 0.95, perResident: 0.3 }],
+};
+// City goals, roughly in the order a city reaches them (metric: see uptime.js)
+export const GOALS = [
+  { id: 'signal',   icon: '📶', metric: 'signal',       target: 1,    reward: 100,  name: 'Get one lamppost working', hint: 'A 5G Lamppost needs power: build a Solar Roof too.' },
+  { id: 'pop50',    icon: '🏠', metric: 'pop',          target: 50,   reward: 150,  name: 'House 50 residents', hint: 'A Gable House is home to 12 people.' },
+  { id: 'night',    icon: '🌙', metric: 'nights',       target: 1,    reward: 250,  name: 'Keep the lights on all night', hint: 'No power cut from 20:00 to 07:00, with five buildings on the grid. Solar Roofs give little at night.' },
+  { id: 'craft',    icon: '🔧', metric: 'crafted',      target: 1,    reward: 150,  name: 'Craft your first part', hint: 'Build a Maker Workshop and open the Craft tab.' },
+  { id: 'sales',    icon: '📈', metric: 'sales',        target: 500,  reward: 200,  name: 'Sell for €500 on the market', hint: 'Raw materials and crafted parts both count.' },
+  { id: 'pop150',   icon: '👥', metric: 'pop',          target: 150,  reward: 300,  name: 'Grow to 150 residents', hint: 'Brownstones hold twice as many people as Gable Houses.' },
+  { id: 'rule',     icon: '⚙️', metric: 'fired',        target: 1,    reward: 200,  name: 'Let a rule do the work', hint: 'Add a rule in the Automate tab and wait until it runs.' },
+  { id: 'day99',    icon: '🟢', metric: 'streak',       target: 1,    reward: 400,  name: 'Close a day at 99% uptime', hint: 'Five or more buildings, almost no downtime. Fix problems fast.' },
+  { id: 'fix5',     icon: '🛠️', metric: 'fixes',        target: 5,    reward: 300,  name: 'Fix 5 incidents', hint: 'Fixes by rules and integrations count too.' },
+  { id: 'integ1',   icon: '🔗', metric: 'integrations', target: 1,    reward: 400,  name: 'Connect your first integration', hint: 'The Integrations tab shows what each one needs.' },
+  { id: 'hub',      icon: '🗄️', metric: 'hubs',         target: 1,    reward: 600,  name: 'Open a Harbour Data Hub', hint: 'It needs a Server Rack from your workshop.' },
+  { id: 'pop500',   icon: '🏙️', metric: 'pop',          target: 500,  reward: 800,  name: 'Grow to 500 residents', hint: 'Smart Lofts are home to 90 people each.' },
+  { id: 'streak5',  icon: '🔥', metric: 'streak',       target: 5,    reward: 1000, name: 'Five days in a row at 99%', hint: 'SIEM Monitoring and an Auto-patch rule help a lot.' },
+  { id: 'integ4',   icon: '🧠', metric: 'integrations', target: 4,    reward: 1200, name: 'Run 4 integrations at once', hint: 'Build Data Hubs for more compute.' },
+  { id: 'pop1000',  icon: '🌆', metric: 'pop',          target: 1000, reward: 2000, name: 'Grow to 1,000 residents', hint: 'Harbour Power keeps a big city running at night.' },
+  { id: 'streak14', icon: '🏆', metric: 'streak',       target: 14,   reward: 3000, name: 'Two weeks in a row at 99%', hint: 'A city that never goes down.' },
+];
+
 // Tax: Belgian-style rates of 21-30%, but each percent brings in less than a high rate suggests
 // (a big share goes to the region and social security, the city keeps only its part).
 // At the 25% default the city earns about what a 9% "city-only" tax used to bring in.
