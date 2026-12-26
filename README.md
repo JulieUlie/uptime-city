@@ -16,6 +16,7 @@ js/maps.js        City maps
 js/config.js      Buildings, costs and balancing
 js/ui.js          Panels and HUD
 js/tutorial.js    First-run tutorial
+js/fx.js          Effect artwork: smoke, fire, rubble, lightning, twister, saucer
 js/uptime.js      Uptime, incident history and city goals (rules only, like game.js)
 js/status.js      The uptime bar and the status page
 js/dialog.js      Shared dialog behaviour (focus, Tab, closing)
@@ -59,6 +60,11 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **People at work:** a quilting frolic, a barn raising, wash day, ploughing with mules, hoeing the garden, roadside pie stands, softball at the one-room school, the blacksmith at the anvil.
 - **Land:** patchwork fields (corn, wheat shocks, hay, tobacco, ploughed land, pasture with cows) behind rail fences, red covered bridges over the creek, farmhouses with a Grossdaadi Haus, bank barns with silos, no street lights.
 - **Buildings:** what you build is drawn as its farm counterpart (a lantern post for the 5G Lamppost, a sawmill, a dairy, silos, an auction barn, a water mill) and the resources become wheat, wood, milk, flour, butter, quilts and buggies.
+
+## What's new in v22 (26 Dec 2026): effects and drones in depth
+
+- `js/fx.js` holds the effect artwork: lit smoke, flames, tumbling rubble, sparks, branched lightning, the twister, ground cracks and the turning saucer. `render.js` places them.
+- Drones are full models that fly in their real heading; walls have shade at the foot and corners, and windows have reveals and sills. That detail is baked into the sprites, so it costs nothing per frame.
 
 ## What's new in v21 (25 Dec 2026): a city with an uptime
 

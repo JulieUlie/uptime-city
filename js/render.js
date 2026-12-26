@@ -1,6 +1,7 @@
 // Canvas renderer: a toy board-game city in isometric view.
 import { GRID, TILE_W, TILE_H, BUILDINGS, DISASTERS } from './config.js';
 import { weather } from './weather.js';
+import { puffSprite, PUFFS, flameSprite, chunk, spark, isHot, makeBolt, drawBolt, twister, crack, saucer } from './fx.js';
 import { ferriesOf, marinaOf, railOf, landmarksOf } from './maps.js';
 import { S, D, isRoad, isWater, isPark, isLot, buildingsList, efficiency, mapInfo, terrain } from './game.js';
 
@@ -68,6 +69,17 @@ function box(cx, cy, f, z0, h, col) {
     ctx.stroke();
     // darker plinth at street level and a light cornice under the roof
     if (z0 === 0) poly([up(l, 0), up(b, 0), up(r, 0), up(r, 2.5), up(b, 2.5), up(l, 2.5)], 'rgba(40,30,20,0.18)', null);
+    if (!Q.flat) {
+      // the street keeps light away from the foot of a wall, and the shaded wall gets darker towards its far edge
+      if (z0 === 0) for (const [p, q] of [[l, b], [b, r]]) {
+        const m = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], sl = (q[1] - p[1]) / (q[0] - p[0]), n = [sl, -1], d = 10 / (1 + sl * sl);
+        const ao = ctx.createLinearGradient(m[0], m[1], m[0] + n[0] * d, m[1] + n[1] * d); ao.addColorStop(0, 'rgba(26,20,16,0.34)'); ao.addColorStop(1, 'rgba(26,20,16,0)');
+        poly([p, q, up(q, 14), up(p, 14)], ao, null);
+      }
+      const far = ctx.createLinearGradient(l[0], 0, b[0], 0); far.addColorStop(0, 'rgba(24,26,44,0.2)'); far.addColorStop(0.7, 'rgba(24,26,44,0)');
+      poly([up(l, z0), up(b, z0), up(b, z1), up(l, z1)], far, null);
+      ctx.strokeStyle = 'rgba(255,248,230,0.4)'; ctx.lineWidth = 0.6; ctx.beginPath(); ctx.moveTo(b[0], b[1] - z0 - 2.5); ctx.lineTo(b[0], b[1] - z1); ctx.stroke();   // the corner nearest to you catches the light
+    }
     ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 1.2; ctx.beginPath();
     const A = up(l, z1 - 1), Bq = up(b, z1 - 1), C = up(r, z1 - 1); ctx.moveTo(A[0], A[1]); ctx.lineTo(Bq[0], Bq[1]); ctx.lineTo(C[0], C[1]); ctx.stroke();
   }
@@ -149,6 +161,7 @@ const GLASS = [
 const CURTAINS = ['#c94a3c', '#e8dcc0', '#3d6b4f', '#d9b26a', '#7d5aa8', '#f2efe8'];
 // lamp light behind the glass: mostly warm, a few bright kitchens, now and then the blue of a television
 const LAMPLIGHT = ['#ffd58a', '#ffc870', '#ffe2a8', '#f8b862', '#ffd58a', '#ffedc8', '#f3c27a', '#b9d3f2'];
+const Q2flat = () => Q.flat;   // inside windowPoly the name Q is taken by the pane's own coordinates
 function windowPoly(pts, lit) {
   const [a, b, c, d] = pts, h = a[1] - d[1];
   const r = hash(((a[0] * 7.3) | 0) * 131 + ((a[1] * 3.1) | 0) * 71 + ((b[0] * 5.7) | 0) * 13);
@@ -168,6 +181,11 @@ function windowPoly(pts, lit) {
     else if (((r >>> 5) & 7) === 1) poly([Q(0, 0.62), Q(1, 0.62), Q(1, 0.98), Q(0, 0.98)], '#e6dcc6', null);           // blind half down
     if ((r >>> 11) & 1) { ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = 0.5; ctx.beginPath(); const p = Q(0.15, 0.55), q = Q(0.45, 0.9); ctx.moveTo(p[0], p[1]); ctx.lineTo(q[0], q[1]); ctx.stroke(); }   // sun glint
   }
+  if (h > 3.5 && !Q2flat()) {
+    // the pane lies back in the wall: the lintel and one side throw a shadow on it
+    poly([Q(0, 0.8), Q(1, 0.8), Q(1, 1), Q(0, 1)], 'rgba(18,24,34,0.4)', null);
+    poly([Q(0, 0), Q(0.13, 0), Q(0.13, 0.8), Q(0, 0.8)], 'rgba(18,24,34,0.24)', null);
+  }
   if (h > 5) {
     // mullion and transom
     ctx.strokeStyle = 'rgba(250,246,236,0.85)'; ctx.lineWidth = 0.6; ctx.beginPath();
@@ -177,6 +195,7 @@ function windowPoly(pts, lit) {
   }
   // stone sill
   ctx.strokeStyle = 'rgba(60,50,40,0.55)'; ctx.lineWidth = 1.1; ctx.beginPath(); ctx.moveTo(a[0] - 0.5, a[1] + 0.8); ctx.lineTo(b[0] + 0.5, b[1] + 0.8); ctx.stroke();
+  if (h > 3.5) { ctx.strokeStyle = 'rgba(255,252,242,0.85)'; ctx.lineWidth = 0.5; ctx.beginPath(); ctx.moveTo(a[0] - 0.4, a[1] + 0.35); ctx.lineTo(b[0] + 0.4, b[1] + 0.35); ctx.stroke(); }
   // the light shines through the two panes, so the frame and the middle post stay visible after dark
   if (lit) for (const [u0, u1] of [[0.09, 0.46], [0.54, 0.91]]) lights.push(Object.assign([Q(u0, 0.07), Q(u1, 0.07), Q(u1, 0.93), Q(u0, 0.93)], { fill: pts.fill }));
 }
@@ -946,7 +965,10 @@ function boom(w) {
   if (w.quiet) return;                    // zapped by a death ray: no fireball, the beam is the show
   const p = toScreen(b.x + k / 2, b.y + k / 2);
   const FIRE = ['#fff2b0', '#ffd34d', '#ff9a3c', '#e8502a'];
-  // flash + fireball
+  // flash, a pressure ring over the ground, then the fireball
+  particles.push({ x: p.x, y: p.y - 26, vx: 0, vy: 0, g: 0, life: 0.3, life0: 0.3, r: 74 * k, kind: 'flash' }, { x: p.x, y: p.y, vx: 0, vy: 0, g: 0, life: 0.5, life0: 0.5, r: HW * 2.1 * k, col: '#f3e6cc', kind: 'ring' });
+  for (let i = 0; i < 9; i++) particles.push({ x: p.x + (Math.random() - 0.5) * 34 * k, y: p.y - Math.random() * 12, vx: (Math.random() - 0.5) * 0.4, vy: -0.4, life: 0.8 + Math.random() * 0.3, kind: 'flame', g: -0.006, r: 10 + Math.random() * 9 });
+  for (let i = 0; i < 16; i++) particles.push({ x: p.x + (Math.random() - 0.5) * 16, y: p.y - 24 - Math.random() * 20, vx: (Math.random() - 0.5) * 6, vy: -Math.random() * 5 - 0.5, life: 1, col: ['#8a7a66', '#b9a88c', '#a0573f', '#6e6259'][i % 4], kind: 'dot', g: 0.24 });
   for (let i = 0; i < 10; i++) particles.push({ x: p.x + (Math.random() - 0.5) * 22 * k, y: p.y - 20 - Math.random() * 30, vx: (Math.random() - 0.5) * 2.4, vy: -Math.random() * 1.6, life: 0.55, col: FIRE[i % 4], kind: 'puff', g: -0.02, r: 7 + Math.random() * 7 });
   // sparks flying out
   for (let i = 0; i < 34; i++) particles.push({ x: p.x, y: p.y - 30, vx: (Math.random() - 0.5) * 7, vy: -Math.random() * 6 - 1, life: 0.9, col: FIRE[i % 4], kind: 'dot', g: 0.22 });
@@ -1107,6 +1129,29 @@ function droneVolume(level) {
 
 // ---------- drones: grey fixed-wing military drones circling slowly over maps that list them ----------
 const drones = [];
+// a screen direction as a unit step on the grid, so a flying model can point any way round
+function headingOf(dir) {
+  const sx = Math.cos(dir) / HW, sy = Math.sin(dir) / HH, x = sx + sy, y = sy - sx, l = Math.hypot(x, y) || 1;
+  return { dx: x / l, dy: y / l };
+}
+// surveillance drone: slim body with a bulged nose, long straight wings, V-tail, camera ball and a pusher propeller
+function droneModel(pose, d) {
+  const R = rig(0, 0, d, { ...pose, roll: 0.12 * Math.sign(d.sp) }), C = '#a4abb3', n = 8;
+  const st = [[-9, 0.5, 0.2], [-6, 0.95, 0.1], [0, 1.15, 0], [4, 1.35, 0.25], [7, 1.3, 0.35], [9, 0.75, 0.1], [9.9, 0.15, -0.1]];   // x, radius, height
+  for (let i = 0; i < st.length - 1; i++) for (let k = 0; k < n; k++) {
+    const a = k / n * 6.283, b = (k + 1) / n * 6.283, m = (a + b) / 2, p = (s, q) => [s[0], Math.cos(q) * s[1], s[2] + Math.sin(q) * s[1]];
+    R.face([p(st[i], a), p(st[i + 1], a), p(st[i + 1], b), p(st[i], b)], [(st[i][1] - st[i + 1][1]) * 0.4, Math.cos(m), Math.sin(m)], C, { edge: false, lift: 0.12 * Math.sin(m) });
+  }
+  for (const s of [-1, 1]) {
+    R.face([[1.4, s * 0.9, 0.5], [0.5, s * 14, 1.1], [-0.7, s * 14, 1.1], [-1.4, s * 0.9, 0.5]], [0, 0, 1], C, { two: true, lift: 0.12 });
+    R.face([[-0.7, s * 1, 0.52], [-0.5, s * 13.6, 1.12], [-0.7, s * 14, 1.1], [-1.4, s * 0.9, 0.5]], [0, 0, 1], '#7c848d', { layer: 2, two: true });   // ailerons
+    R.face([[-6.6, s * 0.5, 0.5], [-8, s * 3.6, 3.2], [-9.3, s * 3.6, 3.2], [-8.8, s * 0.4, 0.5]], [0, -s * 0.7, 0.7], C, { two: true });
+  }
+  const pr = time * 26;
+  R.line([-9.4, Math.cos(pr) * 1.9, 0.2 + Math.sin(pr) * 1.9], [-9.4, -Math.cos(pr) * 1.9, 0.2 - Math.sin(pr) * 1.9], 'rgba(40,42,46,0.8)', 0.4);
+  R.ball([6.2, 0, -1.4], 0.9, '#3c4148'); R.ball([6.7, 0, -1.6], 0.35, '#8fc6e8', { bias: 0.2 });
+  R.draw();
+}
 function drawDrones() {
   if (!mapInfo().drones) { drones.length = 0; droneVolume(0); return; }
   let level = 0;
@@ -1121,14 +1166,9 @@ function drawDrones() {
     const x = gx, y = gy - d.z, dir = Math.atan2(Math.cos(d.a) * 0.5 * Math.sign(d.sp), -Math.sin(d.a) * Math.sign(d.sp));
     // faint shadow on the ground
     ctx.fillStyle = 'rgba(0,0,0,0.08)'; ctx.beginPath(); ctx.ellipse(gx, gy, 10, 3, 0, 0, 7); ctx.fill();
-    ctx.save(); ctx.translate(x, y); ctx.rotate(dir); ctx.scale(1, 0.6);
-    ctx.fillStyle = '#9aa0a6'; ctx.strokeStyle = 'rgba(40,40,45,0.6)'; ctx.lineWidth = 0.6;
-    ctx.beginPath(); ctx.ellipse(0, 0, 9, 1.8, 0, 0, 7); ctx.fill(); ctx.stroke();                  // fuselage
-    ctx.beginPath(); ctx.moveTo(1, 0); ctx.lineTo(-2, -12); ctx.lineTo(-4, -12); ctx.lineTo(-3, 0); ctx.lineTo(-4, 12); ctx.lineTo(-2, 12); ctx.closePath(); ctx.fill(); ctx.stroke();   // long thin wings
-    ctx.beginPath(); ctx.moveTo(-8, 0); ctx.lineTo(-10, -3.5); ctx.lineTo(-10, 3.5); ctx.closePath(); ctx.fill();   // V-tail
-    ctx.fillStyle = '#6f757c'; ctx.beginPath(); ctx.ellipse(7, 0, 2.4, 1.6, 0, 0, 7); ctx.fill();     // sensor dome
-    ctx.restore();
-    droneLights(x, y, dir, d);
+    const pose = { gx: (x / HW + y / HH) / 2, gy: (y / HH - x / HW) / 2, ...headingOf(dir) };
+    droneModel(pose, d);
+    droneLights(x, y, pose, d);
 
     // how loud: hovering right over it, or zoomed in with it on screen (nearer the middle = louder)
     const sx = W / 2 + (x + cam.x) * cam.z, sy = H / 2 + (y + cam.y) * cam.z;
@@ -1142,12 +1182,11 @@ function drawDrones() {
 // aircraft lights like the real thing: steady red on the left wingtip, green on the right, white on the tail,
 // a white anti-collision strobe double-flashing on both wingtips and a slow red beacon on the belly.
 // Drawn small by day; at night each also adds a glow so it shines through the dark overlay.
-function droneLights(x, y, dir, d) {
-  const c = Math.cos(dir), s = Math.sin(dir);
-  const at = (u, v) => [x + u * c - v * 0.6 * s, y + u * s + v * 0.6 * c];   // same transform as the drone body
+function droneLights(x, y, pose, d) {
+  const P = rig(0, 0, d, { ...pose, roll: 0.12 * Math.sign(d.sp) }).P, at = (u, v, z) => P(u, v, z);   // same transform as the drone body
   const dot = (p, r, col) => { ctx.fillStyle = col; ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7); ctx.fill(); };
   const dark = night();
-  const port = at(-3, -12), star = at(-3, 12), tail = at(-10, 0);
+  const port = at(0, -14, 1.2), star = at(0, 14, 1.2), tail = at(-9.3, 0, 0.6);
   dot(port, 0.9, '#ff3b30'); dot(star, 0.9, '#2fe36a'); dot(tail, 0.7, '#fffbe8');
   if (dark) { glow(port, 5, '255,59,48', 0.85); glow(star, 5, '47,227,106', 0.85); glow(tail, 4, '255,250,230', 0.7); }
   // strobe: two quick flashes every 1.2 s, each drone on its own rhythm
@@ -1571,28 +1610,35 @@ function stepEffects(dt) {
     const f = 1 - e.t / e.dur, rx = e.R * HW * 1.41, ry = e.R * HH * 1.41;
     const rnd = () => { const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random()); return { x: e.c.x + Math.cos(a) * r * rx, y: e.c.y + Math.sin(a) * r * ry }; };
     if (e.id === 'fire') {
-      for (let k = 0; k < 3; k++) { const p = rnd(); particles.push({ x: p.x, y: p.y - 10, vx: (Math.random() - 0.5) * 0.6, vy: -1 - Math.random(), life: 0.7, col: ['#ffd34d', '#ff9a3c', '#e8502a'][k], kind: 'puff', g: -0.02, r: 4 + Math.random() * 5 }); }
+      for (let k = 0; k < 3; k++) { const p = rnd(); particles.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 0.3, vy: -0.25 - Math.random() * 0.3, life: 0.75, kind: 'flame', g: -0.004, r: 6 + Math.random() ** 2 * 20 }); }
+      if (Math.random() < 0.6) { const p = rnd(); particles.push({ x: p.x, y: p.y - 14, vx: (Math.random() - 0.5) * 1.2, vy: -1.6 - Math.random() * 1.6, life: 0.9, col: '#ff9a3c', kind: 'dot', g: 0.01 }); }
       if (Math.random() < 0.5) { const p = rnd(); particles.push({ x: p.x, y: p.y - 30, vx: 0.3, vy: -0.7, life: 1.5, col: '#5d5a57', kind: 'puff', g: -0.004, r: 7 }); }
     } else if (e.id === 'storm') {
       // a twister that wanders across the area, spinning debris around it
       const cx = e.c.x + Math.sin(e.t * 1.3) * rx * 0.5, cy = e.c.y + Math.cos(e.t * 0.9) * ry * 0.5;
-      for (let k = 0; k < 5; k++) {
-        const h = Math.random(), a = e.t * 9 + Math.random() * 6.28, r = 6 + h * 34;
-        particles.push({ x: cx + Math.cos(a) * r, y: cy - h * 120 + Math.sin(a) * r * 0.3, vx: -Math.sin(a) * 1.5, vy: -0.3, life: 0.45, col: k % 2 ? '#8d939a' : '#b8bcc1', kind: 'puff', g: 0, r: 4 + h * 6 });
-      }
+      twister(ctx, cx, cy, e.t, Math.min(1, e.t * 2, f * 4));
+      for (let k = 0; k < 2; k++) { const a = Math.random() * 6.28; particles.push({ x: cx + Math.cos(a) * 14, y: cy + Math.sin(a) * 5, vx: Math.cos(a) * 1.4, vy: -0.25, life: 0.7, col: k ? '#b9a88c' : '#cbb89a', kind: 'puff', g: 0, r: 5 + Math.random() * 6 }); }
       if (Math.random() < 0.4) particles.push({ x: cx, y: cy - 20, vx: (Math.random() - 0.5) * 6, vy: -Math.random() * 4, life: 0.8, col: '#8a7a66', kind: 'dot', g: 0.15 });
     } else if (e.id === 'flood') {
-      ctx.save(); ctx.globalAlpha = 0.35 * Math.min(1, e.t * 2) * f; ctx.fillStyle = '#3c7fc0';
-      ctx.beginPath(); ctx.ellipse(e.c.x, e.c.y, rx * Math.min(1, e.t / 0.8), ry * Math.min(1, e.t / 0.8), 0, 0, 7); ctx.fill(); ctx.restore();
+      // the water runs out over the ground, with a foam edge and rings travelling through it
+      const run = Math.min(1, e.t / 0.8), grown = run * (2 - run);
+      ctx.save(); ctx.translate(e.c.x, e.c.y); ctx.scale(1, ry / rx); ctx.globalAlpha = Math.min(1, e.t * 2) * Math.min(1, f * 1.6);
+      const wet = ctx.createRadialGradient(0, 0, 0, 0, 0, rx * grown); wet.addColorStop(0, 'rgba(30,86,138,0.5)'); wet.addColorStop(0.7, 'rgba(52,122,182,0.42)'); wet.addColorStop(0.93, 'rgba(120,184,222,0.5)'); wet.addColorStop(1, 'rgba(236,248,255,0.12)');
+      const edge = (r, w) => { ctx.beginPath(); for (let k = 0; k <= 60; k++) { const a = k / 60 * 6.283, q = r * (1 + w * Math.sin(a * 7 + e.t * 2.4) + w * 0.6 * Math.sin(a * 13 - e.t * 3.1)); k ? ctx.lineTo(Math.cos(a) * q, Math.sin(a) * q) : ctx.moveTo(Math.cos(a) * q, Math.sin(a) * q); } ctx.closePath(); };
+      edge(rx * grown, 0.022); ctx.fillStyle = wet; ctx.fill(); ctx.strokeStyle = 'rgba(244,251,255,0.8)'; ctx.lineWidth = 2.6; ctx.stroke();
+      for (let k = 0; k < 4; k++) { const u = (e.t * 0.5 + k / 4) % 1; edge(rx * grown * u, 0.03); ctx.strokeStyle = `rgba(224,243,255,${0.42 * (1 - u)})`; ctx.lineWidth = 1.4; ctx.stroke(); }
+      ctx.restore();
       if (Math.random() < 0.8) { const p = rnd(); particles.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5), vy: -0.3, life: 0.6, col: '#9fd0f0', kind: 'puff', g: 0, r: 3 + Math.random() * 3 }); }
     } else if (e.id === 'quake') {
       for (let k = 0; k < 2; k++) { const p = rnd(); particles.push({ x: p.x, y: p.y, vx: (Math.random() - 0.5) * 2, vy: -Math.random(), life: 0.9, col: '#cbb89a', kind: 'puff', g: 0, r: 4 + Math.random() * 5 }); }
       // cracks in the ground spreading out from the epicentre
-      ctx.save(); ctx.strokeStyle = 'rgba(40,30,25,' + (0.7 * f) + ')'; ctx.lineWidth = 2;
+      ctx.save();
+      const go = Math.min(1, e.t * 1.5);
       for (let k = 0; k < 7; k++) {
-        const a = k * 0.9 + 0.4; let px = e.c.x, py = e.c.y; ctx.beginPath(); ctx.moveTo(px, py);
-        for (let s = 1; s <= 6; s++) { const r = (s / 6) * Math.min(1, e.t * 1.5); px = e.c.x + Math.cos(a + Math.sin(s * 3 + k) * 0.25) * rx * r; py = e.c.y + Math.sin(a + Math.sin(s * 3 + k) * 0.25) * ry * r; ctx.lineTo(px, py); }
-        ctx.stroke();
+        const a = k * 0.9 + 0.4, at = (r, off = 0) => { const j = a + (Math.sin(r * 13 + k * 2) * 0.1 + Math.sin(r * 31 + k * 5) * 0.045) * Math.min(1, r * 3) + off; return [e.c.x + Math.cos(j) * rx * r, e.c.y + Math.sin(j) * ry * r]; };
+        // three lengths of falling width, so a crack tapers out; two forks leave it on the way
+        for (let q = 0; q < 3; q++) { const r0 = q / 3, r1 = Math.min(go, (q + 1) / 3); if (r1 > r0) crack(ctx, Array.from({ length: 17 }, (_, i) => at(r0 + (r1 - r0) * i / 16)), 3.4 - q, 0.85 * f); }
+        for (const [r0, s] of [[0.32, 1], [0.58, -1]]) if (go > r0) { const len = Math.min(0.26, go - r0); crack(ctx, Array.from({ length: 6 }, (_, i) => at(r0 + len * i / 5, s * (len * i / 5) * 1.5)), 1.4, 0.8 * f); }
       }
       ctx.restore();
     }
@@ -1619,16 +1665,7 @@ function drawUfos() {
       if (Math.random() < 0.6) particles.push({ x: p.x + (Math.random() - 0.5) * 30, y: p.y - Math.random() * 40, vx: 0, vy: -1.2, life: 0.5, col: '#b6ff9c', kind: 'dot', g: -0.02 });
       lights.push({ glow: true, x: p.x, y: p.y - 10, r: 40, col: '140,255,120', a: 0.6 });
     }
-    // the saucer: metal disc, glass dome with a little green pilot, blinking lights round the rim
-    ctx.save(); ctx.translate(x, y);
-    ctx.fillStyle = 'rgba(0,0,0,0.12)'; ctx.beginPath(); ctx.ellipse(0, 70, 18, 6, 0, 0, 7); ctx.fill();
-    ctx.fillStyle = 'rgba(170,230,255,0.85)'; ctx.strokeStyle = INK; ctx.lineWidth = 1.2;
-    ctx.beginPath(); ctx.ellipse(0, -5, 9, 8, 0, Math.PI, 0); ctx.fill(); ctx.stroke();
-    ctx.fillStyle = '#7ed957'; ctx.beginPath(); ctx.arc(0, -6, 3, 0, 7); ctx.fill();
-    const disc = ctx.createLinearGradient(0, -6, 0, 6); disc.addColorStop(0, '#e9edf2'); disc.addColorStop(1, '#8e98a6');
-    ctx.fillStyle = disc; ctx.beginPath(); ctx.ellipse(0, 0, 24, 7, 0, 0, 7); ctx.fill(); ctx.stroke();
-    for (let k = 0; k < 6; k++) { const a = k / 6 * Math.PI * 2 + u.t * 4; if (Math.sin(a) < 0) continue; ctx.fillStyle = (k + Math.floor(u.t * 6)) % 2 ? '#ffd34d' : '#ff5a5a'; ctx.beginPath(); ctx.arc(Math.cos(a) * 18, Math.sin(a) * 4 + 1, 1.8, 0, 7); ctx.fill(); }
-    ctx.restore();
+    saucer(ctx, x, y, u.t, u.seed);
   }
 }
 // rubble on the streets: a heap of broken stones with a red-and-white barrier
@@ -7547,6 +7584,8 @@ function drawParticles() {
 function drawParticle(p) {
   {
     ctx.globalAlpha = Math.min(1, p.life);
+    // smoke only shows once the fire under it has cooled a little
+    if (p.life0 > 1.6 && p.kind === 'puff') ctx.globalAlpha *= Math.min(1, 0.1 + (p.life0 - p.life) * 3.2);
     if (p.kind === 'text') {
       ctx.font = 'bold 14px Fredoka, sans-serif'; ctx.textAlign = 'center';
       ctx.lineWidth = 3; ctx.strokeStyle = '#fff'; ctx.strokeText(p.text, p.x, p.y);
@@ -7555,7 +7594,8 @@ function drawParticle(p) {
       // puffs grow as they age; long-lived smoke starts small and billows out
       if (p.life0 == null) p.life0 = p.life;
       const grow = p.life0 > 1.6 ? 0.4 + (1 - p.life / p.life0) * 1.4 : 1.6 - p.life * 0.5;
-      const r = Math.max(0.1, p.r * grow) * 1.45; ctx.drawImage(puffSprite(p.col), p.x - r, p.y - r, r * 2, r * 2);
+      if (p.art == null) p.art = (Math.random() * PUFFS) | 0;
+      const r = Math.max(0.1, p.r * grow) * 1.6; ctx.drawImage(puffSprite(p.col, p.art), p.x - r, p.y - r, r * 2, r * 2);
     } else if (p.kind === 'paper') {
       // a scrap of confetti tumbling over: it turns its edge to you and back
       const a = p.life * p.sp + p.ph, c = Math.cos(a * 0.6), n = Math.sin(a * 0.6), w = 2.3 * Math.cos(a * 1.7), h = 1.5;
@@ -7568,20 +7608,20 @@ function drawParticle(p) {
       const u = 1 - p.life / p.life0, r = p.r * (1 - (1 - u) ** 3);
       ctx.globalAlpha = (1 - u) * 0.8; ctx.strokeStyle = p.col; ctx.lineWidth = 2.2 * (1 - u) + 0.3;
       ctx.beginPath(); ctx.ellipse(p.x, p.y, r, r * HH / HW, 0, 0, 7); ctx.stroke();
-    } else { ctx.fillStyle = p.col; ctx.fillRect(p.x, p.y, 4, 4); }
+    } else if (p.kind === 'flame') {
+      if (p.life0 == null) { p.life0 = p.life; p.art = (Math.random() * 4) | 0; }
+      const u = 1 - p.life / p.life0, r = p.r * (0.55 + 0.6 * Math.sin(Math.min(1, u * 1.25) * Math.PI)) * (1 + 0.09 * Math.sin(p.life * 47 + p.art));
+      ctx.globalAlpha = Math.min(1, u * 7, (1 - u) * 2.4); ctx.drawImage(flameSprite(p.art), p.x - r * 0.62, p.y - r * 2.1, r * 1.24, r * 2.27);
+    } else if (p.kind === 'flash') {
+      const u = 1 - p.life / p.life0, r = p.r * (0.6 + u * 0.7);
+      ctx.globalAlpha = (1 - u) ** 2; ctx.drawImage(glowSprite('255,244,206', 1), p.x - r, p.y - r, r * 2, r * 2);
+    } else if (isHot(p.col)) spark(ctx, p, p.life);
+    else {
+      if (p.spin == null) { p.spin = Math.random() * 7; p.size = 1.1 + Math.random() * 1.7; p.slab = Math.random() < 0.3 ? 0.18 : 0.65; }
+      chunk(ctx, p.x, p.y, p.size, p.spin + p.life * 5, p.spin * 2 + p.life * 8, p.col, p.slab);
+    }
   }
   ctx.globalAlpha = 1;
-}
-
-// a soft round puff in any colour (hex or rgba), made once per colour
-const puffArt = new Map();
-function puffSprite(col) {
-  let c = puffArt.get(col); if (c) return c;
-  let v, a = 1; if (col[0] === '#') { const h = col.length === 4 ? col.replace(/[^#]/g, '$&$&') : col, n = parseInt(h.slice(1), 16); v = [n >> 16, (n >> 8) & 255, n & 255]; } else { const m = col.match(/[\d.]+/g).map(Number); v = m.slice(0, 3); a = m[3] ?? 1; }
-  c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d'), gr = g.createRadialGradient(24, 24, 0, 24, 24, 24);
-  gr.addColorStop(0, `rgba(${v},${a})`); gr.addColorStop(0.45, `rgba(${v},${a * 0.8})`); gr.addColorStop(0.75, `rgba(${v},${a * 0.3})`); gr.addColorStop(1, `rgba(${v},0)`);
-  g.fillStyle = gr; g.fillRect(0, 0, 48, 48);
-  puffArt.set(col, c); return c;
 }
 
 // ---------- ambient life: birds, a hot-air balloon, ducks, falling leaves, fireflies, glints and reflections ----------
@@ -7779,14 +7819,16 @@ function drawWeather(dt, night) {
   if (drops.length > want) drops.length = want;
   const slant = (k === 'storm' ? 0.45 : 0.15) + wind / 120;
   if (k === 'snow') {
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
+    // near flakes are big, soft and quick, far ones small and slow
+    const flake = glowSprite('255,255,255', 1);
     for (const d of drops) {
       d.y += (28 + 22 * d.s) * dt; d.x += (Math.sin(time + d.ph) * 14 + wind * 0.8) * dt;
       if (d.y > H) { d.y = -5; d.x = Math.random() * W; } if (d.x > W) d.x = 0;
-      ctx.beginPath(); ctx.arc(d.x, d.y, 1.4 + d.s * 1.4, 0, 7); ctx.fill();
+      const r = 1.2 + d.s ** 3 * 2.9; ctx.globalAlpha = 0.95 - d.s * 0.22; ctx.drawImage(flake, d.x - r * 1.5, d.y - r * 1.5, r * 3, r * 3);
     }
+    ctx.globalAlpha = 1;
   } else if (want) {
-    ctx.strokeStyle = 'rgba(215,230,245,0.75)'; ctx.lineWidth = 1.3; ctx.beginPath();
+    const near = new Path2D(), mid = new Path2D(), back = new Path2D();
     const sp = k === 'drizzle' ? 420 : 760;
     for (const d of drops) {
       d.y += sp * d.s * dt; d.x += sp * d.s * slant * dt;
@@ -7796,9 +7838,11 @@ function drawWeather(dt, night) {
         d.y = -20; d.x = Math.random() * (W + 200) - 200;
       }
       const l = (k === 'drizzle' ? 7 : 13) * d.s;
-      ctx.moveTo(d.x, d.y); ctx.lineTo(d.x - l * slant, d.y - l);
+      const sheet = d.s > 1.13 ? near : d.s > 0.86 ? mid : back, q = d.s > 1.13 ? 1.6 : 1;
+      sheet.moveTo(d.x, d.y); sheet.lineTo(d.x - l * q * slant, d.y - l * q);
     }
-    ctx.stroke();
+    for (const [sheet, w, a] of [[back, 0.8, 0.42], [mid, 1.2, 0.66], [near, 1.9, 0.6]]) { ctx.strokeStyle = `rgba(215,230,245,${a})`; ctx.lineWidth = w; ctx.stroke(sheet); }
+    ctx.lineWidth = 1.2;
     ctx.strokeStyle = 'rgba(220,235,250,0.6)';
     for (let i = splash.length - 1; i >= 0; i--) {
       const s = splash[i]; s.t += dt * 3;
@@ -7811,15 +7855,10 @@ function drawWeather(dt, night) {
   }
   if (k === 'storm') {
     nextBolt -= dt;
-    if (nextBolt < 0) { flash = 1; nextBolt = 3 + Math.random() * 6; bolt = { x: W * (0.3 + Math.random() * 0.5), seed: Math.random() * 1000 }; }
+    if (nextBolt < 0) { flash = 1; nextBolt = 3 + Math.random() * 6; bolt = { tree: makeBolt(W * (0.2 + Math.random() * 0.6), -10, H * (0.5 + Math.random() * 0.25)) }; }
     if (flash > 0) {
-      ctx.fillStyle = `rgba(255,255,255,${flash * 0.45})`; ctx.fillRect(0, 0, W, H);
-      if (bolt && flash > 0.5) {
-        ctx.strokeStyle = `rgba(255,250,210,${flash})`; ctx.lineWidth = 2.5; ctx.beginPath();
-        let x = bolt.x, y = 0; ctx.moveTo(x, y);
-        for (let i = 0; i < 9; i++) { x += (hash(bolt.seed + i) % 50) - 25; y += H * 0.06; ctx.lineTo(x, y); }
-        ctx.stroke();
-      }
+      ctx.fillStyle = `rgba(226,234,255,${flash * 0.34})`; ctx.fillRect(0, 0, W, H);
+      if (bolt && flash > 0.12) drawBolt(ctx, bolt.tree, Math.min(1, flash * 1.3));
       flash -= dt * 2.2;
     }
   }
