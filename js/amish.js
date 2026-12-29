@@ -147,7 +147,7 @@ const WORDS = {
   '💶 Finance': '💶 Geld', 'Finance': 'Geld', 'Craft': 'Mache', 'Market': 'Marrick', 'Integrations': 'Nochberhilf', 'Automate': 'Vun selwer', 'Disasters': 'Unglick',
   'Hide panel': 'Zumache', 'Side panel': 'Seiteblatt',
   '📟 City log': '📜 Daalbuch', 'City log': 'Daalbuch', 'Show the city log': 'Es Daalbuch weise', 'Hide the city log': 'Es Daalbuch zumache',
-  "Mayor's office": 'Em Bariyermeeschder sei Schtubb', 'Start a new city': 'Fang en neies Daal aa',
+  "Mayor's office": 'Em Bariyermeeschder sei Schtubb', 'Start a new city': 'Fang en neies Daal aa', 'How to play': 'Wie mer schpielt', 'More apps': 'Meh Apps',
   '💾 Save': '💾 Uffhewe', 'Graphics': 'Bilder', 'Auto (lighter when the game runs slow)': 'Vun selwer (leichder wann es Schpiel langsam lauft)',
   'Full detail': 'Alles ganz genau', 'Light': 'Leicht', 'Lightest (TV, old phones)': 'Gans leicht (Fernseh, alde Telefons)', '🎓 Tutorial': '🎓 Lanning', 'Continue ▶': 'Weiter ▶',
   'City symbols: Wikimedia Commons (public domain). Weather: Open-Meteo.': 'Schtadtwappe: Wikimedia Commons (frei). Wedder: Open-Meteo.',
@@ -335,7 +335,7 @@ const observer = new MutationObserver((muts) => {
 });
 
 // longer blocks with markup: the menu text and the tutorial
-const MENU_P = 'Baue Bauereheiser, Graft un Laddernposchde. Dresch Weeze, saag Holz un melk die Kieh, mach Sache in der Schreinerschap, verbinn die Heef mit Nochberhilf, un loss Regle es Daal fer dich schaffe.';
+const MENU_P = 'Baue Bauereheiser, Graft un Laddernposchde, mach Sache in der Schreinerschap, un loss Regle es Daal fer dich schaffe.';
 const MENU_HOWTO = `
         <li><b>Klick</b> uff en Gebei in der Lischt, no uff en griener Blatz.</li>
         <li><b>Zieh</b> fer rumgucke, <b>scroll</b> odder petz mit zwee Finger fer nooch, <b>Esc</b> hert uff.</li>

@@ -21,17 +21,18 @@
   <meta name="twitter:title" content="UPTIME CITY: a city management game">
   <meta name="twitter:description" content="Build, repair and keep the lights on. A cosy city builder set in Antwerpen, Brussel, Gent, Nahr al-Tamr and the Amish valley of Friedensdaal.">
   <meta name="twitter:image" content="https://uptimecity.julietous.workers.dev/og-20261226b.jpg">
+  <link rel="canonical" href="https://uptimecity.julietous.workers.dev/">
+  <meta name="theme-color" content="#fdf3dc">
   <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&family=Nunito:wght@500;700;800&family=UnifrakturMaguntia&family=IM+Fell+English:ital@0;1&family=Reem+Kufi:wght@400;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/game.css?v=20261225">
+  <link rel="stylesheet" href="css/game.css?v=20261229">
 </head>
 <body>
-  <canvas id="city"></canvas>
-
   <header class="hud">
-    <div class="brand"><span class="logo">🏙️</span><div><b>Uptime City</b><small id="s-city">Antwerpen</small></div></div>
+    <div class="brand"><span class="logo">🏙️</span><div><h1>Uptime City</h1><small id="s-city">Antwerpen</small></div></div>
     <div class="stats" tabindex="0" role="group" aria-label="City stats"><!-- focusable: it scrolls sideways when the HUD is narrow -->
       <div class="stat money" title="Treasury"><i>💶</i><div><small>Treasury</small><b id="s-cash">€0</b></div></div>
       <div class="stat" title="Population"><i>👥</i><div><small>Residents</small><b id="s-pop">0</b></div></div>
@@ -57,6 +58,10 @@
     </div>
   </header>
 
+  <main id="game">
+  <canvas id="city"></canvas>
+  <noscript><p class="noscript">Uptime City needs JavaScript. Turn it on in your browser to play.</p></noscript>
+
   <button class="citybar" id="citybar" data-state="none" title="City status and goals (U)" aria-haspopup="dialog" aria-controls="status">
     <span class="cb-up"><i class="dot" aria-hidden="true"></i><b id="cb-up">Uptime –</b></span>
     <span class="cb-goal"><i aria-hidden="true">🎯</i><span id="cb-goal"></span><b id="cb-num"></b></span>
@@ -68,10 +73,10 @@
     <button class="chip" id="follow-next" title="Follow someone else (C)">Someone else</button>
     <button class="chip" id="follow-stop" title="Stop following">Stop</button>
   </div>
-  <aside class="build" id="build">
+  <section class="build" id="build" aria-label="Build">
     <div class="build-head"><b>Build</b><button class="chip" id="tool-bulldoze" title="Demolish (B)">🧹 Demolish</button></div>
     <div class="build-list" id="build-list"></div>
-  </aside>
+  </section>
 
   <section class="panel closed" id="panel">
     <nav class="tabs" id="tabs">
@@ -94,6 +99,11 @@
   </section>
 
   <div class="toasts" id="toasts" aria-live="polite"></div>
+  <div class="zoom-side" role="group" aria-label="Zoom">
+    <button id="btn-zoom-in" class="icon-btn" title="Zoom in (+, PgUp or Channel +)" aria-label="Zoom in"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 3.5v13M3.5 10h13"/></svg></button>
+    <button id="btn-zoom-out" class="icon-btn" title="Zoom out (−, PgDn or Channel −)" aria-label="Zoom out"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 10h13"/></svg></button>
+  </div>
+  </main>
 
   <div class="modal" id="status" hidden>
     <div class="card status" role="dialog" aria-modal="true" aria-labelledby="status-title" tabindex="-1">
@@ -118,18 +128,22 @@
     <div class="card" role="dialog" aria-modal="true" aria-labelledby="menu-title" tabindex="-1">
       <div class="card-band" style="background:#2f5fa8">Mayor's office</div>
       <h2 id="menu-title">Uptime City</h2>
-      <p>Build homes, power and Wi-Fi lampposts. Mine raw materials, craft gadgets in a Maker Workshop, wire up IT integrations, and let automation rules run the city for you.</p>
-      <ul class="howto">
-        <li><b>Click</b> a building in the left list, then click a green lot.</li>
-        <li><b>Drag</b> to pan, <b>scroll</b> or pinch to zoom, <b>Esc</b> to cancel.</li>
-        <li><b>Click</b> someone in the street (or press <b>C</b>) to follow them with the camera.</li>
-        <li>The weather on the board is the <b>real weather</b> in your city right now.</li>
-        <li>Everything that uses power 🔌 switches off when the grid runs short. Shops, offices and servers stop without Wi-Fi 📵, factories run at half speed.</li>
-        <li>Red <b>!</b> means an incident. Click it to patch it.</li>
-        <li>The bar at the top shows your <b>uptime</b> and next goal. Click it (or press <b>U</b>) for the status page.</li>
-      </ul>
+      <p>Build homes, power and Wi-Fi, mine and craft parts, and let automation rules run the city for you.</p>
       <b class="pick-title">Start a new city</b>
       <div class="cities" id="cities"></div>
+      <small class="muted">New here? Pick a city and a short tutorial will guide you. The game autosaves every in-game day.</small>
+      <details class="help">
+        <summary>How to play</summary>
+        <ul class="howto">
+          <li><b>Click</b> a building in the left list, then click a green lot.</li>
+          <li><b>Drag</b> to pan, <b>scroll</b> or pinch to zoom, <b>Esc</b> to cancel.</li>
+          <li><b>Click</b> someone in the street (or press <b>C</b>) to follow them with the camera.</li>
+          <li>The weather on the board is the <b>real weather</b> in your city right now.</li>
+          <li>Everything that uses power 🔌 switches off when the grid runs short. Shops, offices and servers stop without Wi-Fi 📵, factories run at half speed.</li>
+          <li>Red <b>!</b> means an incident. Click it to patch it.</li>
+          <li>The bar at the top shows your <b>uptime</b> and next goal. Click it (or press <b>U</b>) for the status page.</li>
+        </ul>
+      </details>
       <label class="gfx" for="m-gfx">Graphics
         <select id="m-gfx">
           <option value="auto">Auto (lighter when the game runs slow)</option>
@@ -144,14 +158,10 @@
         <button class="btn primary" id="m-close">Continue ▶</button>
       </div>
       <small class="muted">City symbols: Wikimedia Commons (public domain). Weather: Open-Meteo.</small>
-      <small class="muted">New here? Pick a city and a short tutorial will guide you. The game autosaves every in-game day.</small>
+      <a class="more-apps" href="https://apps.julietous.workers.dev/">More apps</a>
     </div>
   </div>
 
   <script type="module" src="js/main.js"></script>
-  <div class="zoom-side" role="group" aria-label="Zoom">
-    <button id="btn-zoom-in" class="icon-btn" title="Zoom in (+, PgUp or Channel +)" aria-label="Zoom in"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M10 3.5v13M3.5 10h13"/></svg></button>
-    <button id="btn-zoom-out" class="icon-btn" title="Zoom out (−, PgDn or Channel −)" aria-label="Zoom out"><svg viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M3.5 10h13"/></svg></button>
-  </div>
 </body>
 </html>

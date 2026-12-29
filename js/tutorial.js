@@ -36,7 +36,7 @@ function render() {
   if (step >= STEPS.length) return finish();
   // in Friedensdaal the cards speak Pennsylvania Dutch (same steps, same checks)
   const s = { ...STEPS[step], ...(isAmish() ? TUTORIAL[step] : {}) };
-  if (!el) { el = document.createElement('div'); el.className = 'tutorial'; document.body.appendChild(el); }
+  if (!el) { el = document.createElement('div'); el.className = 'tutorial'; document.getElementById('game').appendChild(el); }
   el.innerHTML = `<div class="tut-band">Tutorial · ${step + 1}/${STEPS.length}</div>
     <b>${s.title}</b><p>${s.text}</p>
     <div class="row">${s.manual ? `<button class="btn primary small" id="tut-next">${s.manual}</button>` : '<span class="tut-wait">⏳ waiting for you…</span>'}

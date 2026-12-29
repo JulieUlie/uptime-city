@@ -22,7 +22,7 @@ body {
   font-family: Nunito, system-ui, sans-serif; color: var(--ink); background: #fdf3dc;
   -webkit-font-smoothing: antialiased; user-select: none;
 }
-b, h2, .tabs button, .btn, .chip { font-family: Fredoka, Nunito, sans-serif; }
+b, h1, h2, .tabs button, .btn, .chip { font-family: Fredoka, Nunito, sans-serif; }
 button { font: inherit; color: inherit; cursor: pointer; }
 /* one clear keyboard focus ring everywhere (mouse clicks do not show it) */
 :focus-visible { outline: 3px solid var(--blue); outline-offset: 2px; }
@@ -43,7 +43,7 @@ body.photo:not(.lite) #city { filter: contrast(1.07) saturate(1.12); }
 }
 .brand { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .brand .logo { font-size: 26px; }
-.brand b { font-size: 19px; display: block; line-height: 1; }
+.brand h1 { font-size: 19px; line-height: 1; margin: 0; }
 .brand small { color: var(--muted); font-weight: 700; font-size: 11px; }
 .stats { display: flex; gap: 8px; flex: 1; overflow-x: auto; scrollbar-width: none; }
 .stat {
@@ -240,12 +240,22 @@ body.photo:not(.lite) #city { filter: contrast(1.07) saturate(1.12); }
 .modal .card > *:not(.card-band) { margin-left: 18px; margin-right: 18px; }
 .modal h2 { font-size: 28px; margin-top: 12px; margin-bottom: 4px; }
 .modal p { margin-top: 0; }
-.howto { padding-left: 18px; font-size: 14px; }
+.howto { padding-left: 18px; margin: 4px 0 0; font-size: 15px; line-height: 1.4; }
+.howto li + li { margin-top: 4px; }
+.help { margin-bottom: 10px; }
+.help summary { display: flex; align-items: center; gap: 8px; min-height: 32px; cursor: pointer; font: 600 15px Fredoka, sans-serif; list-style: none; }
+.help summary::-webkit-details-marker { display: none; }
+.help summary::before { content: ''; border: 5px solid transparent; border-left: 8px solid var(--ink); border-right: 0; }
+.help[open] summary::before { transform: rotate(90deg); }
+.more-apps { display: inline-flex; align-items: center; min-height: 32px; margin-bottom: 8px; color: var(--blue); font-weight: 700; font-size: 14px; }
+.noscript { position: fixed; inset: 0; z-index: 30; margin: 0; padding: 24px; display: grid; place-items: center; text-align: center; background: #fdf3dc; font-size: 18px; }
 .modal .row { margin-bottom: 8px; }
 .gfx { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font: 600 14px Fredoka, sans-serif; margin-bottom: 10px; }
 .gfx select { font: 500 14px Fredoka, sans-serif; color: var(--ink); background: var(--paper); border: 2px solid var(--ink); border-radius: 8px; padding: 4px 8px; min-height: 32px; flex: 1; min-width: 0; }
 @media (max-width: 900px) { .gfx select { font-size: 16px; min-height: 44px; } }
-.modal small { display: block; margin-bottom: 14px; }
+.modal small { display: block; margin-bottom: 10px; }
+#menu small { font-size: 13px; line-height: 1.35; }
+#menu .more-apps + small { margin-bottom: 14px; }
 
 /* collapsible side panel: a slim tab rail so the board stays the centrepiece */
 .tabs .tab-close { flex: 0 0 30px; font-size: 18px; font-weight: 700; }
@@ -274,7 +284,8 @@ body.photo:not(.lite) #city { filter: contrast(1.07) saturate(1.12); }
   .stat { min-width: 0; }
   .hud { gap: 10px; }
 }
-@media (max-width: 1240px) { .brand div { display: none; } }
+/* the name leaves the screen, not the page: it is the page's heading */
+@media (max-width: 1240px) { .brand div { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } }
 @media (max-width: 1100px) {
   .weather div { display: none; }
   .stats { gap: 6px; }
@@ -292,7 +303,7 @@ body.photo:not(.lite) #city { filter: contrast(1.07) saturate(1.12); }
 .hud.sq1 .stat small, .hud.sq1 .weather small { display: none; }
 .hud.sq1 .stat { min-width: 0; }
 .hud.sq1 { gap: 10px; }
-.hud.sq2 .brand div { display: none; }
+.hud.sq2 .brand div { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .hud.sq3 .weather div { display: none; }
 .hud.sq4 #btn-photo, .hud.sq4 #btn-fit, .hud.sq4 #btn-follow { display: none; }
 .hud.sq5 .stats { gap: 6px; }
@@ -330,7 +341,7 @@ body.photo:not(.lite) #city { filter: contrast(1.07) saturate(1.12); }
 /* phones: weather and clock on one top row (the logo gives way; the name is in the menu),
    then all six numbers at once in a 3 × 2 grid */
 @media (max-width: 520px) {
-  .brand { display: none; }
+  .brand { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .weather { padding: 3px 6px; }
   .clock { gap: 4px; }
   .time { font-size: 13px; padding: 4px 7px; }
@@ -344,13 +355,14 @@ body.photo:not(.lite) #city { filter: contrast(1.07) saturate(1.12); }
 .pick-title { display: block; font-size: 15px; margin: 4px 18px 6px; }
 /* four cities as a balanced 2 × 2 (in 3 columns Nahr al-Tamr sat alone on a second row) */
 .cities { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
-.city { border: 2.5px solid var(--ink); border-radius: 12px; background: #fff; padding: 0 0 8px; overflow: hidden; text-align: center; box-shadow: 0 3px 0 var(--ink); transition: transform .1s; }
+.city { display: flex; flex-direction: column; border: 2.5px solid var(--ink); border-radius: 12px; background: #fff; padding: 0 0 8px; overflow: hidden; text-align: center; box-shadow: 0 3px 0 var(--ink); transition: transform .1s; }
 .city:hover { transform: translateY(-2px); }
 .city:active { transform: translateY(2px); box-shadow: none; }
 .city .band { height: 10px; border-bottom: 2px solid var(--ink); margin-bottom: 6px; }
 .city .ic { font-size: 26px; display: block; }
 .city b { display: block; font-size: 16px; }
-.city small { display: block; font-size: 11px; color: var(--muted); padding: 0 4px; line-height: 1.2; }
+#menu .city small { font-size: 12px; margin: 0; }
+.city small { display: block; font-size: 12px; color: var(--muted); padding: 0 4px; line-height: 1.2; }
 .city.current { background: #fff4c2; }
 /* five cities: the last one takes the whole row, a wide card instead of a gap next to it */
 .cities .city:last-child:nth-child(odd) { grid-column: 1 / -1; }
@@ -417,11 +429,12 @@ body.amish .bcard.new::after { content: 'NEI'; background: #4b2e5a; }
 body.amish .city.current { box-shadow: inset 0 0 0 3px #3d4f7a; }
 /* lettering like a valley almanac: Fraktur headings, old woodtype serif for the rest */
 body.amish, body.amish b, body.amish .tabs button, body.amish .btn, body.amish .chip, body.amish .bcard .nm { font-family: 'IM Fell English', Georgia, serif; }
-body.amish h2, body.amish .brand b, body.amish .card-band, body.amish .tutorial .tut-band { font-family: UnifrakturMaguntia, 'IM Fell English', serif; font-weight: 400; text-transform: none; letter-spacing: .02em; }
+body.amish h2, body.amish .brand h1, body.amish .card-band, body.amish .tutorial .tut-band { font-family: UnifrakturMaguntia, 'IM Fell English', serif; font-weight: 400; text-transform: none; letter-spacing: .02em; }
 body.amish .tutorial .tut-band { font-size: 15px; }
 
 /* ---------- Nahr al-Tamr (the desert map): Kufi lettering ---------- */
-body.desert b, body.desert h2, body.desert .tabs button, body.desert .btn, body.desert .chip, body.desert .bcard .nm { font-family: 'Reem Kufi', Fredoka, sans-serif; }
+body.amish .help summary { font-family: 'IM Fell English', Georgia, serif; }
+body.desert b, body.desert h1, body.desert h2, body.desert .tabs button, body.desert .btn, body.desert .chip, body.desert .bcard .nm { font-family: 'Reem Kufi', Fredoka, sans-serif; }
 
 /* follow cam badge: who the camera is riding along with, above the build list */
 .follow-badge { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); z-index: 6; display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 14px; background: #fffaf0; border: 2px solid var(--ink); border-radius: 12px; box-shadow: 0 3px 0 var(--ink); font-weight: 700; color: var(--ink); }

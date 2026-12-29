@@ -11,7 +11,7 @@ Cosy board-game-style city builder (Antwerpen, Brussel, Gent, Nahr al-Tamr, Frie
 - Deploy: `npx wrangler deploy` from this folder (only when asked). `.assetsignore` keeps tests, node_modules, configs, README and `.claude` out of the upload — add new non-site files there.
 
 ## Architecture
-- `index.html` shell + HUD; `css/game.css`.
+- `index.html` shell + HUD; `css/game.css`. Everything between the HUD and the dialogs sits in `<main id="game">` (the tutorial is added there too), so axe finds no content outside a landmark; the h1 is the name in the HUD, hidden visually on small screens. `404.html` answers unknown addresses with status 404 (`not_found_handling`); the app has no path routing, only `?gfx=`. `_headers` holds the response headers.
 - `js/main.js` boot, game loop, input; wires the modules together.
 - `js/game.js` **state and rules only — no DOM or canvas**. Exports `S` (state), `D` (derived stats), `newGame/save/load/wipe/hasSave`, `on(fn)` event listeners, `log`. Keep it pure so logic tests can import it directly.
 - `js/uptime.js` uptime, incident history, goals: **pure rules** like game.js (called by `tickHour`; state in `S.up`, `S.tally`, `S.goals`). `SERVICES`, `SLA` and `GOALS` are in config.js. `js/status.js` draws the bar and status page, `js/dialog.js` is the shared dialog.
@@ -23,7 +23,7 @@ Cosy board-game-style city builder (Antwerpen, Brussel, Gent, Nahr al-Tamr, Frie
 
 ## Tests
 - Logic tests open a blank page and `import('/js/game.js')` etc. in `page.evaluate` — drive the simulation, not the canvas.
-- UI tests cover menu/city picker, HUD, weather (faked via `page.route`, also offline), panels, shortcuts, save across reload, and axe (WCAG AA contrast) scans.
+- UI tests cover menu/city picker, HUD, weather (faked via `page.route`, also offline), panels, shortcuts, save across reload, and axe (WCAG AA contrast) scans; `tests/ui/page.spec.ts` covers the first screen, axe best-practice, head tags, 404 and what is served.
 - `workers: 3` and 60 s timeout are deliberate (the animated canvas starves CPU).
 
 ## Conventions

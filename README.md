@@ -8,6 +8,7 @@ A cosy, board-game-style city builder set in Antwerp, Brussels, Ghent, Nahr al-T
 
 ```
 index.html        Game shell and HUD
+404.html          Page for an unknown address
 css/game.css      Styles
 js/main.js        Boot, game loop and input
 js/game.js        Game state and simulation (no DOM or canvas code)
@@ -48,9 +49,9 @@ GitHub Actions (`.github/workflows/tests.yml`) runs the whole suite on every pus
 Playwright tests in TypeScript: `npm install`, then `npm test` (serves the game with `wrangler dev`, like Cloudflare does). The live weather from Open-Meteo is faked in the tests.
 
 - `tests/logic/`: the simulation in `js/game.js`, driven directly: new cities in all four maps, placing and demolishing (with every refusal), power, the market, loans, the clock and autosave, crafting, disasters, saving and loading (also old or damaged saves).
-- `tests/ui/`: the first-visit menu and city picker, the HUD and live weather (also offline), time and pause, the build list, tools, panels, keyboard shortcuts, saving across a reload, and axe scans.
+- `tests/ui/`: the first-visit menu and city picker, the HUD and live weather (also offline), time and pause, the build list, tools, panels, keyboard shortcuts, saving across a reload, and axe scans. `page.spec.ts` checks the first screen on a laptop and a phone, axe with best practices, the head, the 404 page, the page without JavaScript, and that only site files are served.
 
-119 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below, and the 7 added in v18 guard the zoom buttons and the HUD on laptop screens; the 9 added in v20 guard the sound, the mute button and the ambient life; the 17 added in v21 guard the uptime rules, the goals, old saves and the status page. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
+129 tests. They found two issues, both fixed in v10 and now guarded by regression tests: a first-time visitor was warned "Your current city will be lost" when picking a city (the starting houses counted as already built), and some text in the menu and HUD was under the 4.5:1 contrast of WCAG AA. The 13 tests added in v11 guard the v11 refinements below, and the 7 added in v18 guard the zoom buttons and the HUD on laptop screens; the 9 added in v20 guard the sound, the mute button and the ambient life; the 17 added in v21 guard the uptime rules, the goals, old saves and the status page. If port 8794 is taken, run them on another port: `UPTIME_TEST_PORT=8797 npm test`.
 
 ## Friedensdaal, the Amish valley
 
@@ -60,6 +61,11 @@ A made-up farming valley in the style of Lancaster County. While it is played, t
 - **People at work:** a quilting frolic, a barn raising, wash day, ploughing with mules, hoeing the garden, roadside pie stands, softball at the one-room school, the blacksmith at the anvil.
 - **Land:** patchwork fields (corn, wheat shocks, hay, tobacco, ploughed land, pasture with cows) behind rail fences, red covered bridges over the creek, farmhouses with a Grossdaadi Haus, bank barns with silos, no street lights.
 - **Buildings:** what you build is drawn as its farm counterpart (a lantern post for the 5G Lamppost, a sawmill, a dairy, silos, an auction barn, a water mill) and the resources become wheat, wood, milk, flour, butter, quilts and buggies.
+
+## What changed on 29 Dec 2026: straight to the cities
+
+- **The Mayor's office opens with the cities:** all five are in view at once, on a laptop and on a phone. The seven tips are under "How to play" in the same window; the tutorial is unchanged.
+- **Around it:** a 404 page (an unknown address used to open the game), a touch icon, a link to the other apps in the menu, a message without JavaScript, page headings and landmarks for screen readers, and `nosniff` and referrer headers.
 
 ## What's new in v22 (26 Dec 2026): effects and drones in depth
 
