@@ -358,6 +358,7 @@ export const TUTORIAL = [
   { title: 'Guck fer Druwwel 🚨', text: 'En rot <b>!</b> iwwer eme Gebei is Druwwel: Wesbe, en Fux im Hinkelschtall… Klick druff fer es flicke, odder loss en Regel des duh. Dei <b>Uptime</b> un was als neegscht kummt schteht owwe (<b>U</b>). Viel Freed im Daal!', manual: 'Fattich' },
 ];
 
+const PAGE_TITLE = document.title;
 const BRAND_LOGO = { en: '🏙️', pdc: '🐴' };
 let menuSaved = null;
 export function applyTheme(mapId) {
@@ -368,7 +369,7 @@ export function applyTheme(mapId) {
   swapData(on);
   document.body.classList.toggle('amish', on);
   document.documentElement.lang = on ? 'pdc' : 'en';
-  document.title = on ? 'Uptime-Daal' : 'Uptime City';
+  document.title = on ? 'Uptime-Daal' : PAGE_TITLE;
   const logo = document.querySelector('.brand .logo'); if (logo) logo.textContent = on ? BRAND_LOGO.pdc : BRAND_LOGO.en;
   const p = document.querySelector('#menu .card > p'), how = document.querySelector('#menu .howto');
   if (on) {
