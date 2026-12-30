@@ -2,6 +2,15 @@
 
 Cosy board-game-style city builder (Antwerpen, Brussel, Gent, Nahr al-Tamr, Friedensdaal). Vanilla JS ES modules on one `<canvas>`, **no build step, no backend**; saves live in `localStorage`. Live: https://uptimecity.julietous.workers.dev (Cloudflare Worker `uptimecity`, static assets). README.md holds the player-facing changelog (vN sections) — keep it updated on each release.
 
+## Purpose and customer needs
+
+Draft of 30 Dec 2026, inferred from the docs; not yet confirmed by the owner or tested with users. A change should serve the goal or a need below. If it does not, say so before building it. If it touches "Not for", ask first.
+
+- **Goal:** a calm city builder in recognisable places, with uptime as its own twist.
+- **Customer:** cosy-game players, especially Belgians; second, IT people who get the joke.
+- **Needs:** an easy start; a city worth looking at; goals without stress; progress that stays.
+- **Not for:** accounts or a backend.
+
 ## Commands (run from this folder)
 - `npm install` once.
 - `npm run dev` — `wrangler dev` on http://127.0.0.1:8794 (same serving as production). Avoid `python -m http.server` for tests: it drops module requests under parallel load.
